@@ -11,3 +11,7 @@ tmp/
 variants/*/.cache/
 variants/*/__pycache__/
 variants/*/check/*.stl
+hardware/mural-controller/build/
+hardware/mural-controller/jlcpcb/
+hardware/mural-controller/tools/__pycache__/
+hardware/mural-controller/*.kicad_prl
