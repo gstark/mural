@@ -1,11 +1,13 @@
 #ifndef Display_h
 #define Display_h
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_GFX.h>
 
 class Display {
     private:
-    Adafruit_SSD1306 *display;
+    Adafruit_GFX *gfx;
     String ip;
+    void clear();
+    void flush();
     void drawLines(String lines[], int n);
     public:
     Display();

@@ -20,11 +20,13 @@ constexpr int SHIFT_REG_DATA_PIN = 21;  // I2S DATA -> 74HC595 SER
 
 // Bit numbers within the shift register (== I2SO.n).
 constexpr int MOTOR_ENABLE_BIT = 0;     // shared by all sockets, active low
-constexpr int LEFT_STEP_BIT = 1;        // X socket
-constexpr int LEFT_DIR_BIT = 2;
-constexpr int RIGHT_STEP_BIT = 5;       // Y socket
-constexpr int RIGHT_DIR_BIT = 6;
-// Unused: 3/4 = Z step/dir, 7 = beeper.
+// The drivers go in the Y and Z sockets: in the enclosure, the X socket sits under the PD trigger
+// (see variants/mks-dlc32-v2.1). Left motor: Y1 (or Y2) connector. Right motor: Z connector.
+constexpr int LEFT_STEP_BIT = 5;        // Y socket
+constexpr int LEFT_DIR_BIT = 6;
+constexpr int RIGHT_STEP_BIT = 3;       // Z socket
+constexpr int RIGHT_DIR_BIT = 4;
+// Unused: 1/2 = X step/dir, 7 = beeper.
 
 // The driver sockets have no UART connection. TMC2209s run standalone: microstepping is set
 // with the jumpers below the sockets (must be 1/8, see stepsPerRotation) and the motor
@@ -34,8 +36,17 @@ constexpr int RIGHT_DIR_BIT = 6;
 #define PEN_SERVO_PIN 32                // Laser/TTL PWM output on V2.1 (V2.0: 22)
 #endif
 
-constexpr int DISPLAY_SDA_PIN = 0;      // I2C header
-constexpr int DISPLAY_SCL_PIN = 4;
+// MKS TS24 (2.4" 320x240 SPI TFT) on EXP1/EXP2. Its SPI bus is separate from the SD card's.
+// The controller chip is not documented: ILI9341 is the default, -DTS24_ST7789 switches.
+#define DISPLAY_TS24
+constexpr int LCD_SCK_PIN = 18;
+constexpr int LCD_MISO_PIN = 19;
+constexpr int LCD_MOSI_PIN = 23;
+constexpr int LCD_CS_PIN = 25;
+constexpr int LCD_DC_PIN = 33;          // "LCD_RS" on the schematic
+constexpr int LCD_RST_PIN = 27;
+constexpr int LCD_BACKLIGHT_PIN = 5;    // "LCD_EN"
+// Touch (XPT2046-style) chip select is GPIO 26. Touch is not used.
 
 constexpr int SD_SCK_PIN = 14;          // On-board micro SD slot
 constexpr int SD_MISO_PIN = 12;

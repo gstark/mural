@@ -1,38 +1,108 @@
 #include "display.h"
 #include "pins.h"
+#include <stdexcept>
+
+#ifdef DISPLAY_TS24
+#include <SPI.h>
+#ifdef TS24_ST7789
+#include <Adafruit_ST7789.h>
+#else
+#include <Adafruit_ILI9341.h>
+#endif
+
+namespace {
+    constexpr int TEXT_SIZE = 2;
+    constexpr uint16_t FOREGROUND = 0xFFFF;
+    constexpr uint16_t BACKGROUND = 0x0000;
+    constexpr uint16_t BAR_COLOR = 0x001F;      // blue, so white label text shows on both halves
+    constexpr uint16_t LABEL_COLOR = FOREGROUND;
+
+    SPIClass lcdSpi(HSPI);                      // the SD card uses the default SPI bus
+#ifdef TS24_ST7789
+    Adafruit_ST7789 *panel;
+#else
+    Adafruit_ILI9341 *panel;
+#endif
+}
+#else
 #include <Adafruit_SSD1306.h>
 
-#define SCREEN_WIDTH 128
-#define SCREEN_HEIGHT 32
-#define TEXT_HEIGHT 8
+namespace {
+    constexpr int TEXT_SIZE = 1;
+    constexpr uint16_t FOREGROUND = SSD1306_WHITE;
+    constexpr uint16_t BACKGROUND = SSD1306_BLACK;
+    constexpr uint16_t BAR_COLOR = SSD1306_WHITE;
+    constexpr uint16_t LABEL_COLOR = SSD1306_INVERSE;
+
+    Adafruit_SSD1306 *panel;
+}
+#endif
+
+namespace {
+    constexpr int TEXT_HEIGHT = 8 * TEXT_SIZE;
+    constexpr int MAX_BAR_HEIGHT = 48;
+}
 
 Display::Display() {
+#ifdef DISPLAY_TS24
+    pinMode(LCD_BACKLIGHT_PIN, OUTPUT);
+    digitalWrite(LCD_BACKLIGHT_PIN, HIGH);
+    lcdSpi.begin(LCD_SCK_PIN, LCD_MISO_PIN, LCD_MOSI_PIN, -1);
+#ifdef TS24_ST7789
+    panel = new Adafruit_ST7789(&lcdSpi, LCD_CS_PIN, LCD_DC_PIN, LCD_RST_PIN);
+    panel->init(240, 320);
+#else
+    panel = new Adafruit_ILI9341(&lcdSpi, LCD_DC_PIN, LCD_CS_PIN, LCD_RST_PIN);
+    panel->begin();
+#endif
+    // RDDID (0x04). An ST7789 answers 85 85 52. If the screen stays blank, this tells which
+    // controller the TS24 has.
+    Serial.printf("TS24 RDDID: %02x %02x %02x\n",
+                  panel->readcommand8(0x04, 1), panel->readcommand8(0x04, 2), panel->readcommand8(0x04, 3));
+    panel->setRotation(1);
+#else
     auto i2c_valid = Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
     Serial.printf("I2C changed OK to pins %d and %d: %d\n", DISPLAY_SDA_PIN, DISPLAY_SCL_PIN, i2c_valid);
-    display = new Adafruit_SSD1306(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
-    if (!display->begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    panel = new Adafruit_SSD1306(128, 32, &Wire, -1);
+    if (!panel->begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
         Serial.println(F("SSD1306 allocation failed"));
         throw std::invalid_argument("not ready");
     }
-    display->setRotation(0);
-    display->clearDisplay();
-    display->setTextColor(WHITE);
-    display->setTextSize(1);
-    display->display();
+    panel->setRotation(0);
+#endif
+    gfx = panel;
+    gfx->setTextSize(TEXT_SIZE);
+    gfx->setTextColor(FOREGROUND);
+    clear();
+    flush();
+}
+
+void Display::clear() {
+#ifdef DISPLAY_TS24
+    panel->fillScreen(BACKGROUND);
+#else
+    panel->clearDisplay();
+#endif
+}
+
+void Display::flush() {
+#ifndef DISPLAY_TS24
+    panel->display();
+#endif
 }
 
 void Display::drawLines(String lines[], int n) {
-    display->clearDisplay();
+    clear();
     int16_t x1, y1;
     uint16_t w, h;
-    int zoneH = SCREEN_HEIGHT / n;
+    int zoneH = gfx->height() / n;
     for (int i = 0; i < n; i++) {
         int y = i * zoneH + (zoneH - TEXT_HEIGHT) / 2;
-        display->getTextBounds(lines[i], 0, 0, &x1, &y1, &w, &h);
-        display->setCursor((SCREEN_WIDTH - w) / 2, y);
-        display->print(lines[i]);
+        gfx->getTextBounds(lines[i], 0, 0, &x1, &y1, &w, &h);
+        gfx->setCursor((gfx->width() - w) / 2, y);
+        gfx->print(lines[i]);
     }
-    display->display();
+    flush();
 }
 
 void Display::showStarting() {
@@ -83,28 +153,28 @@ void Display::showFormatting() {
 }
 
 void Display::showDrawing(int progress) {
-   display->clearDisplay();
+    clear();
 
     const int x = 8;
-    const int y = 8;
-    const int width = SCREEN_WIDTH - 16;
-    const int height = SCREEN_HEIGHT - 16;
+    const int width = gfx->width() - 16;
+    const int height = min(gfx->height() - 16, MAX_BAR_HEIGHT);
+    const int y = (gfx->height() - height) / 2;
 
-    display->drawRect(x, y, width, height, WHITE);
+    gfx->drawRect(x, y, width, height, FOREGROUND);
 
     int fillWidth = (width - 2) * progress / 100;
     if (fillWidth > 0) {
-        display->fillRect(x + 1, y + 1, fillWidth, height - 2, WHITE);
+        gfx->fillRect(x + 1, y + 1, fillWidth, height - 2, BAR_COLOR);
     }
 
     String label = String(progress) + "%";
     int16_t x1, y1;
     uint16_t w, h;
-    display->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
-    display->setCursor(x + (width - w) / 2, y + (height - h) / 2 - y1);
-    display->setTextColor(INVERSE);
-    display->print(label);
-    display->setTextColor(WHITE);
+    gfx->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
+    gfx->setCursor(x + (width - w) / 2, y + (height - h) / 2 - y1);
+    gfx->setTextColor(LABEL_COLOR);
+    gfx->print(label);
+    gfx->setTextColor(FOREGROUND);
 
-    display->display();
+    flush();
 }
