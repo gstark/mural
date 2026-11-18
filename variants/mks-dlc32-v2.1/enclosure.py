@@ -133,7 +133,7 @@ DROPPED_COMPONENT_BOXES = {
 # b = from the bottom edge (+z), seen from the front. The EXP headers are on the back along the
 # bottom edge, the buzzer near the top-left corner. Header and buzzer positions were scaled from
 # a photo (+-2 mm); the slot and hole margins cover that.
-COVER_PLATE_Y = (26.9, 30.4)        # cover top plate, inner and outer face
+COVER_PLATE_Y = (26.9, 30.3)        # cover top plate, inner and outer face (outer = bed side)
 TS24_W, TS24_H = 80.26, 50.0        # PCB, measured
 TS24_X0 = 45.0 - TS24_W / 2         # left edge: centred on the pen axis
 TS24_Z0 = -48.0                     # bottom edge: header plugs clear the board's EXP plugs
