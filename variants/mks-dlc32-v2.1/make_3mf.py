@@ -6,11 +6,13 @@
 # ///
 """Build mural-dlc32-v2.1.3mf: one Bambu Studio project with every part this variant prints.
 
-    uv run variants/mks-dlc32-v2.1/make_3mf.py
+    uv run variants/mks-dlc32-v2.1/make_3mf.py [output.3mf]
 
-Plate 1 holds the black parts and plate 2 the white parts, as in the upstream plates. The printer,
-process and filaments are the upstream ones (Bambu Lab H2S, 0.20mm Standard, PETG HF), copied
-from the upstream plate.
+All parts go on one plate for a Bambu Lab P1S, in the layout from LAYOUT (arranged by hand in
+Bambu Studio; the parts nest, so an automatic arrange does not fit them on one plate). Every
+part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower. The complete
+project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
+Bambu Studio.
 
 The new cover and bottom come from stl/. Every other part comes from the upstream plates in STLs/,
 which are only read. Each part is turned onto the same bed face as upstream: Bambu Studio stores
@@ -18,9 +20,12 @@ each mesh in the upstream STEP axes, and the plate item holds the rotation onto 
 parts use the same STEP axes, so they take the rotation of the upstream part they replace.
 """
 
+import json
+import math
 import os
 import re
 import struct
+import sys
 import tempfile
 import zipfile
 
@@ -29,35 +34,40 @@ from bambu3mf import BambuProject
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(HERE, "mural-dlc32-v2.1.3mf")
+SETTINGS = os.path.join(HERE, "bambu_project_settings.config")
+APP_VERSION = "BambuStudio-02.09.01.70"   # the version that saved bambu_project_settings.config
 
-BED = (340, 320)                    # Bambu Lab H2S, as upstream
-GAP = 10.0                          # between parts on a plate
-APP_VERSION = "BambuStudio-02.06.01.55"   # upstream's version, which wrote the settings below
-PRINTER = "Bambu Lab H2S 0.4 nozzle"
-PROCESS = "0.20mm Standard @BBL H2S"
-FILAMENTS = [
-    {"settings_id": "Bambu PETG HF @BBL H2S", "colour": "#000000", "type": "PETG"},
-    {"settings_id": "Bambu PETG HF @BBL H2S", "colour": "#FFFFFF", "type": "PETG"},
+FILAMENT_SLOT = 3                   # Bambu PLA Matte in bambu_project_settings.config
+
+# (upstream plate, upstream part, replacement STL or None)
+PARTS = [
+    ("black parts.3mf", "cover.stl", os.path.join(HERE, "stl", "cover.stl")),
+    ("black parts.3mf", "left motor carrier - bb.stl", None),
+    ("black parts.3mf", "right motor carrier - bb.stl", None),
+    ("black parts.3mf", "pd clamp.stl", None),
+    ("black parts.3mf", "pen.stl", None),
+    # "screen holder.stl" is not printed: the TS24 replaces the OLED
+    ("white parts.3mf", "bottom.stl", os.path.join(HERE, "stl", "bottom.stl")),
+    ("white parts.3mf", "left belt loop.stl", None),
+    ("white parts.3mf", "right belt loop.stl", None),
+    ("white parts.3mf", "pulley spacer.stl", None),
+    ("white parts.3mf", "Spur Gear (20 teeth).stl", None),
 ]
 
-# plate name, filament slot, upstream plate, [(upstream part, replacement STL or None)]
-PLATES = [
-    ("Black parts", 1, "black parts.3mf", [
-        ("cover.stl", os.path.join(HERE, "stl", "cover.stl")),
-        ("left motor carrier - bb.stl", None),
-        ("right motor carrier - bb.stl", None),
-        ("pd clamp.stl", None),
-        ("pen.stl", None),
-        # "screen holder.stl" is not printed: the TS24 replaces the OLED
-    ]),
-    ("White parts", 2, "white parts.3mf", [
-        ("bottom.stl", os.path.join(HERE, "stl", "bottom.stl")),
-        ("left belt loop.stl", None),
-        ("right belt loop.stl", None),
-        ("pulley spacer.stl", None),
-        ("Spur Gear (20 teeth).stl", None),
-    ]),
-]
+# Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
+# the part is on its upstream bed face. Taken from the plate arranged in Bambu Studio.
+LAYOUT = {
+    "cover.stl": (90.0, (120.50, 5.59)),
+    "left motor carrier - bb.stl": (-90.0, (188.82, 176.14)),
+    "right motor carrier - bb.stl": (-90.0, (27.25, 12.81)),
+    "pd clamp.stl": (0.0, (110.32, 229.27)),
+    "pen.stl": (-55.26, (205.07, 144.87)),
+    "bottom.stl": (90.0, (17.00, 80.92)),
+    "left belt loop.stl": (135.0, (89.12, 53.56)),
+    "right belt loop.stl": (135.0, (91.54, 32.38)),
+    "pulley spacer.stl": (0.0, (82.43, 90.77)),
+    "Spur Gear (20 teeth).stl": (-9.0, (76.53, 12.55)),
+}
 
 
 def read_stl(path):
@@ -109,72 +119,55 @@ def upstream_parts(plate):
     return parts
 
 
-def on_bed(tris, rot):
-    """Rotate onto the bed face and move to the origin, so the part sits at z=0."""
-    tris = [[apply(rot, v) for v in t] for t in tris]
+def turn_z(degrees):
+    a = math.radians(degrees)
+    return [[math.cos(a), math.sin(a), 0.0], [-math.sin(a), math.cos(a), 0.0], [0.0, 0.0, 1.0]]
+
+
+def on_bed(tris, rot, degrees):
+    """Rotate onto the bed face, turn about Z, and move to the origin, so the part sits at z=0."""
+    turn = turn_z(degrees)
+    tris = [[apply(turn, apply(rot, v)) for v in t] for t in tris]
     lo = [min(v[i] for t in tris for v in t) for i in range(3)]
     return [[tuple(v[i] - lo[i] for i in range(3)) for v in t] for t in tris]
 
 
-def size(tris):
-    return [max(v[i] for t in tris for v in t) for i in range(2)]
-
-
-def shelf_layout(sizes):
-    """Simple shelf packing, biggest part first. Returns (x, y) min corners, or raises."""
-    order = sorted(range(len(sizes)), key=lambda i: -sizes[i][1])
-    pos, x, y, shelf_h = [None] * len(sizes), GAP, GAP, 0.0
-    for i in order:
-        w, d = sizes[i]
-        if x + w > BED[0] - GAP:
-            x, y, shelf_h = GAP, y + shelf_h + GAP, 0.0
-        if y + d > BED[1] - GAP:
-            raise SystemExit("parts do not fit on one plate")
-        pos[i] = (x, y)
-        x += w + GAP
-        shelf_h = max(shelf_h, d)
-    return pos
-
-
-def main():
-    project = BambuProject(bed_size=BED, app_version=APP_VERSION, printer_settings_id=PRINTER,
-                           print_settings_id=PROCESS, filaments=FILAMENTS)
-    with tempfile.TemporaryDirectory() as tmp:
-        for plate_name, slot, upstream, entries in PLATES:
-            parts = upstream_parts(upstream)
-            files = []
-            for name, replacement in entries:
-                tris, rot = parts[name]
-                if replacement:
-                    tris = read_stl(replacement)
-                    name = name.replace(".stl", " - DLC32 V2.1.stl")
-                path = os.path.join(tmp, name)
-                write_stl(path, on_bed(tris, rot))
-                files.append(path)
-            plate = project.add_plate(name=plate_name)
-            sizes = [size(read_stl(f)) for f in files]
-            for path, xy in zip(files, shelf_layout(sizes)):
-                plate.add_stl(path, position=xy, extruder=slot)
-        project.save(OUT)
-    use_upstream_settings(OUT)
-    print("wrote", os.path.relpath(OUT, REPO))
-
-
-def use_upstream_settings(path):
-    """Replace bambu3mf's minimal project settings with the complete ones from the upstream plate.
-
-    bambu3mf writes only the preset names. The Bambu Studio GUI fills in the rest, but the CLI
-    crashes on the missing keys. The upstream plates hold the complete settings for the same
-    printer, process and filaments (slot 1 black PETG HF, slot 2 white PETG HF).
-    """
-    with zipfile.ZipFile(os.path.join(REPO, "STLs", "black parts.3mf")) as z:
-        settings = z.read("Metadata/project_settings.config")
+def replace_in_zip(path, name, data):
     with zipfile.ZipFile(path) as z:
         files = {n: z.read(n) for n in z.namelist()}
-    files["Metadata/project_settings.config"] = settings
+    files[name] = data
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         for n, d in files.items():
             z.writestr(n, d)
+
+
+def main():
+    out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else OUT
+    settings = json.load(open(SETTINGS))
+    w, h = (int(float(v)) for v in settings["printable_area"][2].split("x"))
+    project = BambuProject(
+        bed_size=(w, h), app_version=APP_VERSION,
+        printer_settings_id=settings["printer_settings_id"], print_settings_id=settings["print_settings_id"],
+        filaments=[{"settings_id": s, "colour": c, "type": t} for s, c, t in
+                   zip(settings["filament_settings_id"], settings["filament_colour"], settings["filament_type"])])
+    plate = project.add_plate(name="Mural DLC32 V2.1")
+    upstream = {p: upstream_parts(p) for p in {p for p, *_ in PARTS}}
+    with tempfile.TemporaryDirectory() as tmp:
+        for source, name, replacement in PARTS:
+            tris, rot = upstream[source][name]
+            degrees, corner = LAYOUT[name]
+            if replacement:
+                tris = read_stl(replacement)
+                name = name.replace(".stl", " - DLC32 V2.1.stl")
+            path = os.path.join(tmp, name)
+            write_stl(path, on_bed(tris, rot, degrees))
+            plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
+        project.save(out)
+    # bambu3mf writes only preset names; the Bambu Studio CLI crashes without the complete
+    # settings, so put in the ones saved from Bambu Studio
+    with open(SETTINGS, "rb") as f:
+        replace_in_zip(out, "Metadata/project_settings.config", f.read())
+    print("wrote", os.path.relpath(out, REPO))
 
 
 if __name__ == "__main__":
