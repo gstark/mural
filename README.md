@@ -4,6 +4,10 @@ Please find the main documentation on https://getmural.me.
 
 Discord: https://discord.gg/J3ZautHMTw
 
+## Controller variants
+
+The main build uses the TMC2209 Pen/Laser FluidNC controller, with the parts in `STLs/` and the BOM in `BOM.md`. If you cannot get that board, the [MKS DLC32 V2.1 variant](variants/mks-dlc32-v2.1/README.md) uses a Makerbase MKS DLC32 V2.1 and its TS24 screen instead. That variant has its own printed bottom and cover, and its own firmware build target.
+
 # Additional Information
 
 ## Positioning of the Drawing on the Wall
