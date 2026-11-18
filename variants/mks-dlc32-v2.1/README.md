@@ -69,7 +69,24 @@ Notes about the TS24:
 
 ## Printed parts
 
-`stl/bottom.stl` and `stl/cover.stl` replace the upstream bottom and cover.
+Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant:
+
+| Plate | Parts | Filament |
+|---|---|---|
+| 1 "Black parts" | cover - DLC32 V2.1, left motor carrier - bb, right motor carrier - bb, PD clamp, pen | slot 1, about 82 g |
+| 2 "White parts" | bottom - DLC32 V2.1, left belt loop, right belt loop, pulley spacer, Spur Gear (20 teeth) | slot 2, about 85 g |
+
+The project uses the upstream print settings: Bambu Lab H2S, 0.20mm Standard, PETG HF. The colors are only for looks, so you can load any color of PETG. Every part lies on the same bed face as in the upstream plates. You do not need the upstream screen holder, because the TS24 replaces the OLED.
+
+If you use another slicer, print `stl/cover.stl` and `stl/bottom.stl`, and take the other parts from the upstream plates in `STLs/`.
+
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover and bottom from `stl/`, and it takes the other parts, their bed orientation and the print settings from the upstream plates. It only reads the upstream 3MF files. Run it again after you regenerate the parts:
+
+```sh
+uv run variants/mks-dlc32-v2.1/make_3mf.py
+```
+
+`stl/bottom.stl` and `stl/cover.stl` replace the upstream bottom and cover:
 
 - **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 M3 heat-set-insert bosses on the board's 82 x 62 mm hole pattern.
 - **Cover.** The cover is 22 mm longer. It has a notch in the right wall for the DC plug and USB. The OLED window is filled, and the cover has a slot for the TS24 ribbon plugs, a hole for the buzzer and 3 screw holes.
