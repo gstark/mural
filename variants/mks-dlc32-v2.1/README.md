@@ -62,8 +62,9 @@ pio run -e mks_dlc32 -t mergebin    # one image for 0x0: .pio/build/mks_dlc32/fi
 
 Notes about the TS24:
 
-- Makerbase does not say which controller chip the TS24 has. The default driver is ILI9341. If the screen stays blank, add `-DTS24_ST7789` to `build_flags` of `[env:mks_dlc32]` in `platformio.ini`.
-- At boot, the serial log (9600 baud) shows `TS24 RDDID`. An ST7789 answers `85 85 52`.
+- The TS24 has an ST7789 controller. With the ILI9341 driver, the bottom fifth of the screen shows noise.
+- The backlight (`LCD_EN`, GPIO 5) is active low.
+- The touch chip select (GPIO 26) must stay high. If it floats, the touch chip drives the shared MISO line.
 - If the text is upside down, change `setRotation(1)` to `setRotation(3)` in `src/display.cpp`.
 - Touch is not used.
 

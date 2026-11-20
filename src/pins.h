@@ -37,7 +37,7 @@ constexpr int RIGHT_DIR_BIT = 4;
 #endif
 
 // MKS TS24 (2.4" 320x240 SPI TFT) on EXP1/EXP2. Its SPI bus is separate from the SD card's.
-// The controller chip is not documented: ILI9341 is the default, -DTS24_ST7789 switches.
+// The controller is an ST7789. The ILI9341 driver leaves the bottom fifth unwritten.
 #define DISPLAY_TS24
 constexpr int LCD_SCK_PIN = 18;
 constexpr int LCD_MISO_PIN = 19;
@@ -45,8 +45,10 @@ constexpr int LCD_MOSI_PIN = 23;
 constexpr int LCD_CS_PIN = 25;
 constexpr int LCD_DC_PIN = 33;          // "LCD_RS" on the schematic
 constexpr int LCD_RST_PIN = 27;
-constexpr int LCD_BACKLIGHT_PIN = 5;    // "LCD_EN"
-// Touch (XPT2046-style) chip select is GPIO 26. Touch is not used.
+constexpr int LCD_BACKLIGHT_PIN = 5;    // "LCD_EN", active low (MKS firmware: LCD_BLK_ON = LOW)
+// Touch (XPT2046-style) chip select. Touch is not used, but CS must stay high so the touch
+// chip does not drive the shared MISO line.
+constexpr int TOUCH_CS_PIN = 26;
 
 constexpr int SD_SCK_PIN = 14;          // On-board micro SD slot
 constexpr int SD_MISO_PIN = 12;

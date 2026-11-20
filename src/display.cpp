@@ -4,11 +4,7 @@
 
 #ifdef DISPLAY_TS24
 #include <SPI.h>
-#ifdef TS24_ST7789
 #include <Adafruit_ST7789.h>
-#else
-#include <Adafruit_ILI9341.h>
-#endif
 
 namespace {
     constexpr int TEXT_SIZE = 2;
@@ -18,11 +14,7 @@ namespace {
     constexpr uint16_t LABEL_COLOR = FOREGROUND;
 
     SPIClass lcdSpi(HSPI);                      // the SD card uses the default SPI bus
-#ifdef TS24_ST7789
     Adafruit_ST7789 *panel;
-#else
-    Adafruit_ILI9341 *panel;
-#endif
 }
 #else
 #include <Adafruit_SSD1306.h>
@@ -46,19 +38,12 @@ namespace {
 Display::Display() {
 #ifdef DISPLAY_TS24
     pinMode(LCD_BACKLIGHT_PIN, OUTPUT);
-    digitalWrite(LCD_BACKLIGHT_PIN, HIGH);
+    digitalWrite(LCD_BACKLIGHT_PIN, LOW);
+    pinMode(TOUCH_CS_PIN, OUTPUT);
+    digitalWrite(TOUCH_CS_PIN, HIGH);
     lcdSpi.begin(LCD_SCK_PIN, LCD_MISO_PIN, LCD_MOSI_PIN, -1);
-#ifdef TS24_ST7789
     panel = new Adafruit_ST7789(&lcdSpi, LCD_CS_PIN, LCD_DC_PIN, LCD_RST_PIN);
     panel->init(240, 320);
-#else
-    panel = new Adafruit_ILI9341(&lcdSpi, LCD_DC_PIN, LCD_CS_PIN, LCD_RST_PIN);
-    panel->begin();
-#endif
-    // RDDID (0x04). An ST7789 answers 85 85 52. If the screen stays blank, this tells which
-    // controller the TS24 has.
-    Serial.printf("TS24 RDDID: %02x %02x %02x\n",
-                  panel->readcommand8(0x04, 1), panel->readcommand8(0x04, 2), panel->readcommand8(0x04, 3));
     panel->setRotation(1);
 #else
     auto i2c_valid = Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
