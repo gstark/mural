@@ -24,6 +24,13 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
 
+## Assembly notes
+
+These points apply to the main guide's steps, and they were easy to get wrong.
+
+- **Motors to carriers (step 14).** The pulley side of the motor goes against the carrier, with the pulley through the large center hole. The label side faces away. The M3 × 25 bolts go in **from the pulley side**, with a washer under each head, and screw into the threaded holes in the motor's front face. The back of the motor has no threads: bolts put in from the label side only bite plastic, the motor floats loose, and the bolt heads strip. If a bolt stops hard while the motor still moves, it bottoms out in the shallow thread: add a washer or use M3 × 22.
+- **Homing bolts (step 21).** The 2 M3 × 6 homing bolts are on the Mural, not in the wall. See [Homing](#homing).
+
 ## Board setup
 
 Do not plug or unplug drivers or motors while the power is on. A stepstick that is plugged in backwards or one pin off burns out at power-on.
@@ -105,24 +112,92 @@ The motor plugs have no key. Turning a plug around reverses the motor. It does n
 
 ## Testing the motors
 
-The motor controls are in the **Tools** dialog. Open it with the ⚙ gear in the top-right corner of the first screen, the one that asks for the top distance. The gear is only on that screen. If the web UI is already past it, press reset on the board. The firmware always starts on the top distance screen. Do not enter a top distance until the test is done.
+Use the PD supply for every motor test. The board's USB port does not power the motors.
 
-Each motor has a slider: **-1** retracts (winds the belt in), **0** stops and **1** extends. The motor keeps turning until you move the slider back to 0. Use the PD supply. The board's USB port does not power the motors.
+### In the web UI
 
-1. **Rotation.** Without the belts, move each slider to -1 for a second, then back to 0. Each motor must turn smoothly. A buzz or a shake in place means a coil is split across the pairs (see [Motor plugs](#motor-plugs)).
-2. **Direction.** With the belts on and a little load on them, move **Left Motor** to -1. The left side must rise. Do the same for the right motor. If a side drops, turn that motor's plug around.
-3. **Microstepping.** Use the e-steps calibration in Tools to extend a known length, for example 100 mm, and measure the belt that comes out. About 100 mm means 1/8 is right. About 800 mm means full step: set the DIP switches again. About 50 mm means 1/16: set switch 3 off.
-4. **Heat.** After a few minutes, touch each driver chip briefly. Warm is normal. If you cannot keep a finger on it, lower Vref or fit heatsinks.
+The **Tools** dialog has a slider per motor: **-1** retracts (winds the belt in), **0** stops and **1** extends. The motor keeps turning until you move the slider back to 0. Open Tools with the ⚙ gear in the top-right corner of the first screen, the one that asks for the top distance. The gear is only on that screen. If the web UI is already past it, press reset on the board: the firmware always starts on the top distance screen.
+
+### From a terminal
+
+The same moves work over the network, which is handy for repeatable tests. The board accepts them on the top distance screen and on the Retract Belts screen. In other phases it answers 400 and logs `Rejected /command`.
+
+```sh
+B=http://192.168.0.156                                   # or http://mural.local
+curl -X POST -d command=l-pulse-ext $B/command           # left belt 5 mm out, then stop
+curl -X POST -d command=l-pulse-ret $B/command           # left belt 5 mm in
+curl -X POST -d command=l-ext -d speed=800 $B/command    # run until stopped (speed optional, 50-3000 steps/s, default 650)
+curl -X POST -d command=l-0 $B/command                   # stop
+curl -X POST -d command=b-ext -d speed=2000 $B/command   # both motors together, like homing
+curl -X POST -d command=b-0 $B/command
+```
+
+Use `r-` for the right motor. Wait about 0.6 s between pulses: a new pulse replaces one that is still running. A small helper for timed runs:
+
+```sh
+jog() { curl -s -X POST -d command=$1 -d speed=$2 $B/command >/dev/null; sleep 2; curl -s -X POST -d command=${1%%-*}-0 $B/command >/dev/null; }
+jog l-ext 1200; jog r-ext 1200; jog b-ext 2000
+```
+
+### Checks
+
+1. **Rotation.** Without the belts, run each motor for a second. It must turn smoothly in one direction. A buzz or a shake in place means a coil is split across the pairs (see [Motor plugs](#motor-plugs)).
+2. **Distance and direction.** Send `l-pulse-ext` and `r-pulse-ext` 3 or 4 times each. Every pulse must move that belt **out about 5 mm, the same way every time**. A belt that moves much more, or jumps in and out at random, has the wrong DIP setting (see [Microstepping](#microstepping)). A belt that reliably comes in on `-ext` runs backwards: turn its plug around.
+3. **Speed.** `jog b-ext 2000` must run both motors smoothly. Homing and pen-up moves use 2000 steps/s.
+4. **Direction under load.** With the belts on and a little load on them, retract the left motor. The left side must rise. Do the same for the right motor.
+5. **Heat.** After a few minutes, touch each driver chip briefly. Warm is normal. If you cannot keep a finger on it, lower Vref or fit heatsinks. An A4988 that overheats switches its motor off without a sound until it cools down.
+
+The firmware inverts the left channel (`LEFT_DIR_INVERTED` in `src/pins.h`), because the left motor is mounted mirrored. That matches both plugs inserted with red at the ESP32 end.
+
+### Pen servo
+
+In Tools, **Park Servo** moves the servo to 0°. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high.
+
+## Homing
+
+The firmware learns the belt lengths by pulling each belt loop against a **homing bolt on the Mural**, then letting out the belt for the home position. The position only exists while the board has power and the motors hold the belts. A power cut or a reset loses it, and the firmware starts again at the top distance screen.
+
+Do the homing **next to the wall** where the Mural will draw, with the power cable connected, and keep the power on until the drawing is finished:
+
+1. Enter the **top distance** (between the two wall tacks).
+2. On "What are you drawing?", press **Retract and home now**. You can also choose the image first: then the Mural homes after the upload.
+3. **Retract Belts:** put the belt loops on the homing bolts. Run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the bolt, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
+4. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
+5. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
+6. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
+
+## Debugging
+
+The firmware logs what it does: every UI request with its parameters and phase, phase changes, every move with its targets and speeds, the end position of every move, homing, uploads and drawing progress. While a drawing runs, the per-move lines are off, so the log cannot slow the stepping.
+
+- **Web UI:** the **Debug** button (bottom right, on every screen) opens a drawer with the board's phase, uptime and free memory, a live table of both motors (position, target, speed), and the log. Board lines are `fw`, the UI's own API calls are `ui`. It turns red when the board stops answering.
+- **Browser console:** every log line also appears there, as `[mural fw]` or `[mural ui]`.
+- **Serial:** 115200 baud, `pio device monitor -e mks_dlc32`. The boot ROM uses the same speed.
+- **HTTP:** `curl "$B/debug?since=0"` returns the last 100 lines and the motion snapshot as JSON.
+
+The web server stops while a drawing runs. During a drawing, only serial shows the log.
 
 ## Firmware
 
-The firmware is in the main repository. Build it with the `mks_dlc32` target:
+The firmware is in the main repository. Every build also builds the web UI and its drawing worker, so install their packages once:
+
+```sh
+(cd worker && npm install) && (cd ui && npm install)
+```
+
+The build stops if the worker or the UI fails to build. Before that check, a missing `worker/node_modules` produced a web UI without its worker, and every render failed with `Render failed: Event`.
+
+Build and flash with the `mks_dlc32` target:
 
 ```sh
 pio run -e mks_dlc32 -t upload      # firmware
 pio run -e mks_dlc32 -t uploadfs    # web UI
 pio run -e mks_dlc32 -t mergebin    # one image for 0x0: .pio/build/mks_dlc32/firmware-merged.bin
 ```
+
+Flash both `upload` and `uploadfs` after a change to the UI, and reload the page with Cmd+Shift+R. Flashing resets the board, which loses the homing.
+
+The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a flash, the board can be left with half a firmware: it then reboots in a loop (`rst:0x3 (SW_RESET)` on serial) and never joins WiFi. The bootloader survives, so reconnect and flash again. Plug the board directly into the computer, and do not touch the cable while it flashes.
 
 Notes about the TS24:
 
