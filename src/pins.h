@@ -3,13 +3,13 @@
 
 // Board specific pin assignments. The board is selected with a build flag in platformio.ini:
 //   (none)              TMC2209 Pen/Laser FluidNC CNC Controller (the original Mural board)
-//   -DBOARD_MKS_DLC32   Makerbase MKS DLC32 V2.1
+//   -DBOARD_MKS_DLC32   Makerbase MKS DLC32 V2.1 or V2.2
 //
 // Individual pins can be overridden from platformio.ini as well, e.g. -DPEN_SERVO_PIN=22.
 
 #if defined(BOARD_MKS_DLC32)
 
-// --- MKS DLC32 V2.1 -------------------------------------------------------------------------
+// --- MKS DLC32 V2.1 / V2.2 ------------------------------------------------------------------
 // STEP / DIR / ENABLE of the driver sockets are not connected to the ESP32 directly. They hang
 // off a 74HC595 shift register (FluidNC calls its outputs I2SO.0 - I2SO.7).
 #define STEPPERS_VIA_SHIFT_REGISTER
@@ -33,7 +33,7 @@ constexpr int RIGHT_DIR_BIT = 4;
 // current with the potentiometer on the driver.
 
 #ifndef PEN_SERVO_PIN
-#define PEN_SERVO_PIN 32                // Laser/TTL PWM output on V2.1 (V2.0: 22)
+#define PEN_SERVO_PIN 22                // S pin of the Probe connector (J12), next to its 5V and GND
 #endif
 
 // MKS TS24 (2.4" 320x240 SPI TFT) on EXP1/EXP2. Its SPI bus is separate from the SD card's.

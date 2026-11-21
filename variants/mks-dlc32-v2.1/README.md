@@ -1,16 +1,20 @@
-# Mural with the MKS DLC32 V2.1
+# Mural with the MKS DLC32 V2.1 or V2.2
 
-This variant uses the Makerbase **MKS DLC32 V2.1** controller and its **TS24** screen, in place of the TMC2209 Pen/Laser FluidNC controller and the OLED. Everything else follows the main build at [getmural.me](https://getmural.me).
+This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller and its **TS24** screen, in place of the TMC2209 Pen/Laser FluidNC controller and the OLED. Everything else follows the main build at [getmural.me](https://getmural.me).
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the firmware compiles and the enclosure passes the interference check. Nobody has run this setup on hardware or printed it yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The TS24, the SD card, WiFi, the pen servo and both motors work. Belt direction and a full drawing are not tested yet.
+
+## V2.1 and V2.2
+
+The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for everything Mural uses. Makerbase publishes drawings only up to V2.1_003. The positions in this guide and in the enclosure model come from the V2.1 board model.
 
 ## What is different
 
 | Main build | This variant |
 |---|---|
-| TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 and **2 TMC2209 stepstick drivers** with heatsinks |
+| TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | 128x32 SSD1306 OLED | MKS TS24 screen and its 2 EXP ribbon cables |
 | `bottom` and `cover` from `STLs/` | `stl/bottom.stl` and `stl/cover.stl` from this folder |
 | OLED screen holder | Not used |
@@ -22,33 +26,88 @@ Print all the other parts from the upstream 3MF files in `STLs/`.
 
 ## Board setup
 
+Do not plug or unplug drivers or motors while the power is on. A stepstick that is plugged in backwards or one pin off burns out at power-on.
+
 ### Drivers
 
-Put the TMC2209 drivers in the **Y** and **Z** sockets. Leave the X socket empty: in the enclosure, it sits under the PD trigger. Line up each driver's EN pin with the "EN" mark on the board. Do not plug or unplug drivers or motors while the power is on.
+Put the drivers in the **Y** and **Z** sockets. Leave the X socket empty: in the enclosure, it sits under the PD trigger.
+
+Each socket is a black pin row and a green pin row. The driver sits over the capacitor and the red DIP switch. Turn each driver so that:
+
+- its chip and potentiometer face up,
+- its **EN** pin goes in the **green** row, at the end nearest the motor connectors,
+- its **VMOT** pin goes in the **black** row, at the same end.
+
+The potentiometer then ends up at the DIP switch end.
 
 ### Microstepping
 
-The firmware expects **1/8 microstepping**. For a TMC2209, that means MS1 and MS2 are low. Set all 3 DIP switches under each used socket to off.
+The firmware expects **1/8 microstepping**. Set the DIP switches under the Y and Z sockets before you put in the drivers, because the drivers cover them. Switch 1 is MS1, switch 2 is MS2 and switch 3 is MS3. ON connects the pin to +5 V.
+
+| Driver | Switch 1 | Switch 2 | Switch 3 |
+|---|---|---|---|
+| TMC2209 | OFF | OFF | OFF |
+| A4988 | **ON** | **ON** | OFF |
+
+Check the driver chip before you set the switches. A4988 clones look like TMC2209 sticks. On the underside, an A4988 has the labels MS3, RESET and SLEEP.
+
+A wrong setting does not damage anything, but every move has the wrong length. The e-steps check in [Testing the motors](#testing-the-motors) finds it.
 
 ### Motor current
 
-The drivers run standalone, so the firmware cannot set the current. Set it with the potentiometer on each driver. Measure the voltage between the potentiometer and GND:
+The drivers run standalone, so the firmware cannot set the current. Set it with the potentiometer on each driver. The main build runs the pancake motors at about 0.7 A RMS, which is 1.0 A peak.
 
-- The main build runs the pancake motors at about 0.7 A RMS.
-- On drivers with 0.11 Ω sense resistors, Irms ≈ 0.71 × Vref. So set **Vref ≈ 1.0 V**.
+| Driver | Formula | Vref for the main build's current |
+|---|---|---|
+| TMC2209, 0.11 Ω sense resistors | Irms ≈ 0.71 × Vref | **1.0 V** |
+| A4988, R10 (0.10 Ω) sense resistors | Vref = 8 × I_peak × Rs | **0.80 V** |
+
+The sense resistors are the two small resistors next to the chip. Their marking (for example `R10`, `R100` or `R200`) gives Rs. Use the value printed on your drivers.
+
+To measure Vref:
+
+1. Connect the PD supply. **USB alone gives 0 V.** The drivers get their logic supply (VDD) from the board's +5 V rail, and USB does not power that rail.
+2. Set the multimeter to DC volts.
+3. Put the black lead on the driver's GND pin and the red lead on the metal center of the potentiometer.
+4. Turn the potentiometer a little at a time with a plastic or ceramic screwdriver. Do not let the probe slip onto the chip pins.
+
+The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That is enough to test the motors. Without heatsinks, stay at about 0.6 V. With heatsinks, set 0.80 V.
 
 ## Wiring
 
-| What | Where on the DLC32 V2.1 | Notes |
+| What | Where on the DLC32 | Notes |
 |---|---|---|
-| Left motor | **Y1-MOTOR** (Y socket) | Y1 and Y2 are in parallel. Use one of them. |
-| Right motor | **Z-MOTOR** (Z socket) | |
-| Servo signal | **TTL** header (J18), pin **IO32** | Goes through a 3.3 V to 5 V level shifter. |
-| Servo GND | TTL header, pin **GND** | |
-| Servo +5 V | **5V** pin of the **Probe** header | **Do not use the 12/24V pin of the TTL header.** It carries the input voltage and destroys the servo. |
+| Left motor | **Y1-MOTOR** (Y socket) | Y1 and Y2 are in parallel. Use one of them. See [Motor plugs](#motor-plugs). |
+| Right motor | **Z-MOTOR** (Z socket) | See [Motor plugs](#motor-plugs). |
+| Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. **Do not use the TTL connector.** Its Vin pin carries the 12/24V input and destroys the servo. |
 | TS24 | **EXP1** to EXP1, **EXP2** to EXP2 | Use the ribbon cables that come with the TS24. |
 | Power | USB-C PD trigger → barrel lead → **DC jack** | The board's USB port does not power the motors. |
 | SD card | on-board slot | FAT32. The firmware offers to format a card that it cannot mount. |
+
+### Motor plugs
+
+The motor connectors are labeled **2B 2A 1A 1B**. Each motor coil must be on one adjacent pair: 2B and 2A for one coil, 1A and 1B for the other. With a coil split across the pairs, the motor buzzes and does not turn.
+
+Wire colors do not tell you the coils. Measure them with the motor unplugged and the multimeter on the 200 Ω range. The two wires of one coil read a few ohms. Wires of different coils read open.
+
+On the pancake motors we used, the coils are **red + green** and **blue + black**. Their cables came in the order red, blue, green, black, which splits both coils. Swap the **blue** and **green** pins in the plug housing, so the order is:
+
+| Pin | 2B | 2A | 1A | 1B |
+|---|---|---|---|---|
+| Wire | black | blue | green | red |
+
+The motor plugs have no key. Turning a plug around reverses the motor. It does not damage anything. Put red at the same end on both motors (the end nearest the ESP32), then check the direction as in [Testing the motors](#testing-the-motors).
+
+## Testing the motors
+
+The motor controls are in the **Tools** dialog. Open it with the ⚙ gear in the top-right corner of the first screen, the one that asks for the top distance. The gear is only on that screen. If the web UI is already past it, press reset on the board. The firmware always starts on the top distance screen. Do not enter a top distance until the test is done.
+
+Each motor has a slider: **-1** retracts (winds the belt in), **0** stops and **1** extends. The motor keeps turning until you move the slider back to 0. Use the PD supply. The board's USB port does not power the motors.
+
+1. **Rotation.** Without the belts, move each slider to -1 for a second, then back to 0. Each motor must turn smoothly. A buzz or a shake in place means a coil is split across the pairs (see [Motor plugs](#motor-plugs)).
+2. **Direction.** With the belts on and a little load on them, move **Left Motor** to -1. The left side must rise. Do the same for the right motor. If a side drops, turn that motor's plug around.
+3. **Microstepping.** Use the e-steps calibration in Tools to extend a known length, for example 100 mm, and measure the belt that comes out. About 100 mm means 1/8 is right. About 800 mm means full step: set the DIP switches again. About 50 mm means 1/16: set switch 3 off.
+4. **Heat.** After a few minutes, touch each driver chip briefly. Warm is normal. If you cannot keep a finger on it, lower Vref or fit heatsinks.
 
 ## Firmware
 
