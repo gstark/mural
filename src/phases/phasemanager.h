@@ -18,6 +18,9 @@ class PhaseManager {
     Movement* movement;
     Display* display;
     int cachedFreeKb;
+    // Homing can happen before or after the image upload. These two flags pick the next phase.
+    bool homed;
+    bool commandsReady;
     public:
     enum PhaseNames {RetractBelts, SetTopDistance, ExtendToHome, PenCalibration, SvgSelect, BeginDrawing};
     PhaseManager(Movement* movement, Pen* pen, Runner* runner, AsyncWebServer* server, Display* display);
@@ -26,5 +29,9 @@ class PhaseManager {
     void respondWithState(AsyncWebServerRequest *request);
     void updateFreeKb();
     void reset();
+    bool isHomed();
+    void setHomed();
+    bool hasCommands();
+    void setCommandsReady(bool ready);
 };
 #endif

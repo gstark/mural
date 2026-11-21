@@ -1,4 +1,6 @@
 import type { BackendState } from './types'
+import { addDebugEntry } from './debugLog'
+import type { FirmwareDebug } from './debugLog'
 
 // ---------------------------------------------------------------------------
 // Mock mode — activated automatically in dev when no backend is reachable
@@ -17,12 +19,20 @@ export function isMockMode() { return _mockMode }
 // ---------------------------------------------------------------------------
 
 async function post<T = BackendState>(url: string, body: Record<string, unknown> = {}): Promise<T> {
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams(body as Record<string, string>).toString(),
-  })
+  const params = new URLSearchParams(body as Record<string, string>).toString()
+  let res: Response
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: params,
+    })
+  } catch (e) {
+    addDebugEntry('ui', `POST ${url} ${params} -> network error: ${e instanceof Error ? e.message : String(e)}`)
+    throw e
+  }
   const text = await res.text()
+  addDebugEntry('ui', `POST ${url}${params ? ' ' + params : ''} -> ${res.status} ${text.slice(0, 120)}`)
   if (!res.ok) throw new Error(text || `${url} failed: ${res.status}`)
   try {
     return JSON.parse(text) as T
@@ -34,7 +44,10 @@ async function post<T = BackendState>(url: string, body: Record<string, unknown>
 async function get<T = BackendState>(url: string): Promise<T> {
   const res = await fetch(url)
   const text = await res.text()
-  if (!res.ok) throw new Error(text || `${url} failed: ${res.status}`)
+  if (!res.ok) {
+    addDebugEntry('ui', `GET ${url} -> ${res.status} ${text.slice(0, 120)}`)
+    throw new Error(text || `${url} failed: ${res.status}`)
+  }
   try {
     return JSON.parse(text) as T
   } catch {
@@ -43,6 +56,8 @@ async function get<T = BackendState>(url: string): Promise<T> {
 }
 
 export const getState = (): Promise<BackendState> => get('/getState')
+
+export const getDebug = (since: number): Promise<FirmwareDebug> => get(`/debug?since=${since}`)
 
 export const doneWithPhase = (): Promise<BackendState> => post('/doneWithPhase')
 
@@ -203,5 +218,9 @@ export const leftRetractDown = () => postMotorCommand('l-ret')
 export const leftExtendDown = () => postMotorCommand('l-ext')
 export const leftStop = () => postMotorCommand('l-0')
 export const rightRetractDown = () => postMotorCommand('r-ret')
+export const leftRetractPulse = () => postMotorCommand('l-pulse-ret')
+export const leftExtendPulse = () => postMotorCommand('l-pulse-ext')
+export const rightRetractPulse = () => postMotorCommand('r-pulse-ret')
+export const rightExtendPulse = () => postMotorCommand('r-pulse-ext')
 export const rightExtendDown = () => postMotorCommand('r-ext')
 export const rightStop = () => postMotorCommand('r-0')

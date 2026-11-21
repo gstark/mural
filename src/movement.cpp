@@ -1,6 +1,7 @@
 #include "movement.h"
 #include "display.h"
 #include "shiftregister.h"
+#include "debuglog.h"
 #include <stdexcept>
 
 namespace {
@@ -40,8 +41,8 @@ Movement::Movement(Display *display)
     // No-op if main already did it; keeps Movement usable on its own.
     ShiftRegister::begin();
 
-    leftMotor = new ShiftRegisterStepper(LEFT_STEP_BIT, LEFT_DIR_BIT, true);
-    rightMotor = new ShiftRegisterStepper(RIGHT_STEP_BIT, RIGHT_DIR_BIT);
+    leftMotor = new ShiftRegisterStepper(LEFT_STEP_BIT, LEFT_DIR_BIT, LEFT_DIR_INVERTED);
+    rightMotor = new ShiftRegisterStepper(RIGHT_STEP_BIT, RIGHT_DIR_BIT, RIGHT_DIR_INVERTED);
 
     // enable all motors
     ShiftRegister::setBit(MOTOR_ENABLE_BIT, LOW);
@@ -73,7 +74,7 @@ Movement::Movement(Display *display)
 };
 
 void Movement::setTopDistance(const int distance) {
-    Serial.printf("Top distance set to %s\n", String(distance));
+    dlog("Top distance set to %d mm", distance);
     topDistance = distance;                         // = d_pins [mm]
 
     minSafeY = safeYFraction * topDistance;         // = top_margin * d_pins [mm]
@@ -102,19 +103,21 @@ void Movement::setOrigin()
     leftMotor->setCurrentPosition(homedStepsOffset);
     rightMotor->setCurrentPosition(homedStepsOffset);
     homed = true;
+    dlog("Origin set: both belts at %d steps (%.1f mm)", homedStepsOffset, homedStepOffsetMM);
 };
 
-void Movement::leftStepper(const int dir)
+void Movement::leftStepper(const int dir, const int speed)
 {
+    dlog("Left motor jog: %s at %d steps/s", dir > 0 ? "extend" : dir < 0 ? "retract" : "stop", speed);
     if (dir > 0)
     {
         leftMotor->move(INFINITE_STEPS);
-        leftMotor->setSpeed(printSpeedSteps);
+        leftMotor->setSpeed(speed);
     }
     else if (dir < 0)
     {
         leftMotor->move(-INFINITE_STEPS);
-        leftMotor->setSpeed(printSpeedSteps);
+        leftMotor->setSpeed(speed);
     }
     else
     {
@@ -125,17 +128,18 @@ void Movement::leftStepper(const int dir)
     moving = true;
 };
 
-void Movement::rightStepper(const int dir)
+void Movement::rightStepper(const int dir, const int speed)
 {
+    dlog("Right motor jog: %s at %d steps/s", dir > 0 ? "extend" : dir < 0 ? "retract" : "stop", speed);
     if (dir > 0)
     {
         rightMotor->move(INFINITE_STEPS);
-        rightMotor->setSpeed(printSpeedSteps);
+        rightMotor->setSpeed(speed);
     }
     else if (dir < 0)
     {
         rightMotor->move(-INFINITE_STEPS);
-        rightMotor->setSpeed(printSpeedSteps);
+        rightMotor->setSpeed(speed);
     }
     else
     {
@@ -145,6 +149,36 @@ void Movement::rightStepper(const int dir)
 
     moving = true;
 };
+
+void Movement::beltPulse(bool left, int dir)
+{
+    AccelStepper *motor = left ? leftMotor : rightMotor;
+    const long steps = long((beltPulseMM / circumference) * stepsPerRotation);
+    motor->move(dir < 0 ? -steps : steps);  // negative retracts, as in leftStepper(-1)
+    motor->setSpeed(printSpeedSteps);
+    moving = true;
+    dlog("%s belt pulse %s %.0f mm (%ld steps) from %ld", left ? "Left" : "Right",
+         dir < 0 ? "in" : "out", beltPulseMM, steps, motor->currentPosition());
+}
+
+void Movement::setVerbose(bool verbose) {
+    this->verbose = verbose;
+}
+
+Movement::DebugSnapshot Movement::debugSnapshot() {
+    DebugSnapshot s;
+    s.leftPos = leftMotor->currentPosition();
+    s.rightPos = rightMotor->currentPosition();
+    s.leftTarget = leftMotor->targetPosition();
+    s.rightTarget = rightMotor->targetPosition();
+    s.leftSpeed = leftMotor->speed();
+    s.rightSpeed = rightMotor->speed();
+    s.moving = moving;
+    s.homed = homed;
+    s.x = X;
+    s.y = Y;
+    return s;
+}
 
 Movement::Point Movement::getHomeCoordinates() {
     if (topDistance == -1) {
@@ -174,6 +208,9 @@ void Movement::runSteppers()
         if (leftMotor->distanceToGo() == 0 && rightMotor->distanceToGo() == 0)
         {
             moving = false;
+            if (verbose) {
+                dlog("Move done: left=%ld right=%ld steps", leftMotor->currentPosition(), rightMotor->currentPosition());
+            }
             //Serial.printf("Motion complete. Left steps: %ld, Right steps: %ld\n", leftMotor->currentPosition(), rightMotor->currentPosition());
         }
     }
@@ -424,6 +461,11 @@ float Movement::beginLinearTravel(double x, double y, int speed)
     }
 
     //Serial.printf("Begin movement: X(%s) Y(%s) UnsafeX(%s) UnsafeY(%s) leftLeg(%s) rightLeg(%s) deltaLeft(%s) deltaRight(%s) leftSpeed(%s) rightSpeed(%s) \n", String(x), String(y), String(unsafeX), String(unsafeY), String(leftLeg), String(rightLeg), String(deltaLeft), String(deltaRight), String(leftSpeed), String(rightSpeed));
+    if (verbose) {
+        dlog("Move to (%.1f, %.1f): left %ld->%ld @%.0f, right %ld->%ld @%.0f steps/s, %.1f s",
+             x, y, leftMotor->currentPosition(), (long)leftLegSteps, leftSpeed,
+             rightMotor->currentPosition(), (long)rightLegSteps, rightSpeed, moveTime);
+    }
     leftMotor->moveTo(leftLegSteps);
     leftMotor->setSpeed(leftSpeed);
     
@@ -502,5 +544,5 @@ void Movement::updatePulleyGeometry() {
     d_t = pulleyAxisDistance - 2.0 * q;
     d_p = q;
     d_m = axesToCenterOfMass + q;
-    Serial.printf("Pulley geometry: diameter=%.4f d_t=%.4f d_p=%.4f d_m=%.4f [mm]\n", diameter, d_t, d_p, d_m);
+    dlog("Pulley geometry: diameter=%.4f d_t=%.4f d_p=%.4f d_m=%.4f mm", diameter, d_t, d_p, d_m);
 }

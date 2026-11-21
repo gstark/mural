@@ -12,10 +12,7 @@
 
 // Motor driver parameters.
 constexpr int printSpeedSteps = 650;
-#ifndef MOVE_SPEED_STEPS
-#define MOVE_SPEED_STEPS 2000               // pen-up moves and homing; a board can lower it in pins.h
-#endif
-constexpr int  moveSpeedSteps = MOVE_SPEED_STEPS;
+constexpr int  moveSpeedSteps = 2000;
 constexpr long INFINITE_STEPS = 999999999;
 constexpr long acceleration = 999999999;  // Essentially infinite, causing instant stop / start
 constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
@@ -25,6 +22,7 @@ constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
 // this is only the starting value. Use EStep calibration to refine it.
 constexpr double defaultDiameter = 10.14926;          // [mm]
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
+constexpr float beltPulseMM = 5.0;          // One "pulse" on the Retract Belts screen.
 constexpr float homedStepOffsetMM = 40.0;   // Length of fully retracted belt hitting stop screw.
                                             // Measured from outer edge of screw to the point
                                             // of tangency between belt and pulley. [mm]
@@ -63,6 +61,7 @@ private:
     double minSafeXOffset;
     double width;               // width of the drawing area [mm]
     volatile bool moving;
+    bool verbose = true;
     bool homed;
     double X = -1;              // Location of Pen in x [mm].
     double Y = -1;              // Location of Pen in y [mm].
@@ -126,11 +125,24 @@ public:
     int getTopDistance();
     double getPulleyDiameter();
     void setPulleyDiameter(const double diameter);
-    void leftStepper(const int dir);
-    void rightStepper(const int dir);
+    // Jog: dir > 0 extends, < 0 retracts, 0 stops. speed in steps/s.
+    void leftStepper(const int dir, const int speed = printSpeedSteps);
+    void rightStepper(const int dir, const int speed = printSpeedSteps);
+    void beltPulse(bool left, int dir); // Move one belt by beltPulseMM (dir < 0 retracts), then stop.
     int extendToHome();
     void runSteppers();
     float beginLinearTravel(double x, double y, int speed);
+
+    // Debug: verbose logs every move start and end. The runner turns it off while drawing,
+    // because a log line per segment would slow the stepping.
+    void setVerbose(bool verbose);
+    struct DebugSnapshot {
+        long leftPos, rightPos, leftTarget, rightTarget;
+        float leftSpeed, rightSpeed;
+        bool moving, homed;
+        double x, y;
+    };
+    DebugSnapshot debugSnapshot();
 
     // Used for calibration of the esteps.
     void extendBelts(int distanceMm);

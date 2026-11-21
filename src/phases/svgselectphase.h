@@ -11,6 +11,8 @@ class SvgSelectPhase : public NotSupportedPhase {
     public:
     SvgSelectPhase(PhaseManager* manager);
     void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final);
+    // Retract and home now, before an image is uploaded.
+    void doneWithPhase(AsyncWebServerRequest *request);
     const char* getName();
 };
 #endif

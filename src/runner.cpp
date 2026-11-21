@@ -1,3 +1,4 @@
+#include "debuglog.h"
 #include "runner.h"
 #include "tasks/movementtask.h"
 #include "tasks/interpolatingmovementtask.h"
@@ -50,6 +51,8 @@ void Runner::initTaskProvider() {
 
 void Runner::start(int speed) {
     this->speed = speed;
+    movement->setVerbose(false);   // one log line per segment would slow the stepping
+    dlog("Drawing started at %d steps/s", speed);
     initTaskProvider();
     currentTask = getNextTask();
     currentTask->startRunning();
@@ -116,7 +119,7 @@ void Runner::run()
                 newProgress = 100;
             }
             if (progress != newProgress) {
-                Serial.println("Progress: " + String(newProgress));
+                dlog("Drawing progress: %d%%", newProgress);
                 progress = newProgress;
                 display->showDrawing(progress);
             }

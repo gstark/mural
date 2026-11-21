@@ -51,7 +51,12 @@ The firmware expects **1/8 microstepping**. Set the DIP switches under the Y and
 
 Check the driver chip before you set the switches. A4988 clones look like TMC2209 sticks. On the underside, an A4988 has the labels MS3, RESET and SLEEP.
 
-A wrong setting does not damage anything, but every move has the wrong length. The e-steps check in [Testing the motors](#testing-the-motors) finds it.
+A wrong setting does not damage anything, but it is easy to misread. Check the switches under **both** drivers.
+
+- **All off with an A4988 (full step):** every move is 8 times faster and longer. The motor stalls at the start of fast moves, hums, and jerks back and forth, so it looks like a random direction or a weak motor. Homing fails on that side.
+- **All on with an A4988 (1/16):** moves are half as long. The motor runs smoothly, so you only see it in the distance check.
+
+The pulse and e-steps checks in [Testing the motors](#testing-the-motors) find both: a 5 mm pulse must move the belt about 5 mm.
 
 ### Motor current
 
@@ -72,8 +77,6 @@ To measure Vref:
 4. Turn the potentiometer a little at a time with a plastic or ceramic screwdriver. Do not let the probe slip onto the chip pins.
 
 The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That is enough to test the motors. Without heatsinks, stay at about 0.6 V. With heatsinks, set 0.80 V.
-
-Pen-up moves and homing start at full speed with no ramp. At the main build's 2000 steps/s, the A4988 motors stalled: they hummed and the belts did not move during "extend to home". This board therefore uses `MOVE_SPEED_STEPS 1200` in `src/pins.h`. Drawing speed is not changed.
 
 ## Wiring
 

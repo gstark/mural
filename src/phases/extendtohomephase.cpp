@@ -15,6 +15,8 @@ const char* ExtendToHomePhase::getName() {
 
 void ExtendToHomePhase::loopPhase() {
     if (movement->hasStartedHoming() && !movement->isMoving()) {
-        manager->setPhase(PhaseManager::PenCalibration);
+        manager->setHomed();
+        // Homed before the upload: go back and pick the image. Otherwise on to the pen.
+        manager->setPhase(manager->hasCommands() ? PhaseManager::PenCalibration : PhaseManager::SvgSelect);
     }
 }

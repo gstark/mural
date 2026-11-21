@@ -1,4 +1,5 @@
 #include "notsupportedphase.h"
+#include "debuglog.h"
 void NotSupportedPhase::handleCommand(AsyncWebServerRequest *request) {
     handleNotSupported(request);
 }
@@ -48,7 +49,8 @@ const char* NotSupportedPhase::getName() {
 }
 
 void NotSupportedPhase::handleNotSupported(AsyncWebServerRequest *request) {
-    request->send(400, "Request is not supported by the current server phase");
+    dlog("Rejected %s: not supported in phase %s", request->url().c_str(), getName());
+    request->send(400, "text/plain", "Request is not supported by the current server phase");
 }
 
 void NotSupportedPhase::loopPhase() {

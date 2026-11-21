@@ -9,6 +9,7 @@
 #include "AsyncJson.h"
 #include "ArduinoJson.h"
 #include <stdexcept>
+#include "debuglog.h"
 
 PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, AsyncWebServer* server, Display* display) {
     retractBeltsPhase = new RetractBeltsPhase(this, movement);
@@ -40,35 +41,29 @@ Phase* PhaseManager::getCurrentPhase() {
 }
 
 void PhaseManager::setPhase(PhaseNames name) {
-    Serial.print("Switching current phase to ");
     switch (name) {
         case PhaseNames::RetractBelts:
-            Serial.println("RetractBelts");
             currentPhase = retractBeltsPhase;
             break;
         case PhaseNames::SetTopDistance:
-            Serial.println("SetTopDistance");
             currentPhase = setTopDistancePhase;
             break;
         case PhaseNames::ExtendToHome:
-            Serial.println("ExtendToHome");
             currentPhase = extendToHomePhase;
             break;
         case PhaseNames::PenCalibration:
-            Serial.println("PenCalibration");
             currentPhase = penCalibrationPhase;
             break;
         case PhaseNames::SvgSelect:
-            Serial.println("SvgSelect");
             currentPhase = svgSelectPhase;
             break;
         case PhaseNames::BeginDrawing:
-            Serial.println("BeginDrawing");
             currentPhase = beginDrawingPhase;
             break;
         default:
             throw std::invalid_argument("Invalid Phase");
     }
+    dlog("Phase -> %s (homed=%d, commands=%d)", currentPhase->getName(), homed, commandsReady);
 }
 
 void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
@@ -94,11 +89,31 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["homeX"] = homePosition.x;
     root["homeY"] = homePosition.y;
     root["freeKb"] = cachedFreeKb;
+    root["startedHoming"] = startedHoming;
+    root["homed"] = homed;
 
     root.printTo(*response);
     request->send(response);
 }
 
 void PhaseManager::reset() {
+    homed = false;
+    commandsReady = false;
     setPhase(PhaseManager::SetTopDistance);
+}
+
+bool PhaseManager::isHomed() {
+    return homed;
+}
+
+void PhaseManager::setHomed() {
+    homed = true;
+}
+
+bool PhaseManager::hasCommands() {
+    return commandsReady;
+}
+
+void PhaseManager::setCommandsReady(bool ready) {
+    commandsReady = ready;
 }

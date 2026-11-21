@@ -16,6 +16,8 @@
 #include "shiftregister.h"
 #include "portalhtml.h"
 #include "phases/phasemanager.h"
+#include "debuglog.h"
+#include "ArduinoJson.h"
 
 AsyncWebServer server(80);
 
@@ -39,6 +41,56 @@ void handleGetState(AsyncWebServerRequest *request) {
     phaseManager->respondWithState(request);
 }
 
+// Logs each UI action with its form parameters and the phase that receives it.
+void logRequest(AsyncWebServerRequest *request) {
+    String params;
+    for (size_t i = 0; i < request->params(); i++) {
+        const AsyncWebParameter *p = request->getParam(i);
+        if (p->isFile()) continue;
+        params += " " + p->name() + "=" + p->value();
+    }
+    dlog("HTTP %s%s [phase %s]", request->url().c_str(), params.c_str(),
+         phaseManager->getCurrentPhase()->getName());
+}
+
+// GET /debug?since=N: log lines newer than N, plus a live motion snapshot.
+void handleDebug(AsyncWebServerRequest *request) {
+    uint32_t since = 0;
+    if (request->hasParam("since")) {
+        since = strtoul(request->getParam("since")->value().c_str(), nullptr, 10);
+    }
+    static DebugLog::Entry entries[DebugLog::CAPACITY];   // static: too large for the async task stack
+    const int n = DebugLog::copySince(since, entries, DebugLog::CAPACITY);
+
+    AsyncResponseStream *response = request->beginResponseStream("application/json");
+    DynamicJsonBuffer jsonBuffer;
+    JsonObject &root = jsonBuffer.createObject();
+    root["uptimeMs"] = millis();
+    root["phase"] = phaseManager->getCurrentPhase()->getName();
+    root["freeHeap"] = ESP.getFreeHeap();
+    const Movement::DebugSnapshot m = movement->debugSnapshot();
+    JsonObject &motion = root.createNestedObject("motion");
+    motion["moving"] = m.moving;
+    motion["homed"] = m.homed;
+    motion["x"] = m.x;
+    motion["y"] = m.y;
+    motion["leftPos"] = m.leftPos;
+    motion["leftTarget"] = m.leftTarget;
+    motion["leftSpeed"] = m.leftSpeed;
+    motion["rightPos"] = m.rightPos;
+    motion["rightTarget"] = m.rightTarget;
+    motion["rightSpeed"] = m.rightSpeed;
+    JsonArray &lines = root.createNestedArray("lines");
+    for (int i = 0; i < n; i++) {
+        JsonObject &line = lines.createNestedObject();
+        line["seq"] = entries[i].seq;
+        line["ms"] = entries[i].ms;
+        line["msg"] = entries[i].msg;
+    }
+    root.printTo(*response);
+    request->send(response);
+}
+
 const char *HOTSPOT_SSID = "Mural";
 
 // Survives ESP.restart() but not a power cycle, so "use without WiFi" only applies to the next boot.
@@ -55,7 +107,10 @@ void setup()
 #endif
 
     delay(10);
-    Serial.begin(9600);
+    Serial.setTxBufferSize(4096);   // log lines must not block loop() and the stepping
+    Serial.begin(115200);
+    DebugLog::begin();
+    dlog("Mural starting");
 
     if (!LittleFS.begin(true)) {
         Serial.println("An Error has occurred while mounting LittleFS");
@@ -130,40 +185,41 @@ void setup()
     runner = new Runner(movement, pen, display);
     Serial.println("Initialized runner");
 
-    server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache");
-
     server.on("/command", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->handleCommand(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->handleCommand(request); });
 
     server.on("/setTopDistance", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->setTopDistance(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->setTopDistance(request); });
 
     server.on("/setPulleyDiameter", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->setPulleyDiameter(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->setPulleyDiameter(request); });
 
     server.on("/extendToHome", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->extendToHome(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->extendToHome(request); });
 
     server.on("/setServo", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->setServo(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->setServo(request); });
 
     server.on("/setPenDistance", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->setPenDistance(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->setPenDistance(request); });
 
     server.on("/estepsCalibration", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->estepsCalibration(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->estepsCalibration(request); });
 
     server.on("/doneWithPhase", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->doneWithPhase(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->doneWithPhase(request); });
 
     server.on("/run", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->run(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->run(request); });
 
     server.on("/resume", HTTP_POST, [](AsyncWebServerRequest *request)
-              { phaseManager->getCurrentPhase()->resumeTopDistance(request); });
+              { logRequest(request); phaseManager->getCurrentPhase()->resumeTopDistance(request); });
 
     server.on("/getState", HTTP_GET, [](AsyncWebServerRequest *request)
               { handleGetState(request); });
+
+    server.on("/debug", HTTP_GET, [](AsyncWebServerRequest *request)
+              { handleDebug(request); });
 
     server.on(
         "/uploadCommands", HTTP_POST,
@@ -180,6 +236,10 @@ void setup()
         }
     );
 
+    // Last: handlers match in the order they are added. Registered first, the static handler
+    // tried 4 LittleFS paths for every API call and logged a "does not exist" error for each.
+    server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache");
+
     server.onNotFound(notFound);
 
     Serial.println("Finished setting up the server");
@@ -187,7 +247,7 @@ void setup()
     phaseManager = new PhaseManager(movement, pen, runner, &server, display);
 
     server.begin();
-    Serial.println("Server started");
+    dlog("Server started");
 
     if (hotspotMode) {
         display->showHotspotReady(ipAddress);

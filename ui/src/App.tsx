@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { getState, enableMockMode } from './api'
+import { getState, enableMockMode, doneWithPhase } from './api'
 import { showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
@@ -20,6 +20,7 @@ import { DrawingPreviewScreen } from './screens/DrawingPreviewScreen'
 import { UploadProgressScreen } from './screens/UploadProgressScreen'
 import { BeginDrawingScreen } from './screens/BeginDrawingScreen'
 import { DrawingBeganScreen } from './screens/DrawingBeganScreen'
+import { DebugPanel } from './components/DebugPanel'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
@@ -61,6 +62,15 @@ export default function App() {
   function handleStateUpdate(s: BackendState) {
     setBackendState(s)
     setUiPhase(backendPhaseToUiPhase(s.phase))
+  }
+
+  async function handleHomeNow() {
+    try {
+      handleStateUpdate(await doneWithPhase())
+    } catch (e) {
+      // showErrorAlert never resolves, so do not await it: the button must leave "Working…".
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start homing')
+    }
   }
 
   function handleSelectSvg() {
@@ -148,8 +158,10 @@ export default function App() {
     case 'InputSelect':
       currentScreen = (
         <InputSelectScreen
+          homed={backendState?.homed === true}
           onSelectSvg={handleSelectSvg}
           onSelectRaster={handleSelectRaster}
+          onHomeNow={handleHomeNow}
         />
       )
       break
@@ -229,6 +241,7 @@ export default function App() {
       >
         Mural
       </a>
+      <DebugPanel />
     </div>
   )
 }

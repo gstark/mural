@@ -17,6 +17,7 @@ export interface BackendState {
   homeY?: number
   moving?: boolean
   startedHoming?: boolean
+  homed?: boolean
   freeKb?: number
 }
 

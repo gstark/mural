@@ -1,5 +1,6 @@
 #include "svgselectphase.h"
 #include "SD.h"
+#include "debuglog.h"
 
 SvgSelectPhase::SvgSelectPhase(PhaseManager* manager) {
     this->manager = manager;
@@ -17,6 +18,7 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
 
         if (offset == 0)
         {
+            manager->setCommandsReady(false);
             if (SD.exists("/commands")) {
                 SD.remove("/commands");
             }
@@ -29,13 +31,13 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
             Serial.printf("Upload size: %d bytes\n", totalBytes);
 
             if (SD.totalBytes() -  SD.usedBytes() < totalBytes) {
-                Serial.println("Not enough space on SD card");
+                dlog("Upload rejected: not enough space on SD card");
                 request->send(400, "text/plain", "Not enough space for upload");
                 return;
             }
 
             request->_tempFile = SD.open("/commands", "w");
-            Serial.println("Upload started");
+            dlog("Upload started: %u bytes", (unsigned)totalBytes);
         }
         else
         {
@@ -58,11 +60,18 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
     {
         request->_tempFile.close();
         if (isLastChunk) {
-            Serial.println("Upload finished");
+            dlog("Upload finished");
             manager->updateFreeKb();
-            manager->setPhase(PhaseManager::RetractBelts);
+            manager->setCommandsReady(true);
+            // Already homed from this screen: go straight to the pen.
+            manager->setPhase(manager->isHomed() ? PhaseManager::PenCalibration : PhaseManager::RetractBelts);
         }
     }
+}
+
+void SvgSelectPhase::doneWithPhase(AsyncWebServerRequest *request) {
+    manager->setPhase(PhaseManager::RetractBelts);
+    manager->respondWithState(request);
 }
 
 const char* SvgSelectPhase::getName() {
