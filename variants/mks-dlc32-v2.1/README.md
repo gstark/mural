@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller and its **
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The TS24, the SD card, WiFi, the pen servo and both motors work. Belt direction and a full drawing are not tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The TS24, the SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet.
 
 ## V2.1 and V2.2
 
@@ -72,6 +72,8 @@ To measure Vref:
 4. Turn the potentiometer a little at a time with a plastic or ceramic screwdriver. Do not let the probe slip onto the chip pins.
 
 The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That is enough to test the motors. Without heatsinks, stay at about 0.6 V. With heatsinks, set 0.80 V.
+
+Pen-up moves and homing start at full speed with no ramp. At the main build's 2000 steps/s, the A4988 motors stalled: they hummed and the belts did not move during "extend to home". This board therefore uses `MOVE_SPEED_STEPS 1200` in `src/pins.h`. Drawing speed is not changed.
 
 ## Wiring
 

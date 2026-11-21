@@ -12,7 +12,10 @@
 
 // Motor driver parameters.
 constexpr int printSpeedSteps = 650;
-constexpr int  moveSpeedSteps = 2000;
+#ifndef MOVE_SPEED_STEPS
+#define MOVE_SPEED_STEPS 2000               // pen-up moves and homing; a board can lower it in pins.h
+#endif
+constexpr int  moveSpeedSteps = MOVE_SPEED_STEPS;
 constexpr long INFINITE_STEPS = 999999999;
 constexpr long acceleration = 999999999;  // Essentially infinite, causing instant stop / start
 constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping

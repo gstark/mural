@@ -32,6 +32,12 @@ constexpr int RIGHT_DIR_BIT = 4;
 // with the jumpers below the sockets (must be 1/8, see stepsPerRotation) and the motor
 // current with the potentiometer on the driver.
 
+// Pen-up moves and homing start at full speed with no ramp. With A4988 drivers, 2000 steps/s
+// stalls the motors (they hum, the belts do not move), so this board moves slower.
+#ifndef MOVE_SPEED_STEPS
+#define MOVE_SPEED_STEPS 1200
+#endif
+
 #ifndef PEN_SERVO_PIN
 #define PEN_SERVO_PIN 22                // S pin of the Probe connector (J12), next to its 5V and GND
 #endif
