@@ -124,7 +124,7 @@ Notes about the TS24:
 - The TS24 has an ST7789 controller. With the ILI9341 driver, the bottom fifth of the screen shows noise.
 - The backlight (`LCD_EN`, GPIO 5) is active low.
 - The touch chip select (GPIO 26) must stay high. If it floats, the touch chip drives the shared MISO line.
-- If the text is upside down, change `setRotation(1)` to `setRotation(3)` in `src/display.cpp`.
+- The TS24 is mounted upside down (see [Mounting the TS24](#mounting-the-ts24)), so `src/display.cpp` uses `setRotation(3)`.
 - Touch is not used.
 
 ## Printed parts
@@ -148,7 +148,7 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 `stl/bottom.stl` and `stl/cover.stl` replace the upstream bottom and cover:
 
 - **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 M3 heat-set-insert bosses on the board's 82 x 62 mm hole pattern.
-- **Cover.** The cover is 22 mm longer. It has a notch in the right wall for the DC plug and USB. The OLED window is filled, and the cover has a slot for the TS24 ribbon plugs, a hole for the buzzer and 3 screw holes.
+- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window is filled, and the cover has a slot for the TS24 ribbon plugs, a hole for the buzzer and 3 screw holes.
 - **Printing.** Print the cover with its outer face on the bed, as upstream. All TS24 features go straight through the plate.
 
 ### Mounting the TS24
@@ -156,9 +156,13 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 1. Put an M3 pan-head screw through each of the 3 holes from inside the cover.
 2. Put a 5 mm M3 spacer on each screw, on the outside of the cover.
 3. Push the ribbon plugs into the TS24 headers. Then feed the cables through the slot.
-4. Put the TS24 on the spacers, with its headers along the bottom edge. Screw it on.
+4. Put the TS24 on the spacers **upside down**: screen facing out, with its EXP headers along the **top** edge, over the slot. The buzzer goes into the round hole. Screw it on.
 
-The bottom-right TS24 hole is not used. The EXP2 shroud leaves no room for a spacer there.
+The TS24 hole next to the EXP2 shroud (top left when mounted) is not used. The shroud leaves no room for a spacer there.
+
+The TS24 is upside down because, with the headers at the bottom edge, its ribbon plugs hit the Z motor plug and the servo plug inside the enclosure. The firmware turns the image the right way up.
+
+Covers printed before this change have the TS24 features mirrored, and the screen does not fit them. Print the cover again.
 
 ![Cover from outside](check/preview_cover_top.png)
 
@@ -179,7 +183,7 @@ The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](http
 
 ### Board placement
 
-The board lies flat with its 90 mm side running up the wall. The motor connectors face the left wall, and the DC/USB/SD edge faces the right wall. The ESP32 and the EXP headers are at the bottom. This is the only placement with the motor connectors on the left that is not a mirror image.
+The board lies flat with its 90 mm side running up the wall. When you face the hanging Mural, the motor connectors are on your right and the DC/USB/SD edge is on your left. The ESP32 and the EXP headers are at the bottom. This is the only placement with this connector layout that is not a mirror image.
 
 ### Interference check
 

@@ -44,7 +44,7 @@ Display::Display() {
     lcdSpi.begin(LCD_SCK_PIN, LCD_MISO_PIN, LCD_MOSI_PIN, -1);
     panel = new Adafruit_ST7789(&lcdSpi, LCD_CS_PIN, LCD_DC_PIN, LCD_RST_PIN);
     panel->init(240, 320);
-    panel->setRotation(1);
+    panel->setRotation(3);              // the TS24 is mounted upside down (headers at the top)
 #else
     auto i2c_valid = Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
     Serial.printf("I2C changed OK to pins %d and %d: %d\n", DISPLAY_SDA_PIN, DISPLAY_SCL_PIN, i2c_valid);

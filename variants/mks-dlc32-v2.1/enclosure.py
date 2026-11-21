@@ -29,9 +29,10 @@ Coordinates (upstream STEP frame): x = across the bot (pen centre at x=45), y = 
 the wall (bottom plate top at y=-3), z = vertical on the wall (+z = up, towards the belt pins).
 
 Board placement: the board lies flat, 90 mm side along z, 70 mm side along x, parts facing away
-from the wall. The motor-connector edge faces the left wall, the DC/USB/SD edge faces the right
-wall, and the ESP32/EXP end is at the bottom (z low). This is the only non-mirrored placement
-with the motor connectors on the left. Drivers go in the Y and Z sockets: the X socket sits under
+from the wall. The motor-connector edge faces the low-x wall, the DC/USB/SD edge faces the high-x
+("right") wall, and the ESP32/EXP end is at the bottom (z low). Seen from the front of the hanging
+Mural, +x is on the viewer's left, so the motor connectors are on the viewer's right. This is the
+only non-mirrored placement with this connector layout. Drivers go in the Y and Z sockets: the X socket sits under
 the PD trigger.
 
 Board STEP frame (Makerbase "MKS DLC32 V2.1_001 3D.step"): PCB at xs -90..0, ys 0..70, zs 0..1.6.
@@ -129,10 +130,16 @@ DROPPED_COMPONENT_BOXES = {
 }
 
 # MKS TS24 screen, mounted on the outside of the cover with M3 spacers and M3 screws from inside.
-# Positions are in front-view coordinates (a, b) of the TS24 PCB: a = from the left edge (+x),
-# b = from the bottom edge (+z), seen from the front. The EXP headers are on the back along the
-# bottom edge, the buzzer near the top-left corner. Header and buzzer positions were scaled from
-# a photo (+-2 mm); the slot and hole margins cover that.
+# Positions are in front-view coordinates (a, b) of the TS24 PCB: a = from the left edge,
+# b = from the bottom edge, seen from the front (screen side). The EXP headers are on the back
+# along the bottom edge, the buzzer near the top-left corner. Header and buzzer positions were
+# scaled from a photo (+-2 mm); the slot and hole margins cover that.
+# The frame is right-handed: seen from the front of the hanging Mural (looking towards the wall,
+# -y), +x points to the viewer's LEFT. ts24_xz() does the mapping.
+# TS24_LAYOUT "upright": headers at the bottom edge. "rotated": the TS24 is turned 180 degrees,
+# headers at the top edge, and the firmware uses setRotation(3). Upright fails the check: its
+# ribbon plugs hit the Z motor plug and the servo plug on the Probe connector.
+TS24_LAYOUT = "rotated"
 COVER_PLATE_Y = (26.9, 30.3)        # cover top plate, inner and outer face (outer = bed side)
 TS24_W, TS24_H = 80.26, 50.0        # PCB, measured
 TS24_X0 = 45.0 - TS24_W / 2         # left edge: centred on the pen axis
@@ -426,18 +433,24 @@ TS24_BACK_Y = COVER_PLATE_Y[1] + TS24_SPACER
 
 
 def ts24_xz(a, b):
-    return TS24_X0 + a, TS24_Z0 + b
+    if TS24_LAYOUT == "rotated":
+        return TS24_X0 + a, TS24_Z0 + TS24_H - b
+    return TS24_X0 + TS24_W - a, TS24_Z0 + b
+
+
+def ts24_rect(a0, a1, b0, b1):
+    """Front-view rectangle -> (x0, x1, z0, z1) in the Mural frame, ordered."""
+    xa, za = ts24_xz(a0, b0)
+    xb, zb = ts24_xz(a1, b1)
+    return min(xa, xb), max(xa, xb), min(za, zb), max(za, zb)
 
 
 def ts24_parts():
     """The TS24 and its fixings, in the Mural frame. Checked like the board envelope."""
     parts = {}
-    x0, z0 = ts24_xz(0, 0)
-    parts["TS24 PCB + display"] = box(x0, TS24_BACK_Y, z0, x0 + TS24_W, TS24_BACK_Y + TS24_PCB_T + TS24_FRONT_H,
-                                      z0 + TS24_H)
-    a0, a1, b0, b1 = TS24_HEADERS_AB
-    hx0, hz0 = ts24_xz(a0, b0)
-    hx1, hz1 = ts24_xz(a1, b1)
+    x0, x1, z0, z1 = ts24_rect(0, TS24_W, 0, TS24_H)
+    parts["TS24 PCB + display"] = box(x0, TS24_BACK_Y, z0, x1, TS24_BACK_Y + TS24_PCB_T + TS24_FRONT_H, z1)
+    hx0, hx1, hz0, hz1 = ts24_rect(*TS24_HEADERS_AB)
     parts["TS24 EXP headers + ribbon plugs"] = box(hx0, TS24_BACK_Y - TS24_HEADER_DEPTH, hz0, hx1, TS24_BACK_Y, hz1)
     ba, bb, bd, bh = TS24_BUZZER
     bx, bz = ts24_xz(ba, bb)
@@ -458,8 +471,7 @@ def add_ts24_mount(c):
     y0, y1 = 20.0, y_out + 1      # also clears the old OLED holder bosses under the plate
     a0, a1, b0, b1 = TS24_HEADERS_AB
     m = TS24_SLOT_MARGIN
-    sx0, sz0 = ts24_xz(a0 - m, b0 - m)
-    sx1, sz1 = ts24_xz(a1 + m, b1 + m)
+    sx0, sx1, sz0, sz1 = ts24_rect(a0 - m, a1 + m, b0 - m, b1 + m)
     c = cut(c, box(sx0, y0, sz0, sx1, y1, sz1))
     ba, bb, bd, _ = TS24_BUZZER
     bx, bz = ts24_xz(ba, bb)
@@ -563,9 +575,9 @@ def render(shapes_colors, path, view, title):
     from matplotlib.collections import PolyCollection
 
     views = {
-        "top": (np.array([1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0])),     # look down -y
+        "top": (np.array([-1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0])),    # look down -y, +x on the left
         "iso": None,
-        "right": (np.array([0, 0, 1]), np.array([0, 1, 0]), np.array([1, 0, 0])),   # from +x
+        "right": (np.array([0, 0, -1]), np.array([0, 1, 0]), np.array([1, 0, 0])),  # from +x, right = up x towards-viewer
     }
     if view == "iso":
         d = np.array([0.55, 0.65, -0.52]); d /= np.linalg.norm(d)
@@ -655,7 +667,7 @@ def main():
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (upstream {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
-        f"TS24: x[{TS24_X0:.1f},{TS24_X0 + TS24_W:.1f}] z[{TS24_Z0:.1f},{TS24_Z0 + TS24_H:.1f}], "
+        f"TS24 ({TS24_LAYOUT}): x[{TS24_X0:.1f},{TS24_X0 + TS24_W:.1f}] z[{TS24_Z0:.1f},{TS24_Z0 + TS24_H:.1f}], "
         f"PCB back {TS24_SPACER} mm above the cover (M3 spacers)",
         f"clearance required: {CLEARANCE_MIN} mm",
         "",
