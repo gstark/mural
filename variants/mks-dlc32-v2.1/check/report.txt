@@ -1,10 +1,10 @@
 MKS DLC32 V2.1 enclosure report
 stretch: +22.0 mm at z=-25.0
-bottom bbox size: 170.6 x 36.9 x 168.3 mm, volume 108.1 cm3 (upstream 102.4)
-cover  bbox size: 103.9 x 33.4 x 134.3 mm, volume 62.3 cm3 (upstream 55.4)
+bottom bbox size: 170.6 x 36.9 x 168.3 mm, volume 108.2 cm3 (upstream 102.4)
+cover  bbox size: 104.0 x 33.5 x 134.4 mm, volume 53.9 cm3 (upstream 55.4)
 board holes (x,z): [(14.0, -63.5), (76.0, -63.5), (14.0, 18.5), (76.0, 18.5)]
 drivers in sockets: Y, Z
-TS24 (rotated): x[4.9,85.1] z[-48.0,2.0], PCB back 5.0 mm above the cover (M3 spacers)
+TS24 (rotated): x[4.9,85.1] z[-48.0,2.0], PCB back 5.0 mm above the cover (M3 male-female standoffs)
 clearance required: 0.5 mm
 
 PASS: no interference, all clearances >= 0.5 mm

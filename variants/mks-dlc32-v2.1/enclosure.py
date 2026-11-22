@@ -56,7 +56,8 @@ from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism
+from OCP.BRepPrimAPI import (BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCone, BRepPrimAPI_MakeCylinder,
+                             BRepPrimAPI_MakePrism)
 from OCP.BRepTools import BRepTools
 from OCP.Bnd import Bnd_Box
 from OCP.GeomAbs import GeomAbs_Plane
@@ -93,7 +94,16 @@ BOARD_X0 = 10.0        # motor-connector edge; board centred on the pen axis x=4
 BOARD_Z0 = -67.5       # ESP32/EXP edge; 1.8 mm above the servo body (top at z=-69.3)
 PLATE_TOP_Y = -3.0     # bottom plate top surface
 BOSS_TOP_Y = 0.0       # upstream boss height (3 mm); PCB underside sits here
-BOSS_D, INSERT_D, INSERT_BOTTOM_Y = 7.0, 4.2, -5.4   # identical to upstream bosses (M3 heat-set)
+BOSS_D = 8.0           # upstream 7.0; 8.0 leaves a 1.6 mm wall around the insert pocket
+OLD_INSERT_D, OLD_INSERT_BOTTOM_Y = 4.2, -5.4        # upstream straight insert holes (filled)
+
+# M3 tapered heat-set inserts, measured: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long.
+# The pocket has the same taper, INSERT_GRIP smaller on the diameter. The insert drops in about
+# 1.5 mm, held upright along its full length, before the iron pushes it home.
+INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
+INSERT_GRIP = 0.3                   # pocket diameter less than the insert diameter
+INSERT_EXTRA = 1.0                  # pocket depth below the insert, for displaced plastic
+INSERT_CHAMFER = 0.4                # 45 degree lead-in at the opening
 
 OLD_STANDOFFS = [(13.0, -65.5), (13.0, -1.5), (67.0, -65.5), (67.0, -1.5)]  # upstream controller
 
@@ -129,35 +139,38 @@ DROPPED_COMPONENT_BOXES = {
     "OLED + holder": (26.0, 15.0, -65.0, 66.0, 28.0, -39.0),
 }
 
-# MKS TS24 screen, mounted on the outside of the cover with M3 spacers and M3 screws from inside.
+# MKS TS24 screen, mounted on the outside of the cover on 4 M3 male-female standoffs. The
+# standoffs screw into heat-set inserts in bosses on the inside of the cover plate.
 # Positions are in front-view coordinates (a, b) of the TS24 PCB: a = from the left edge,
 # b = from the bottom edge, seen from the front (screen side). The EXP headers are on the back
 # along the bottom edge, the buzzer near the top-left corner. Header and buzzer positions were
-# scaled from a photo (+-2 mm); the slot and hole margins cover that.
+# measured with calipers on a real TS24 (2026-11-21); the shroud depth (9.2 mm) is from a photo.
 # The frame is right-handed: seen from the front of the hanging Mural (looking towards the wall,
 # -y), +x points to the viewer's LEFT. ts24_xz() does the mapping.
 # TS24_LAYOUT "upright": headers at the bottom edge. "rotated": the TS24 is turned 180 degrees,
 # headers at the top edge, and the firmware uses setRotation(3). Upright fails the check: its
 # ribbon plugs hit the Z motor plug and the servo plug on the Probe connector.
 TS24_LAYOUT = "rotated"
-COVER_PLATE_Y = (26.9, 30.3)        # cover top plate, inner and outer face (outer = bed side)
+COVER_PLATE_Y = (27.3, 30.3)        # cover top plate, inner and outer face (outer = bed side), probed
 TS24_W, TS24_H = 80.26, 50.0        # PCB, measured
 TS24_X0 = 45.0 - TS24_W / 2         # left edge: centred on the pen axis
 TS24_Z0 = -48.0                     # bottom edge: header plugs clear the board's EXP plugs
 TS24_SPACER = 5.0                   # M3 spacer length: cover face to the back of the TS24 PCB
 TS24_PCB_T = 1.6
-# Holes are 4.55 mm in from both edges. The bottom-right one is not used: the EXP2 shroud ends
-# about 2.5 mm from its centre, so a spacer does not fit, and it falls inside the ribbon slot.
-TS24_HOLES_AB = [(4.55, 4.55), (4.55, TS24_H - 4.55), (TS24_W - 4.55, TS24_H - 4.55)]
-TS24_SCREW_HOLE_D = 3.2             # M3 clearance; TS24 holes are 3.15
-TS24_SCREW_HEAD = (6.0, 2.5)        # M3 pan head diameter and height, inside the cover
-TS24_SCREWDRIVER_D = 8.0            # clear column under each screw hole, inside the cover
-TS24_HEADERS_AB = (35.5, 79.5, 3.0, 13.0)   # EXP1 + EXP2 shrouds, end to end
+# Holes are 4.55 mm in from both edges. The headers start 10 mm from the bottom edge, so all four
+# holes take a spacer.
+TS24_HOLES_AB = [(4.55, 4.55), (4.55, TS24_H - 4.55), (TS24_W - 4.55, TS24_H - 4.55), (TS24_W - 4.55, 4.55)]
+TS24_SCREW_HOLE_D = 3.2             # M3 clearance below the insert pocket
+TS24_STUD_L = 6.0                   # longest standoff thread that the check allows
+TS24_HEADERS_AB = (35.5, 79.5, 10.0, 19.2)  # EXP1 + EXP2 shrouds, end to end; 10.0 measured
 TS24_HEADER_DEPTH = 20.0            # back of the PCB to the ribbon plug tips, measured
-TS24_BUZZER = (6.5, 33.0, 12.0, 10.0)       # centre a, b, diameter, height
+TS24_BUZZER = (8.0, 33.0, 12.0, 10.0)       # centre a, b, diameter, height; measured
 TS24_FRONT_H = 5.0                  # display stack on the front (render only)
 TS24_SLOT_MARGIN = 2.0              # around the header plugs
 TS24_BUZZER_MARGIN = 1.0
+# The plate is open under the whole TS24 outline, so every part on its back has room. Only a
+# square pad in each corner stays, for the insert boss.
+TS24_CORNER_PAD = 10.0              # pad size from each PCB edge; holes are 4.55 in, heads 6 wide
 OLED_WINDOW_FILL = (26.0, 66.0, -61.0, -43.0)   # x0, x1, z0, z1 of the old OLED window
 
 
@@ -170,6 +183,29 @@ def box(x0, y0, z0, x1, y1, z1) -> TopoDS_Shape:
 
 def ycyl(x, z, r, y0, y1) -> TopoDS_Shape:
     return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y0, z), gp_Dir(0, 1, 0)), r, y1 - y0).Shape()
+
+
+def ycone(x, z, r0, r1, y0, y1) -> TopoDS_Shape:
+    """Cone along y: radius r0 at y0, r1 at y1 (y1 > y0)."""
+    return BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(x, y0, z), gp_Dir(0, 1, 0)), r0, r1, y1 - y0).Shape()
+
+
+def insert_pocket(x, z, y_face, direction):
+    """Tapered heat-set insert pocket that opens at y_face and goes in `direction` (+1 or -1)."""
+    top, bottom = (INSERT_D_TOP - INSERT_GRIP) / 2, (INSERT_D_BOTTOM - INSERT_GRIP) / 2
+    def span(d0, d1):
+        a, b = y_face + direction * d0, y_face + direction * d1
+        return (a, b) if a < b else (b, a)
+    def taper(r_face, r_deep, d0, d1):
+        y0, y1 = span(d0, d1)
+        # the radius at the face end goes to whichever y the face end is
+        return ycone(x, z, r_face, r_deep, y0, y1) if direction > 0 else ycone(x, z, r_deep, r_face, y0, y1)
+    pieces = [
+        taper(top + INSERT_CHAMFER, top, -0.01, INSERT_CHAMFER),
+        taper(top, bottom, 0, INSERT_L),
+        ycyl(x, z, bottom, *span(INSERT_L - 0.01, INSERT_L + INSERT_EXTRA)),
+    ]
+    return fuse_many(pieces)
 
 
 def translate(s, dx=0.0, dy=0.0, dz=0.0) -> TopoDS_Shape:
@@ -421,11 +457,11 @@ def modify_bottom(bottom):
     # 2) fill the old standoffs' insert holes back up to the plate surface
     for x, z in OLD_STANDOFFS:
         zz = z + (STRETCH_DZ if z > STRETCH_Z0 else 0)
-        b = fuse_many([b, ycyl(x, zz, INSERT_D / 2 + 0.3, INSERT_BOTTOM_Y - 0.5, PLATE_TOP_Y)])
-    # 3) new bosses with heat-set insert holes (upstream dimensions)
+        b = fuse_many([b, ycyl(x, zz, OLD_INSERT_D / 2 + 0.3, OLD_INSERT_BOTTOM_Y - 0.5, PLATE_TOP_Y)])
+    # 3) new bosses with tapered heat-set insert pockets
     for x, z in board_holes():
         b = fuse_many([b, ycyl(x, z, BOSS_D / 2, PLATE_TOP_Y - 0.5, BOSS_TOP_Y)])
-        b = cut(b, ycyl(x, z, INSERT_D / 2, INSERT_BOTTOM_Y, BOSS_TOP_Y + 1))
+        b = cut(b, insert_pocket(x, z, BOSS_TOP_Y, -1))
     return b
 
 
@@ -455,16 +491,16 @@ def ts24_parts():
     ba, bb, bd, bh = TS24_BUZZER
     bx, bz = ts24_xz(ba, bb)
     parts["TS24 buzzer"] = ycyl(bx, bz, bd / 2, TS24_BACK_Y - bh, TS24_BACK_Y)
-    hd, hh = TS24_SCREW_HEAD
+    y_out = COVER_PLATE_Y[1]
     for i, (a, b) in enumerate(TS24_HOLES_AB):
         x, z = ts24_xz(a, b)
-        parts[f"TS24 screw head #{i}"] = ycyl(x, z, hd / 2, COVER_PLATE_Y[0] - hh, COVER_PLATE_Y[0])
+        parts[f"TS24 standoff thread #{i}"] = ycyl(x, z, 1.5, y_out - TS24_STUD_L, y_out)
     return parts
 
 
 def add_ts24_mount(c):
-    """Fill the OLED window, then cut the TS24 ribbon slot, buzzer hole and screw holes. All of
-    them go straight through the plate, so the cover still prints with its outer face on the bed."""
+    """Fill the OLED window, then cut the TS24 opening, the deeper ribbon slot and buzzer hole
+    under it, and the screw holes. All of them go straight through the plate, so the cover still prints with its outer face on the bed."""
     y_in, y_out = COVER_PLATE_Y
     fx0, fx1, fz0, fz1 = OLED_WINDOW_FILL
     c = fuse_many([c, box(fx0, y_in, fz0, fx1, y_out, fz1)])
@@ -476,12 +512,20 @@ def add_ts24_mount(c):
     ba, bb, bd, _ = TS24_BUZZER
     bx, bz = ts24_xz(ba, bb)
     c = cut(c, ycyl(bx, bz, bd / 2 + TS24_BUZZER_MARGIN, y0, y1))
+    # the opening through the plate: the TS24 outline less the 4 corner pads
+    p = TS24_CORNER_PAD
+    for a0, a1, b0, b1 in [(p, TS24_W - p, 0, TS24_H), (0, TS24_W, p, TS24_H - p)]:
+        ox0, ox1, oz0, oz1 = ts24_rect(a0, a1, b0, b1)
+        c = cut(c, box(ox0, y_in - 0.01, oz0, ox1, y1, oz1))
     for a, b in TS24_HOLES_AB:
         x, z = ts24_xz(a, b)
+        # boss on the inside of the plate, insert pocket from the outer face, screw hole beyond it
+        depth = INSERT_L + INSERT_EXTRA
+        c = fuse_many([c, ycyl(x, z, BOSS_D / 2, y_out - depth - 1.0, y_in + 1.0)])
+        c = cut(c, insert_pocket(x, z, y_out, -1))
         c = cut(c, ycyl(x, z, TS24_SCREW_HOLE_D / 2, y0, y1))
-        # screwdriver path from the open side of the cover (the left-wall ledge is in the way)
-        c = cut(c, ycyl(x, z, TS24_SCREWDRIVER_D / 2, PLATE_TOP_Y - 1, y_in))
-    return c
+    # The opening cuts the old OLED holder bosses off the plate. Drop those loose pieces.
+    return max(solids(c), key=volume)
 
 
 def modify_cover(cover):
@@ -527,7 +571,7 @@ class Clash:
 
 # Intentional contacts (e.g. the PCB resting on its bosses): (envelope name, target name).
 ALLOWED_CONTACT = {("PCB", "bottom (new)")} | {
-    (f"TS24 screw head #{i}", "cover (new)") for i in range(len(TS24_HOLES_AB))}
+    (f"TS24 standoff thread #{i}", "cover (new)") for i in range(len(TS24_HOLES_AB))}
 
 
 def check(envelope, targets):
@@ -653,7 +697,7 @@ def main():
     render([(new_bottom, grey, 1), (new_cover, blue, 0.55), (env_all, green, 1), (ts24_all, orange, 1)],
            os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent) and TS24 (orange)")
     render([(new_cover, blue, 1)], os.path.join(OUT, "preview_cover_top.png"), "top",
-           "Cover from outside: TS24 slot, buzzer hole, screw holes")
+           "Cover from outside: TS24 opening and screw holes")
     render([(new_cover, blue, 0.35), (env_all, green, 1), (ts24_all, orange, 1)],
            os.path.join(OUT, "preview_right_side_ts24.png"), "right", "Right side: TS24 (orange) above the board")
     render([(new_cover, blue, 1), (new_bottom, grey, 1)],
@@ -668,7 +712,7 @@ def main():
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
         f"TS24 ({TS24_LAYOUT}): x[{TS24_X0:.1f},{TS24_X0 + TS24_W:.1f}] z[{TS24_Z0:.1f},{TS24_Z0 + TS24_H:.1f}], "
-        f"PCB back {TS24_SPACER} mm above the cover (M3 spacers)",
+        f"PCB back {TS24_SPACER} mm above the cover (M3 male-female standoffs)",
         f"clearance required: {CLEARANCE_MIN} mm",
         "",
     ]

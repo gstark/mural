@@ -18,9 +18,9 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | 128x32 SSD1306 OLED | MKS TS24 screen and its 2 EXP ribbon cables |
 | `bottom` and `cover` from `STLs/` | `stl/bottom.stl` and `stl/cover.stl` from this folder |
 | OLED screen holder | Not used |
-| — | 4 M3 heat-set inserts for the board (same as the main build's bosses) |
-| — | 3 M3 spacers, 5 mm long, and 3 M3 pan-head screws for the TS24 |
-| — | A short DC barrel lead from the PD trigger to the board's DC-007B jack (check the plug size on your board) |
+| — | 8 M3 tapered heat-set inserts, 4.0 mm long, 5.0 mm at the wide end and 4.2 mm at the narrow end: 4 for the board, 4 for the TS24 |
+| — | 4 M3 male-female standoffs, 5 mm long, with a male thread of 6 mm or less, and 4 short M3 screws (M3 × 6) for the TS24 |
+| — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
 
@@ -227,22 +227,28 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 
 `stl/bottom.stl` and `stl/cover.stl` replace the upstream bottom and cover:
 
-- **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 M3 heat-set-insert bosses on the board's 82 x 62 mm hole pattern.
-- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window is filled, and the cover has a slot for the TS24 ribbon plugs, a hole for the buzzer and 3 screw holes.
+- **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 heat-set-insert bosses on the board's 82 x 62 mm hole pattern.
+- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window is filled, and the cover has one large opening under the whole TS24, with a heat-set-insert boss in each of its 4 corner pads. The bosses are on the inside, and the pockets open on the outer face.
 - **Printing.** Print the cover with its outer face on the bed, as upstream. All TS24 features go straight through the plate.
+
+### Heat-set inserts
+
+Every insert pocket has the same taper as the insert, and is 0.3 mm smaller in diameter. The pocket is 4.7 mm at the opening and 3.9 mm at 4 mm deep, with a 0.4 mm lead-in chamfer and 1 mm of extra depth for the displaced plastic.
+
+1. Drop the insert into the pocket, narrow end first. It stands upright by itself, about 1.5 mm proud.
+2. Push it down with the soldering iron until the wide end is flush with the face.
+
+The pockets are for the measured insert above. For a different insert, change `INSERT_D_TOP`, `INSERT_D_BOTTOM` and `INSERT_L` in `enclosure.py`.
 
 ### Mounting the TS24
 
-1. Put an M3 pan-head screw through each of the 3 holes from inside the cover.
-2. Put a 5 mm M3 spacer on each screw, on the outside of the cover.
-3. Push the ribbon plugs into the TS24 headers. Then feed the cables through the slot.
-4. Put the TS24 on the spacers **upside down**: screen facing out, with its EXP headers along the **top** edge, over the slot. The buzzer goes into the round hole. Screw it on.
-
-The TS24 hole next to the EXP2 shroud (top left when mounted) is not used. The shroud leaves no room for a spacer there.
+1. Screw an M3 male-female standoff into each of the 4 inserts on the outer face of the cover.
+2. Push the ribbon plugs into the TS24 headers. Then feed the cables through the opening.
+3. Put the TS24 on the standoffs **upside down**: screen facing out, with its EXP headers along the **top** edge. Screw it on with 4 M3 × 6 screws from the front.
 
 The TS24 is upside down because, with the headers at the bottom edge, its ribbon plugs hit the Z motor plug and the servo plug inside the enclosure. The firmware turns the image the right way up.
 
-Covers printed before this change have the TS24 features mirrored, and the screen does not fit them. Print the cover again.
+Covers printed before 2026-11-21 do not fit the screen: the first version had the TS24 features mirrored, and the second had the header slot 7 mm and the buzzer hole 1.5 mm off. The cover now has one opening under the whole TS24, so the parts on its back do not need exact positions. Only the 4 inserts must match the TS24 holes. Print the cover again.
 
 ![Cover from outside](check/preview_cover_top.png)
 
@@ -278,5 +284,5 @@ Every dimension is a constant at the top of `enclosure.py`:
 - `BOARD_X0` and `BOARD_Z0` set the board position.
 - `STRETCH_DZ` sets how much longer the bay is.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
-- The `TS24_*` constants set the screen position, the spacer length and the cut-outs. I scaled the header and buzzer positions from a photo, so they are accurate to about ±2 mm. The buzzer height (10 mm) is an assumption.
+- The `TS24_*` constants set the screen position, the spacer length and the cut-outs. `TS24_CORNER_PAD` sets the size of the 4 corner pads that stay around the screw holes. The header and buzzer positions were measured with calipers on a real TS24. The shroud depth (9.2 mm) comes from a photo, and the buzzer height (10 mm) is an assumption.
 - `POWER_USB_OPENING_*` sets the right-wall notch.
