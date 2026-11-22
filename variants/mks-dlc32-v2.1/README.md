@@ -254,6 +254,16 @@ Covers printed before 2026-11-21 do not fit the screen: the first version had th
 
 ![Board in the bottom](check/preview_top_no_cover.png)
 
+### Pen-lift test rig
+
+`stl/servo_rig.stl` is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from the same geometry as `stl/bottom.stl`, so a fix that works on the rig works on the case.
+
+The rig also tests stronger servo posts. Upstream, the servo screws go into 1.0 mm pilot holes that run parallel to the print layers, so a 2 mm self-tapping screw wedges the layers apart and splits the post. The left hole also ends about 0.6 mm from the pen holder's bore. On the rig, both pilot holes are 1.6 mm with a 0.3 mm lead-in chamfer, and the left hole is 3.9 mm deep, which keeps at least 2 mm of plastic to the bore. These changes are only in `servo_rig.py` until the rig proves them.
+
+Print it floor down, as the STL lies, in the same material as the case. Then fit the servo, the spur gear, the pen guide and the pen holder from your other parts. To build it again after a change, run `uv run variants/mks-dlc32-v2.1/servo_rig.py`.
+
+![Servo rig with the servo, gear and pen parts](check/servo_rig_iso.png)
+
 ## Enclosure generator
 
 `enclosure.py` generates the bottom and the cover from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
