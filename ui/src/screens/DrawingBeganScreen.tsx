@@ -2,10 +2,10 @@ import { Card } from '../components/Card'
 
 export function DrawingBeganScreen() {
   return (
-    <Card title="Drawing Started">
-      <p className="text-center text-sm text-gray-400 leading-relaxed">
-        Mural will not be accessible via your browser while the drawing is in progress.
-        Please refresh the page once the drawing is finished.
+    <Card title="Mural is drawing">
+      <p className="text-muted leading-relaxed max-w-[60ch]">
+        Mural turns off its web page while it draws, so this page cannot follow the drawing. When the
+        drawing is finished, reload this page. Mural then waits at its home position, ready for the next one.
       </p>
     </Card>
   )

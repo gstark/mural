@@ -7,16 +7,17 @@ interface CardProps {
   className?: string
 }
 
+// One panel of a step: a heading, a short instruction, then the controls.
 export function Card({ title, subtitle, children, className = '' }: CardProps) {
   return (
-    <div className={`bg-gray-900 border border-gray-800 rounded-2xl shadow-2xl p-6 sm:p-8 lg:p-10 2xl:p-14 space-y-5 sm:space-y-6 2xl:space-y-8 ${className}`}>
+    <section className={`bg-plaster border border-line rounded-panel p-5 sm:p-7 space-y-5 ${className}`}>
       {(title || subtitle) && (
-        <div className="space-y-1 text-center">
-          {title && <h1 className="text-xl sm:text-2xl lg:text-3xl 2xl:text-4xl font-semibold text-white">{title}</h1>}
-          {subtitle && <p className="text-sm sm:text-base 2xl:text-lg text-gray-400 leading-relaxed">{subtitle}</p>}
-        </div>
+        <header className="space-y-1.5">
+          {title && <h1 className="text-[1.6rem] leading-tight font-semibold tracking-[-0.01em] text-ink">{title}</h1>}
+          {subtitle && <p className="text-[0.95rem] leading-relaxed text-muted max-w-[60ch]">{subtitle}</p>}
+        </header>
       )}
       {children}
-    </div>
+    </section>
   )
 }

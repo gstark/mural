@@ -14,10 +14,10 @@ export function Slider({ id, label, min, max, step = 1, value, onChange, classNa
   return (
     <div className={`space-y-1 ${className} ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
       <div className="flex justify-between items-center">
-        <label htmlFor={id} className="text-xs sm:text-sm 2xl:text-base text-gray-400 uppercase tracking-wide">
+        <label htmlFor={id} className="text-sm text-muted">
           {label}
         </label>
-        <span className="text-xs sm:text-sm 2xl:text-base text-gray-300 font-mono">{value}</span>
+        <span className="text-sm font-semibold text-ink">{value}</span>
       </div>
       <input
         id={id}
@@ -34,7 +34,7 @@ export function Slider({ id, label, min, max, step = 1, value, onChange, classNa
           const next = Math.max(min, Math.min(max, snapped))
           if (next !== value) onChange(next)
         }}
-        className="w-full h-2 sm:h-3 2xl:h-4 rounded-full cursor-pointer accent-cyan-500"
+        className="w-full h-2 sm:h-3 2xl:h-4 rounded-full cursor-pointer accent-marker"
       />
     </div>
   )

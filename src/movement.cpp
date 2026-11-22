@@ -7,6 +7,7 @@
 namespace {
     constexpr const char* PREFS_NAMESPACE = "mural";
     constexpr const char* PULLEY_DIAMETER_KEY = "diameter";
+    constexpr const char* TOP_DISTANCE_KEY = "topDistance";
 }
 
 Movement::Movement(Display *display)
@@ -76,6 +77,9 @@ Movement::Movement(Display *display)
 void Movement::setTopDistance(const int distance) {
     dlog("Top distance set to %d mm", distance);
     topDistance = distance;                         // = d_pins [mm]
+    if (preferences.getInt(TOP_DISTANCE_KEY, -1) != distance) {
+        preferences.putInt(TOP_DISTANCE_KEY, distance);
+    }
 
     minSafeY = safeYFraction * topDistance;         // = top_margin * d_pins [mm]
     minSafeXOffset = safeXFraction * topDistance;   // = side_margin * d_pins [mm]
@@ -159,6 +163,24 @@ void Movement::beltPulse(bool left, int dir)
     moving = true;
     dlog("%s belt pulse %s %.0f mm (%ld steps) from %ld", left ? "Left" : "Right",
          dir < 0 ? "in" : "out", beltPulseMM, steps, motor->currentPosition());
+}
+
+void Movement::wiggleMotors()
+{
+    constexpr long steps = stepsPerRotation / 20;   // 18 degrees, about 1.6 mm of belt
+    constexpr int speed = 400;                      // [steps/s]
+    for (AccelStepper *motor : {leftMotor, rightMotor}) {
+        const long start = motor->currentPosition();
+        for (const long target : {start + steps, start}) {
+            motor->moveTo(target);
+            motor->setSpeed(speed);
+            while (motor->distanceToGo() != 0) {
+                motor->runSpeedToPosition();
+            }
+            delay(100);
+        }
+    }
+    dlog("Boot wiggle done: each belt out %ld steps and back", steps);
 }
 
 void Movement::setVerbose(bool verbose) {
@@ -526,6 +548,10 @@ bool Movement::hasStartedHoming() {
 
 int Movement::getTopDistance() {
     return topDistance;
+}
+
+int Movement::getSavedTopDistance() {
+    return preferences.getInt(TOP_DISTANCE_KEY, -1);
 }
 
 double Movement::getPulleyDiameter() {

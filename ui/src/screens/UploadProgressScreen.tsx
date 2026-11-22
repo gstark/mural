@@ -77,7 +77,7 @@ export function UploadProgressScreen({ commands, onDone, onError }: Props) {
         />
       </div>
       {phase === 'done' && (
-        <p className="text-center text-sm text-emerald-400">Upload complete</p>
+        <p className="text-center text-sm text-ok">Upload complete</p>
       )}
     </Card>
   )

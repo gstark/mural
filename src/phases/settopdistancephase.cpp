@@ -10,8 +10,9 @@ void SetTopDistancePhase::setTopDistance(AsyncWebServerRequest *request) {
     const AsyncWebParameter* p = request->getParam(0);
     int distance = p->value().toInt();
     Serial.println("Setting distance");
-    movement->setTopDistance(distance); 
-    manager->setPhase(PhaseManager::SvgSelect);
+    movement->setTopDistance(distance);
+    // Distance, belts, home, then the drawing: homing never waits for the upload.
+    manager->setPhase(PhaseManager::RetractBelts);
     manager->respondWithState(request);
 }
 

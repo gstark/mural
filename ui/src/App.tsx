@@ -1,18 +1,26 @@
 import { useState, useEffect } from 'react'
-import { getState, enableMockMode, doneWithPhase } from './api'
+import { navigate, useHashPath } from './router'
+import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
+import { StepFrame } from './components/StepFrame'
+import { getState, enableMockMode, doneWithPhase, goBack } from './api'
 import { showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
 import type { RasterImageState } from './rasterControl'
 import type { RendererDefinition } from './renderers/index'
-import { getRenderersByInputType } from './renderers/index'
+import { getRenderersByInputType, RENDERERS } from './renderers/index'
+import { parseSvg } from './svgControl'
+import { parseRasterImage } from './rasterControl'
+import { fetchLibrarySource, saveToLibrary, type LibraryMeta, type LibrarySaveRequest } from './library'
+import { addDebugEntry } from './debugLog'
+import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
+import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
 
 import { LoadingScreen } from './screens/LoadingScreen'
 import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
 import { SetTopDistanceScreen } from './screens/SetTopDistanceScreen'
 import { ExtendToHomeScreen } from './screens/ExtendToHomeScreen'
 import { PenCalibrationScreen } from './screens/PenCalibrationScreen'
-import { InputSelectScreen } from './screens/InputSelectScreen'
 import { SvgUploadScreen } from './screens/SvgUploadScreen'
 import { RasterUploadScreen } from './screens/RasterUploadScreen'
 import { ChooseRendererScreen } from './screens/ChooseRendererScreen'
@@ -24,7 +32,6 @@ import { DebugPanel } from './components/DebugPanel'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
-  const [uiPhase, setUiPhase] = useState<UiPhase>('loading')
 
   // SVG pipeline state
   const [svgState, setSvgState] = useState<SvgState | null>(null)
@@ -32,27 +39,64 @@ export default function App() {
   const [inputType, setInputType] = useState<'svg' | 'raster' | null>(null)
   const [selectedRenderer, setSelectedRenderer] = useState<RendererDefinition | null>(null)
   const [renderedCommands, setRenderedCommands] = useState<string | null>(null)
+  // Drawing library: the save request from the preview, and whether the image came from the library
+  const [libraryRequest, setLibraryRequest] = useState<LibrarySaveRequest | null>(null)
+  // The saved drawing that is open, the one whose settings are being edited, and whether
+  // "Draw it" sends the drawing without the editor
+  const [openEntry, setOpenEntry] = useState<LibraryMeta | null>(null)
+  const [editingEntry, setEditingEntry] = useState<LibraryMeta | null>(null)
+  const [quickDraw, setQuickDraw] = useState(false)
+  // What the person is typing on the distance step, so the wall diagram follows it
+  const [draftDistance, setDraftDistance] = useState<number | null>(null)
 
-  // The backend uses 'SvgSelect' as its "ready to draw" phase, but we intercept
-  // it to show our own InputSelect screen instead.
-  function backendPhaseToUiPhase(phase: string): UiPhase {
-    if (phase === 'SvgSelect') return 'InputSelect'
-    return phase as UiPhase
+  // The URL picks the screen, within the step the board is at. A route for another step, or a
+  // screen whose in-memory input is gone (after a reload), falls back to the step's first screen.
+  const path = useHashPath()
+  const uiPhase = resolvePhase(phaseForPath(path))
+
+  function resolvePhase(requested: UiPhase | null): UiPhase {
+    if (!backendState) return 'loading'
+    const entry = entryPhase(backendState.phase)
+    if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
+    return requested
   }
+
+  function hasInputFor(phase: UiPhase): boolean {
+    switch (phase) {
+      case 'ChooseRenderer':
+        return inputType !== null
+      case 'DrawingPreview':
+        return selectedRenderer !== null && (svgState !== null || rasterState !== null)
+      case 'UploadProgress':
+        return renderedCommands !== null
+      case 'LibraryEntry':
+        return openEntry !== null
+      default:
+        return true
+    }
+  }
+
+  function setUiPhase(phase: UiPhase) {
+    if (phase !== 'loading') navigate(ROUTES[phase])
+  }
+
+  // Keep the address bar on the screen that is shown.
+  useEffect(() => {
+    if (uiPhase !== 'loading' && ROUTES[uiPhase] !== path) navigate(ROUTES[uiPhase], { replace: true })
+  }, [uiPhase, path])
 
   useEffect(() => {
     getState()
       .then((s) => {
         if (!s?.phase) throw new Error('No backend')
+        // No navigation: a reload keeps its route when the board is still at that step.
         setBackendState(s)
-        setUiPhase(backendPhaseToUiPhase(s.phase))
       })
       .catch(() => {
         if (import.meta.env.DEV) {
           const mock = { phase: 'SvgSelect' as const, topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25 }
           enableMockMode(mock)
           setBackendState(mock)
-          setUiPhase('InputSelect')
         } else {
           showErrorAlert('Failed to retrieve state')
         }
@@ -61,7 +105,7 @@ export default function App() {
 
   function handleStateUpdate(s: BackendState) {
     setBackendState(s)
-    setUiPhase(backendPhaseToUiPhase(s.phase))
+    setUiPhase(entryPhase(s.phase))
   }
 
   async function handleHomeNow() {
@@ -73,17 +117,79 @@ export default function App() {
     }
   }
 
+  function startNew() {
+    setEditingEntry(null)
+    setQuickDraw(false)
+  }
+
+  // Going back to Distance or Belts makes the board forget its homing, so ask first.
+  async function handleGoBack(target: StepKey) {
+    if ((target === 'distance' || target === 'belts') && backendState?.homed) {
+      const what = target === 'distance' ? 'Go back to Distance?' : 'Go back to Belts?'
+      if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
+    }
+    try {
+      startNew()
+      handleStateUpdate(await goBack(target))
+    } catch (e) {
+      void showErrorAlert(e instanceof Error ? e.message : 'Could not go back')
+    }
+  }
+
   function handleSelectSvg() {
+    startNew()
     setInputType('svg')
     setUiPhase('SvgSelect')
   }
 
   function handleSelectRaster() {
+    startNew()
     setInputType('raster')
     setUiPhase('RasterSelect')
   }
 
+  function handleOpenEntry(meta: LibraryMeta) {
+    setOpenEntry(meta)
+    setUiPhase('LibraryEntry')
+  }
+
+  function handleEntryChanged(meta: LibraryMeta | null) {
+    setOpenEntry(meta)
+    if (!meta) setUiPhase('InputSelect')
+  }
+
+  // Loads a library entry into the normal pipeline with its saved position, renderer and settings.
+  // quick: render and send at once ("Draw it"). Otherwise the preview opens to edit the entry.
+  async function loadEntry(meta: LibraryMeta, quick: boolean) {
+    const file = await fetchLibrarySource(meta)
+    const safeWidth = backendState?.safeWidth ?? 1000
+    if (meta.type === 'svg') {
+      const parsed = parseSvg(await file.text(), safeWidth)
+      setSvgState({ ...parsed, transform: meta.transform, sourceFile: file })
+      setRasterState(null)
+    } else {
+      const parsed = await parseRasterImage(file, safeWidth)
+      setRasterState({ ...parsed, transform: meta.transform })
+      setSvgState(null)
+    }
+    setInputType(meta.type)
+    setEditingEntry(quick ? null : meta)
+    setQuickDraw(quick)
+    const renderer = RENDERERS.find((r) => r.id === meta.rendererId && r.inputType === meta.type)
+    if (renderer) {
+      // The preview screen starts from the last params stored for its renderer.
+      localStorage.setItem(`muralParams_${renderer.id}`, JSON.stringify(meta.params))
+      setSelectedRenderer(renderer)
+      setUiPhase('DrawingPreview')
+    } else {
+      // The saved style no longer exists: pick one, then edit as usual.
+      setQuickDraw(false)
+      setUiPhase('ChooseRenderer')
+    }
+  }
+
   function handleBackToInputSelect() {
+    startNew()
     setSvgState(null)
     setRasterState(null)
     setSelectedRenderer(null)
@@ -124,14 +230,27 @@ export default function App() {
     }
   }
 
-  function handleCommandsAccepted(commands: string) {
+  function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
+    setLibraryRequest(library)
     setRenderedCommands(commands)
     setUiPhase('UploadProgress')
   }
 
   function handleUploadDone(s: BackendState) {
     setBackendState(s)
-    setUiPhase(s.phase)
+    setUiPhase(entryPhase(s.phase))
+    saveUploadToLibrary()
+  }
+
+  // Runs in the background: a failed library save must not get in the way of drawing.
+  function saveUploadToLibrary() {
+    if (!libraryRequest?.save) return
+    const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
+    const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
+    if (!source || !transform || !inputType) return
+    saveToLibrary(source, inputType, transform, libraryRequest, editingEntry).catch((e) =>
+      addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`),
+    )
   }
 
   async function handleUploadError(message: string) {
@@ -144,24 +263,48 @@ export default function App() {
       currentScreen = <LoadingScreen />
       break
     case 'RetractBelts':
-      currentScreen = <RetractBeltsScreen onDone={handleStateUpdate} />
+      currentScreen = (
+        <RetractBeltsScreen
+          distance={backendState && backendState.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null}
+          onDone={handleStateUpdate}
+        />
+      )
       break
     case 'SetTopDistance':
-      currentScreen = <SetTopDistanceScreen onDone={handleStateUpdate} />
+      currentScreen = (
+        <SetTopDistanceScreen
+          savedTopDistance={backendState?.savedTopDistance}
+          onDistanceChange={setDraftDistance}
+          onDone={handleStateUpdate}
+        />
+      )
       break
     case 'ExtendToHome':
       currentScreen = <ExtendToHomeScreen state={backendState!} onDone={handleStateUpdate} />
       break
     case 'PenCalibration':
-      currentScreen = <PenCalibrationScreen onDone={handleStateUpdate} />
+      currentScreen = (
+        <PenCalibrationScreen savedPenDistance={backendState?.savedPenDistance} onDone={handleStateUpdate} />
+      )
       break
     case 'InputSelect':
       currentScreen = (
-        <InputSelectScreen
-          homed={backendState?.homed === true}
-          onSelectSvg={handleSelectSvg}
-          onSelectRaster={handleSelectRaster}
-          onHomeNow={handleHomeNow}
+        <DrawingSelectScreen
+          onNewSvg={handleSelectSvg}
+          onNewImage={handleSelectRaster}
+          onOpen={handleOpenEntry}
+          onHomeAgain={handleHomeNow}
+        />
+      )
+      break
+    case 'LibraryEntry':
+      currentScreen = (
+        <LibraryEntryScreen
+          meta={openEntry!}
+          onDraw={(meta) => loadEntry(meta, true)}
+          onEdit={(meta) => loadEntry(meta, false)}
+          onChanged={handleEntryChanged}
+          onBack={() => setUiPhase('InputSelect')}
         />
       )
       break
@@ -202,7 +345,9 @@ export default function App() {
           imageState={rasterState ?? undefined}
           renderer={selectedRenderer!}
           onAccept={handleCommandsAccepted}
-          onBack={handleBackFromDrawingPreview}
+          editingName={editingEntry?.name ?? null}
+          autoAccept={quickDraw}
+          onBack={quickDraw ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
         />
       )
       break
@@ -228,16 +373,31 @@ export default function App() {
       break
     default:
       currentScreen = (
-        <div className="text-center text-red-400 text-sm">Unrecognized phase: {uiPhase}</div>
+        <div className="text-center text-caution text-sm">Unrecognized phase: {uiPhase}</div>
       )
   }
 
+  const step = stepOf(uiPhase)
+  const boardDistance =
+    backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
+  const distance = step === 'distance' ? (draftDistance ?? boardDistance) : boardDistance
+
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
-      <div className="w-full max-w-sm sm:max-w-md lg:max-w-xl 2xl:max-w-4xl">{currentScreen}</div>
+    <div className="min-h-screen bg-wall">
+      {step ? (
+        <StepFrame
+          step={step}
+          distance={distance}
+          onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
+        >
+          {currentScreen}
+        </StepFrame>
+      ) : (
+        <div className="min-h-screen flex items-center justify-center p-4">{currentScreen}</div>
+      )}
       <a
         href="https://github.com/nikivanov/mural"
-        className="mt-6 text-xs sm:text-sm text-gray-600 hover:text-gray-400 transition-colors"
+        className="block pb-6 text-center text-sm text-muted hover:text-ink transition-colors"
       >
         Mural
       </a>

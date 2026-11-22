@@ -25,6 +25,8 @@ export interface SvgState {
   baseHeight: number
   /** Current affine transform */
   transform: AffineTransform
+  /** The file the user picked, kept for the drawing library */
+  sourceFile?: File
 }
 
 // ---------------------------------------------------------------------------

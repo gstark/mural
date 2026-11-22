@@ -120,7 +120,8 @@ public:
     bool hasStartedHoming();
     double getWidth();
     Point getCoordinates();
-    void setTopDistance(const int distance);
+    void setTopDistance(const int distance);   // Also saves it, for resumeTopDistance after a restart.
+    int getSavedTopDistance();                 // -1 when none was ever set.
     void resumeTopDistance(const int distance);
     int getTopDistance();
     double getPulleyDiameter();
@@ -129,6 +130,9 @@ public:
     void leftStepper(const int dir, const int speed = printSpeedSteps);
     void rightStepper(const int dir, const int speed = printSpeedSteps);
     void beltPulse(bool left, int dir); // Move one belt by beltPulseMM (dir < 0 retracts), then stop.
+    // Boot check: moves each belt out a little and back, one motor at a time. Without motor
+    // power (a 5 V supply) nothing moves. Blocks for about 1 s, so call it only from setup().
+    void wiggleMotors();
     int extendToHome();
     void runSteppers();
     float beginLinearTravel(double x, double y, int speed);

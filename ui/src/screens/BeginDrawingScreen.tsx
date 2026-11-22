@@ -33,19 +33,16 @@ export function BeginDrawingScreen({ onBegin, onReset }: Props) {
   }
 
   return (
-    <Card
-      title="Mural is Ready"
-      subtitle="The drawing commands have been uploaded and verified."
-    >
+    <Card title="Ready to draw" subtitle="The drawing is on Mural and checked. Stay near the wall for the first lines.">
       <Slider label="Speed (steps/s)" min={300} max={2000} step={50} value={speed} onChange={setSpeed} />
-      <p style={{ color: 'yellow', margin: '4px 0 8px', fontSize: '0.85em' }}>
-        ⚠ Speed control is experimental. Use 650 for best results.
-      </p>
+      {speed !== 650 && (
+        <p className="text-sm text-warn">Speed control is experimental. 650 gives the best results.</p>
+      )}
       <Button onClick={handleBegin} disabled={busy}>
-        {busy ? 'Starting…' : 'Begin Drawing'}
+        {busy ? 'Starting…' : 'Start drawing'}
       </Button>
-      <Button variant="secondary" onClick={handleReset} disabled={busy}>
-        Reset
+      <Button variant="quiet" onClick={handleReset} disabled={busy}>
+        Start over
       </Button>
     </Card>
   )

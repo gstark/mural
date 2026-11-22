@@ -64,6 +64,12 @@ export const doneWithPhase = (): Promise<BackendState> => post('/doneWithPhase')
 export const setTopDistance = (distance: number): Promise<BackendState> =>
   post('/setTopDistance', { distance: String(distance) })
 
+// Skips homing: the board assumes the Mural hangs at its home position, with the saved top distance.
+export const resumeAtHome = (): Promise<BackendState> => post('/resume')
+
+/** Moves the board back to an earlier step: 'distance', 'belts', 'drawing' or 'pen'. */
+export const goBack = (step: string): Promise<BackendState> => post('/goBack', { step })
+
 export const setPulleyDiameter = (diameter: number): Promise<void> =>
   post<void>('/setPulleyDiameter', { diameter: String(diameter) })
 
@@ -78,8 +84,9 @@ export const setPenDistance = (angle: number): Promise<BackendState> =>
 export const estepsCalibration = (distanceMm: number): Promise<void> =>
   post<void>('/estepsCalibration', { distance: String(distanceMm) })
 
-export const postMotorCommand = (command: string): Promise<void> =>
-  post<void>('/command', { command })
+// speed: optional jog speed in steps/s (the firmware defaults to the drawing speed, 650).
+export const postMotorCommand = (command: string, speed?: number): Promise<void> =>
+  post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) })
 
 export const run = (speed: number): Promise<void> => post<void>('/run', { speed: String(speed) })
 
@@ -214,13 +221,13 @@ export function downloadCommands(
 export const raiseBot = (): Promise<number> => post<number>('/command', { command: 'raise' })
 export const lowerBot = (): Promise<number> => post<number>('/command', { command: 'lower' })
 
-export const leftRetractDown = () => postMotorCommand('l-ret')
-export const leftExtendDown = () => postMotorCommand('l-ext')
+export const leftRetractDown = (speed?: number) => postMotorCommand('l-ret', speed)
+export const leftExtendDown = (speed?: number) => postMotorCommand('l-ext', speed)
 export const leftStop = () => postMotorCommand('l-0')
-export const rightRetractDown = () => postMotorCommand('r-ret')
+export const rightRetractDown = (speed?: number) => postMotorCommand('r-ret', speed)
 export const leftRetractPulse = () => postMotorCommand('l-pulse-ret')
 export const leftExtendPulse = () => postMotorCommand('l-pulse-ext')
 export const rightRetractPulse = () => postMotorCommand('r-pulse-ret')
 export const rightExtendPulse = () => postMotorCommand('r-pulse-ext')
-export const rightExtendDown = () => postMotorCommand('r-ext')
+export const rightExtendDown = (speed?: number) => postMotorCommand('r-ext', speed)
 export const rightStop = () => postMotorCommand('r-0')

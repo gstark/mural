@@ -31,6 +31,14 @@ export default defineConfig({
   build: {
     outDir: '../data/www',
     emptyOutDir: false,
+    rollupOptions: {
+      output: {
+        // LittleFS on the board allows 32 characters per file name, including the .gz that
+        // build.py adds. mklittlefs skips a longer name and still reports success.
+        assetFileNames: (asset) =>
+          /\.(woff2?|ttf)$/.test(asset.names?.[0] ?? '') ? 'assets/font-[hash][extname]' : 'assets/[name]-[hash][extname]',
+      },
+    },
   },
   base: './',
 })

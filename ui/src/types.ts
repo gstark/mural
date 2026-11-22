@@ -19,6 +19,10 @@ export interface BackendState {
   startedHoming?: boolean
   homed?: boolean
   freeKb?: number
+  /** Saved on the board, survives a restart. -1 when never set. */
+  savedTopDistance?: number
+  /** Servo angle saved on the board, survives a restart. -1 when never set. */
+  savedPenDistance?: number
 }
 
 /** Internal UI phase — extends backend phases with SVG pipeline sub-states */
@@ -26,6 +30,7 @@ export type UiPhase =
   | 'loading'
   | Phase
   | 'InputSelect'
+  | 'LibraryEntry'
   | 'RasterSelect'
   | 'ChooseRenderer'
   | 'DrawingPreview'

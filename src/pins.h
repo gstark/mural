@@ -26,12 +26,12 @@ constexpr int LEFT_STEP_BIT = 5;        // Y socket
 constexpr int LEFT_DIR_BIT = 6;
 constexpr int RIGHT_STEP_BIT = 3;       // Z socket
 constexpr int RIGHT_DIR_BIT = 4;
-// Motor direction, for both motor plugs inserted with red at the end nearest the ESP32
-// (see variants/mks-dlc32-v2.1). The left motor is mounted mirrored, so its channel is inverted,
-// as on the original board.
-constexpr bool LEFT_DIR_INVERTED = true;
+// Motor direction. Neither channel is inverted: the left motor is mounted mirrored, and its plug
+// sits the other way round from the right one, which reverses it (see variants/mks-dlc32-v2.1).
+constexpr bool LEFT_DIR_INVERTED = false;
 constexpr bool RIGHT_DIR_INVERTED = false;
-// Unused: 1/2 = X step/dir, 7 = beeper.
+constexpr int BEEPER_BIT = 7;            // BEEPER on EXP1: the TS24 buzzer, active high
+// Unused: 1/2 = X step/dir.
 
 // The driver sockets have no UART connection. TMC2209s run standalone: microstepping is set
 // with the jumpers below the sockets (must be 1/8, see stepsPerRotation) and the motor

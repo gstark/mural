@@ -1,8 +1,32 @@
 /** @type {import('tailwindcss').Config} */
+const token = (name) => `rgb(var(--${name}) / <alpha-value>)`
+
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
-    extend: {},
+    extend: {
+      // Painted wall and marker ink. Values live in src/index.css, per color scheme.
+      colors: {
+        wall: token('wall'),
+        plaster: token('plaster'),
+        well: token('well'),
+        line: token('line'),
+        nail: token('nail'),
+        ink: token('ink'),
+        muted: token('muted'),
+        marker: { DEFAULT: token('marker'), strong: token('marker-strong'), ink: token('marker-ink') },
+        caution: token('caution'),
+        ok: token('ok'),
+        warn: token('warn'),
+      },
+      fontFamily: {
+        sans: ['"Schibsted Grotesk"', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+      },
+      borderRadius: {
+        panel: '14px',
+        control: '10px',
+      },
+    },
   },
   plugins: [],
 }

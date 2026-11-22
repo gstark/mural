@@ -20,6 +20,7 @@ PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, AsyncWe
     beginDrawingPhase = new BeginDrawingPhase(this, runner, server);
 
     this->movement = movement;
+    this->pen = pen;
     this->display = display;
     reset();
     updateFreeKb();
@@ -91,6 +92,9 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["freeKb"] = cachedFreeKb;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
+    // Survive a restart (NVS): the UI offers them to skip homing and pen calibration.
+    root["savedTopDistance"] = movement->getSavedTopDistance();
+    root["savedPenDistance"] = pen->getSavedPenDistance();
 
     root.printTo(*response);
     request->send(response);
@@ -100,6 +104,41 @@ void PhaseManager::reset() {
     homed = false;
     commandsReady = false;
     setPhase(PhaseManager::SetTopDistance);
+}
+
+namespace {
+    // Position of each phase in the setup sequence.
+    int stepIndex(const char* phase) {
+        const char* order[] = {"SetTopDistance", "RetractBelts", "ExtendToHome", "SvgSelect", "PenCalibration", "BeginDrawing"};
+        for (int i = 0; i < 6; i++) {
+            if (strcmp(order[i], phase) == 0) return i;
+        }
+        return -1;
+    }
+}
+
+void PhaseManager::goBack(AsyncWebServerRequest *request) {
+    const String step = request->arg("step");
+    const int current = stepIndex(currentPhase->getName());
+    if (movement->isMoving()) {
+        request->send(400, "text/plain", "Wait until the motors stop");
+        return;
+    }
+    if (step == "distance" && current > 0) {
+        reset();    // forgets the position and the upload, as after a restart
+    } else if (step == "belts" && current > 1) {
+        homed = false;
+        setPhase(RetractBelts);
+    } else if (step == "drawing" && current > 3) {
+        setPhase(SvgSelect);
+    } else if (step == "pen" && current > 4 && commandsReady) {
+        setPhase(PenCalibration);
+    } else {
+        request->send(400, "text/plain", "Cannot go back to that step");
+        return;
+    }
+    dlog("Went back to %s", step.c_str());
+    respondWithState(request);
 }
 
 bool PhaseManager::isHomed() {

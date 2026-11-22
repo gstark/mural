@@ -1,6 +1,11 @@
 #include "pen.h"
 #include "pins.h"
 
+namespace {
+    constexpr const char* PREFS_NAMESPACE = "mural";   // shared with Movement
+    constexpr const char* PEN_DISTANCE_KEY = "penDistance";
+}
+
 bool shouldStop(int currentDegree, int targetDegree, bool positive) {
     if (positive) {
         return currentDegree > targetDegree;
@@ -50,6 +55,7 @@ Pen::Pen()
     servo->attach(PEN_SERVO_PIN);
     servo->write(70);
     currentPosition = 70;
+    preferences.begin(PREFS_NAMESPACE, false);
 }
 
 void Pen::setRawValue(int rawValue) {
@@ -60,6 +66,13 @@ void Pen::setRawValue(int rawValue) {
 void Pen::setPenDistance(int value) {
     Serial.println("Pen distance angle set to " + String(value));
     this->penDistance = value;
+    if (preferences.getInt(PEN_DISTANCE_KEY, -1) != value) {
+        preferences.putInt(PEN_DISTANCE_KEY, value);
+    }
+}
+
+int Pen::getSavedPenDistance() {
+    return preferences.getInt(PEN_DISTANCE_KEY, -1);
 }
 
 void Pen::slowUp() {

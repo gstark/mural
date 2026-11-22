@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
+import type { LibrarySaveRequest } from '../library'
 import type { BackendState } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
@@ -22,7 +23,7 @@ const hatchStyle: React.CSSProperties = {
 
 const fmtMm = (v: number) => `${Math.round(v)} mm`
 
-const dimLineClass = 'absolute border-dashed border-gray-500/60 pointer-events-none z-10'
+const dimLineClass = 'absolute border-dashed border-line pointer-events-none z-10'
 
 function DimLabel({ left, top, centerY = true, children }: {
   left: string
@@ -32,7 +33,7 @@ function DimLabel({ left, top, centerY = true, children }: {
 }) {
   return (
     <span
-      className={`absolute -translate-x-1/2 ${centerY ? '-translate-y-1/2' : ''} text-[10px] leading-none px-1 py-0.5 rounded bg-gray-900/80 text-gray-300 whitespace-nowrap tabular-nums pointer-events-none z-20`}
+      className={`absolute -translate-x-1/2 ${centerY ? '-translate-y-1/2' : ''} text-[10px] leading-none px-1 py-0.5 rounded bg-plaster/80 text-ink whitespace-nowrap tabular-nums pointer-events-none z-20`}
       style={{ left, top }}
     >
       {children}
@@ -45,7 +46,11 @@ interface Props {
   svgState?: SvgState
   imageState?: RasterImageState
   renderer: RendererDefinition
-  onAccept: (commands: string) => void
+  onAccept: (commands: string, library: LibrarySaveRequest) => void
+  /** Name of the library entry being edited, or null for a new drawing */
+  editingName: string | null
+  /** Renders with the current settings and accepts at once, without the editor */
+  autoAccept?: boolean
   onBack: () => void
 }
 
@@ -90,20 +95,20 @@ function renderLeaf(
           checked={Boolean(params[param.id] ?? param.default)}
           onChange={(e) => onChange(param.id, e.target.checked)}
           disabled={disabled}
-          className="w-4 h-4 rounded accent-cyan-500 shrink-0"
+          className="w-4 h-4 rounded accent-marker shrink-0"
         />
-        <span className="text-sm text-gray-300 leading-tight">{param.label}</span>
+        <span className="text-sm text-ink leading-tight">{param.label}</span>
       </label>
     )
   }
   if (param.type === 'select') {
     return (
       <div className="space-y-1">
-        <label className="text-xs text-gray-400 uppercase tracking-wide">{param.label}</label>
+        <label className="text-sm text-muted">{param.label}</label>
         <select
           value={String(params[param.id] ?? param.default)}
           onChange={(e) => onChange(param.id, e.target.value)}
-          className="w-full bg-gray-800 border border-gray-700 text-white rounded-xl px-4 py-2 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+          className="w-full bg-well border border-line text-ink rounded-control px-4 py-2 focus:outline-none focus:ring-2 focus:ring-marker"
         >
           {param.options.map((o) => (
             <option key={o.value} value={o.value}>{o.label}</option>
@@ -115,7 +120,8 @@ function renderLeaf(
   return null
 }
 
-export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack }: Props) {
+export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, autoAccept = false }: Props) {
+  const [saveToLibrary, setSaveToLibrary] = useState(!autoAccept)
   const [params, setParams] = useState<Record<string, RendererParamValue>>(() => {
     const defaults = defaultParams(renderer)
     try {
@@ -199,8 +205,18 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   function handleAccept() {
     if (!commandsText) return
-    onAccept(commandsText)
+    onAccept(commandsText, { save: saveToLibrary, previewDataUrl: previewUrl, rendererId: renderer.id, params })
   }
+
+  // "Draw it" from the library: accept as soon as the first render is done.
+  const accepted = useRef(false)
+  useEffect(() => {
+    if (autoAccept && commandsText && !isRendering && !accepted.current) {
+      accepted.current = true
+      handleAccept()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoAccept, commandsText, isRendering])
 
   function handleReset() {
     const defaults = defaultParams(renderer)
@@ -216,11 +232,25 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     height: `${ctxDrawingHeightPct}%`,
   }
 
+  if (autoAccept) {
+    return (
+      <Card title="Preparing the drawing" subtitle="Mural renders it with the saved settings, then sends it.">
+        <div className="flex items-center gap-3">
+          <div className="w-6 h-6 border-2 border-line border-t-marker rounded-full animate-spin" aria-hidden />
+          <p className="text-muted">{status || 'Rendering…'}</p>
+        </div>
+        <Button variant="secondary" onClick={onBack}>
+          Cancel
+        </Button>
+      </Card>
+    )
+  }
+
   return (
-    <Card title="Drawing Preview">
+    <Card title="Drawing preview">
       {/* Preview area — height is pinned to the drawing's own aspect ratio so toggling context view doesn't cause a scroll jump */}
       <div
-        className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-gray-700 bg-gray-900"
+        className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-line bg-plaster"
         style={{ aspectRatio: `${previewWidth} / ${previewHeight}` }}
       >
         {contextActive ? (
@@ -235,10 +265,10 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))` }}
             >
               {/* Safe-area dashed outline */}
-              <div className="absolute border border-dashed border-gray-600 pointer-events-none z-10" style={contextDrawingStyle} />
+              <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
               {/* Motor pulley dots */}
-              <div className="absolute w-2.5 h-2.5 rounded-full bg-gray-500 -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
-              <div className="absolute w-2.5 h-2.5 rounded-full bg-gray-500 translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
+              <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
+              <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
               {/* Drawing image */}
               <img
                 src={previewUrl!}
@@ -265,7 +295,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             </div>
             {isRendering && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                <div className="w-8 h-8 border-2 border-gray-600 border-t-cyan-500 rounded-full animate-spin" />
+                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
               </div>
             )}
           </div>
@@ -281,7 +311,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             )}
             {isRendering && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-8 h-8 border-2 border-gray-600 border-t-cyan-500 rounded-full animate-spin" />
+                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
               </div>
             )}
           </>
@@ -291,7 +321,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       {/* Enlarged modal */}
       {enlarged && previewUrl && (
         <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-2 cursor-zoom-out"
+          className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-2 cursor-zoom-out"
           onClick={() => setEnlarged(false)}
         >
           <img
@@ -303,17 +333,17 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       )}
 
       {/* Status row — always present to prevent layout shift */}
-      <p className="text-center text-xs 2xl:text-sm text-gray-400 min-h-[1rem]">
+      <p className="text-center text-xs 2xl:text-sm text-muted min-h-[1rem]">
         {isRendering
           ? (status || 'Rendering…')
           : result
           ? <>
               Total:{' '}
-              <span className="text-gray-200 font-medium">{(result.distance / 1000).toFixed(1)}m</span>
+              <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
               {' '}/ Draw:{' '}
-              <span className="text-gray-200 font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
+              <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
               {' '}/ Lifts:{' '}
-              <span className="text-gray-200 font-medium">{result.penLiftCount}</span>
+              <span className="text-ink font-medium">{result.penLiftCount}</span>
             </>
           : null}
       </p>
@@ -326,14 +356,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               type="checkbox"
               checked={showContext}
               onChange={(e) => setShowContext(e.target.checked)}
-              className="w-4 h-4 rounded accent-cyan-500 shrink-0"
+              className="w-4 h-4 rounded accent-marker shrink-0"
             />
-            <span className="text-sm text-gray-300">Show in canvas area</span>
+            <span className="text-sm text-ink">Show in canvas area</span>
           </label>
         )}
         <button
           onClick={handleReset}
-          className="text-sm text-gray-400 hover:text-gray-200 transition-colors ml-auto"
+          className="text-sm text-muted hover:text-ink transition-colors ml-auto"
         >
           Reset
         </button>
@@ -361,9 +391,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         })}
       </div>
 
-      <div className="border-t border-gray-700 pt-3">
+      <div className="border-t border-line pt-3">
         <Slider
-          label="Pen width (mm) — preview only"
+          label="Pen width in the preview (mm)"
           min={0.5}
           max={2}
           step={0.1}
@@ -377,23 +407,33 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         const WARN_KB = Math.round(MAX_KB * 0.8)
         const sizeKb = Math.round(new Blob([commandsText]).size / 1024)
         const pct = Math.min(100, (sizeKb / MAX_KB) * 100)
-        const barColor = sizeKb >= MAX_KB ? 'bg-red-500' : sizeKb >= WARN_KB ? 'bg-yellow-400' : 'bg-emerald-500'
-        const labelColor = sizeKb >= MAX_KB ? 'text-red-400' : sizeKb >= WARN_KB ? 'text-yellow-400' : 'text-gray-400'
+        const barColor = sizeKb >= MAX_KB ? 'bg-caution' : sizeKb >= WARN_KB ? 'bg-warn' : 'bg-ok'
+        const labelColor = sizeKb >= MAX_KB ? 'text-caution' : sizeKb >= WARN_KB ? 'text-warn' : 'text-muted'
         return (
           <div className="space-y-1">
             <div className="flex justify-between items-baseline">
               <p className={`text-xs ${labelColor}`}>Upload size</p>
               <p className={`text-xs font-medium ${labelColor}`}>{sizeKb} / {MAX_KB} kb</p>
             </div>
-            <div className="w-full h-2 bg-gray-700 rounded-full overflow-hidden">
+            <div className="w-full h-2 bg-well rounded-full overflow-hidden">
               <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${pct}%` }} />
             </div>
             {sizeKb >= MAX_KB && (
-              <p className="text-xs text-red-400">Warning: upload exceeds device storage. Drawing may fail.</p>
+              <p className="text-xs text-caution">Warning: upload exceeds device storage. Drawing may fail.</p>
             )}
           </div>
         )
       })()}
+
+      <label className="flex items-center gap-3 text-sm text-ink cursor-pointer select-none">
+        <input
+          type="checkbox"
+          checked={saveToLibrary}
+          onChange={(e) => setSaveToLibrary(e.target.checked)}
+          className="w-4 h-4 accent-marker"
+        />
+        {editingName ? `Save these settings to "${editingName}"` : 'Save to the library'}
+      </label>
 
       <Button onClick={handleAccept} disabled={!commandsText || isRendering}>
         Accept

@@ -108,7 +108,7 @@ On the pancake motors we used, the coils are **red + green** and **blue + black*
 |---|---|---|---|---|
 | Wire | black | blue | green | red |
 
-The motor plugs have no key. Turning a plug around reverses the motor. It does not damage anything. Put red at the same end on both motors (the end nearest the ESP32), then check the direction as in [Testing the motors](#testing-the-motors).
+The motor plugs have no key. Turning a plug around reverses the motor. It does not damage anything. The left motor is mounted mirrored, so it must turn the other way from the right motor. The firmware does not invert either channel, so the plug orientation sets the direction. Check each motor as in [Testing the motors](#testing-the-motors), and turn a plug around if its belt moves the wrong way.
 
 ## Testing the motors
 
@@ -116,7 +116,7 @@ Use the PD supply for every motor test. The board's USB port does not power the 
 
 ### In the web UI
 
-The **Tools** dialog has a slider per motor: **-1** retracts (winds the belt in), **0** stops and **1** extends. The motor keeps turning until you move the slider back to 0. Open Tools with the ⚙ gear in the top-right corner of the first screen, the one that asks for the top distance. The gear is only on that screen. If the web UI is already past it, press reset on the board: the firmware always starts on the top distance screen.
+The **Tools** dialog has a speed choice (**Slow**, **Medium**, **Fast**: 650, 1200 and 2000 steps/s) and a slider per motor: **-1** retracts (winds the belt in), **0** stops and **1** extends. The motor keeps turning until you move the slider back to 0. Open Tools with the ⚙ gear in the top-right corner of the first screen, the one that asks for the top distance. The gear is only on that screen. If the web UI is already past it, press reset on the board: the firmware always starts on the top distance screen.
 
 ### From a terminal
 
@@ -147,7 +147,7 @@ jog l-ext 1200; jog r-ext 1200; jog b-ext 2000
 4. **Direction under load.** With the belts on and a little load on them, retract the left motor. The left side must rise. Do the same for the right motor.
 5. **Heat.** After a few minutes, touch each driver chip briefly. Warm is normal. If you cannot keep a finger on it, lower Vref or fit heatsinks. An A4988 that overheats switches its motor off without a sound until it cools down.
 
-The firmware inverts the left channel (`LEFT_DIR_INVERTED` in `src/pins.h`), because the left motor is mounted mirrored. That matches both plugs inserted with red at the ESP32 end.
+The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_INVERTED` in `src/pins.h`). The left motor is mounted mirrored, so its plug orientation reverses it. If a belt moves the wrong way, turn that plug around with the power off, or change its `*_DIR_INVERTED` value.
 
 ### Pen servo
 
@@ -161,7 +161,7 @@ Do the homing **next to the wall** where the Mural will draw, with the power cab
 
 1. Enter the **top distance** (between the two wall tacks).
 2. On "What are you drawing?", press **Retract and home now**. You can also choose the image first: then the Mural homes after the upload.
-3. **Retract Belts:** put the belt loops on the homing bolts. Run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the bolt, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
+3. **Retract Belts:** put the belt loops on the homing bolts. Pick a speed (**Slow** 650, **Medium** 1200 or **Fast** 2000 steps/s, about 13, 24 and 40 mm/s) and run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the bolt, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
 4. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
 5. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
 6. Choose and upload the image. A homed Mural goes straight to **pen calibration**.

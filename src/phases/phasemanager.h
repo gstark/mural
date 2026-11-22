@@ -16,6 +16,7 @@ class PhaseManager {
     Phase* svgSelectPhase;
     Phase* beginDrawingPhase;
     Movement* movement;
+    Pen* pen;
     Display* display;
     int cachedFreeKb;
     // Homing can happen before or after the image upload. These two flags pick the next phase.
@@ -33,5 +34,8 @@ class PhaseManager {
     void setHomed();
     bool hasCommands();
     void setCommandsReady(bool ready);
+    // Moves back to an earlier step: "distance", "belts", "drawing" or "pen". Answers with the
+    // state, or 400 when the step is not earlier, is not allowed, or the motors are moving.
+    void goBack(AsyncWebServerRequest *request);
 };
 #endif
