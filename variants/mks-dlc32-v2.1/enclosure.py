@@ -17,6 +17,9 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     size) on the DLC32 V2.1 82 x 62 mm hole pattern.
   * Cuts a right-wall notch for the DC barrel plug and USB.
   * Replaces the OLED window with a TS24 mount on the outside of the cover.
+  * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
+    (SERVO_POSTS). Makes the spur gear with a spline bore that grips (GEAR_BORE_D). These sizes
+    were tested in PETG HF with the servo rig (servo_rig.py).
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).
@@ -71,7 +74,7 @@ from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
 from OCP.TopTools import TopTools_ListOfShape
 from OCP.BRep import BRep_Tool
-from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
+from OCP.gp import gp_Ax1, gp_Ax2, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
@@ -106,6 +109,46 @@ INSERT_EXTRA = 1.0                  # pocket depth below the insert, for displac
 INSERT_CHAMFER = 0.4                # 45 degree lead-in at the opening
 
 OLD_STANDOFFS = [(13.0, -65.5), (13.0, -1.5), (67.0, -65.5), (67.0, -1.5)]  # upstream controller
+
+# Pen guide: the bore the pen holder slides in, along y, and the slot for the holder's rack key.
+# Upstream leaves 0.1 mm per side (bore 21.0, holder 20.8; slot 8.0, key 7.8). Measured on prints
+# (2026-11-22): both holders 20.61; the guide bore 20.83 in PLA (2 walls) but 20.61 in PETG
+# (4 walls), so the PETG holder bound. PEN_GUIDE_GROW opens the bore and the slot on the diameter.
+# Tested in the servo rig (PETG HF, 2026-11-23): the PETG holder slides freely.
+PEN_AXIS_XZ = (45.0, -104.0)
+PEN_BORE_D = 21.0                   # upstream
+PEN_SLOT_Z = (-108.0, -100.0)       # upstream slot faces
+PEN_SLOT_X_END = 57.47              # outer end of the slot walls
+PEN_GUIDE_Y = (-3.0, 31.0)          # plate top to above the top of the guide (30.5)
+PEN_GUIDE_GROW = 0.3
+
+# Servo ear posts. The servo screws go in along z, parallel to the print layers. Upstream has a
+# 1.0 mm pilot hole: a 2 mm self-tapping screw wedges the layers apart, and near the end of the
+# left hole only about 0.6 mm of plastic separates it from the pen guide bore. These holes are
+# filled and cut again at 1.6 mm (the usual pilot for a 2 mm self-tapping screw in plastic) with a
+# lead-in chamfer. The left hole stops where 2 mm of wall remains to the opened pen guide bore.
+# Tested in the servo rig (servo_rig.py), PETG HF, 2026-11-23.
+EAR_FACE_Z = -90.1                  # top of both posts: the servo ears rest here
+OLD_HOLE_R = 0.5
+PILOT_D = 1.6
+PILOT_CHAMFER = 0.3
+# (x, y, old hole bottom z, new hole bottom z)
+SERVO_POSTS = [
+    (53.4, 9.5, -96.1, -93.85),     # left post, next to the pen guide bore: 3.75 mm deep
+    (81.1, 9.5, -95.9, -95.9),      # right post: through, as upstream
+]
+
+# Spur gear on the MG90S spline. Upstream has a round 4.9 mm bore and holds the gear only with the
+# horn screw, so it slipped. The bore must be small enough that the spline cuts its own teeth when
+# the gear is pushed on by hand. Measured (2026-11-22/23, PETG HF on a P1S): spline 4.75 across the
+# teeth; bores print about 0.35 under the design. Test gears: 4.5/4.6/4.7 printed 4.19/4.22/4.34
+# and would not go on; 4.95 and 5.05 slipped; 4.85 gripped and drove the pen holder. In PLA, holes
+# print about 0.2 larger than in PETG, so this size is for PETG only.
+GEAR_AXIS_XY = (72.641, 9.5)
+GEAR_BORE_Z = (-101.1, -98.1)       # spline bore, 3 mm deep, open at the servo end (z -98.1)
+GEAR_BORE_R_UPSTREAM = 2.45
+GEAR_BORE_D = 4.85
+GEAR_BORE_CHAMFER = 0.3             # lead-in so the spline starts straight
 
 RIGHT_WALL_X = (88.5, 93.0)         # cut range through the right wall (inner face x=89, outer 92)
 POWER_USB_OPENING_U = (46.0, 77.0)  # u = -xs span of USB (u47.9-60.5) + DC jack (u64.6-75) + margin
@@ -188,6 +231,16 @@ def ycyl(x, z, r, y0, y1) -> TopoDS_Shape:
 def ycone(x, z, r0, r1, y0, y1) -> TopoDS_Shape:
     """Cone along y: radius r0 at y0, r1 at y1 (y1 > y0)."""
     return BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(x, y0, z), gp_Dir(0, 1, 0)), r0, r1, y1 - y0).Shape()
+
+
+def zcyl(x, y, r, z0, z1) -> TopoDS_Shape:
+    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x, y, z0), gp_Dir(0, 0, 1)), r, z1 - z0).Shape()
+
+
+def zchamfer(x, y, r, z_face, c) -> TopoDS_Shape:
+    """45 degree lead-in of depth c at a hole of radius r that opens upward at z_face."""
+    return BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(x, y, z_face - c), gp_Dir(0, 0, 1)),
+                                r, r + c + 0.1, c + 0.1).Shape()
 
 
 def insert_pocket(x, z, y_face, direction):
@@ -462,7 +515,41 @@ def modify_bottom(bottom):
     for x, z in board_holes():
         b = fuse_many([b, ycyl(x, z, BOSS_D / 2, PLATE_TOP_Y - 0.5, BOSS_TOP_Y)])
         b = cut(b, insert_pocket(x, z, BOSS_TOP_Y, -1))
+    # 4) more clearance for the pen holder in the pen guide
+    g = PEN_GUIDE_GROW / 2
+    x, z = PEN_AXIS_XZ
+    y0, y1 = PEN_GUIDE_Y
+    b = cut(b, ycyl(x, z, PEN_BORE_D / 2 + g, y0, y1))
+    b = cut(b, box(x, y0, PEN_SLOT_Z[0] - g, PEN_SLOT_X_END, y1, PEN_SLOT_Z[1] + g))
+    # 5) servo ear posts: fill the 1.0 mm pilot holes, cut 1.6 mm ones with a lead-in
+    r = PILOT_D / 2
+    for x, y, old_bottom, new_bottom in SERVO_POSTS:
+        b = fuse_many([b, zcyl(x, y, OLD_HOLE_R + 0.05, old_bottom, EAR_FACE_Z)])
+        b = cut(b, zcyl(x, y, r, new_bottom, EAR_FACE_Z + 0.1))
+        b = cut(b, zchamfer(x, y, r, EAR_FACE_Z, PILOT_CHAMFER))
     return b
+
+
+def make_gear(gear):
+    """The upstream spur gear with its spline bore filled and cut again at GEAR_BORE_D, in the
+    upstream STEP axes."""
+    x, y = GEAR_AXIS_XY
+    z0, z1 = GEAR_BORE_Z
+    g = fuse_many([gear, zcyl(x, y, GEAR_BORE_R_UPSTREAM + 0.05, z0, z1)])
+    g = cut(g, zcyl(x, y, GEAR_BORE_D / 2, z0, z1 + 0.1))
+    return cut(g, zchamfer(x, y, GEAR_BORE_D / 2, z1, GEAR_BORE_CHAMFER))
+
+
+def gear_in_plate_axes(g):
+    """Move the gear into the axes of the upstream plate mesh ("white parts.3mf"): centred on the
+    origin, axis along y, bore end at -y. That is the STEP gear turned +90 degrees about x."""
+    x0, y0, z0, x1, y1, z1 = bbox(g)
+    t = gp_Trsf()
+    t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)
+    move = gp_Trsf()
+    move.SetTranslation(gp_Vec(-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2))
+    t.Multiply(move)
+    return BRepBuilderAPI_Transform(g, t, True).Shape()
 
 
 TS24_BACK_Y = COVER_PLATE_Y[1] + TS24_SPACER
@@ -683,6 +770,7 @@ def main():
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
+    write_stl(gear_in_plate_axes(make_gear(others[0])), os.path.join(STL_OUT, "spur_gear.stl"))
     env_all = compound(list(env.values()))
     write_stl(env_all, os.path.join(OUT, "dlc32v21_envelope.stl"), 0.2)
 

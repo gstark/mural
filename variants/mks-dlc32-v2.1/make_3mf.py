@@ -12,12 +12,13 @@ All parts go on one plate for a Bambu Lab P1S, in the layout from LAYOUT (arrang
 Bambu Studio; the parts nest, so an automatic arrange does not fit them on one plate). Every
 part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower. The complete
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
-Bambu Studio.
+Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover and bottom come from stl/. Every other part comes from the upstream plates in STLs/,
+The new cover, bottom and spur gear come from stl/. Every other part comes from the upstream plates in STLs/,
 which are only read. Each part is turned onto the same bed face as upstream: Bambu Studio stores
-each mesh in the upstream STEP axes, and the plate item holds the rotation onto the bed. The new
-parts use the same STEP axes, so they take the rotation of the upstream part they replace.
+each mesh in its own axes, and the plate item holds the rotation onto the bed. The new parts use
+the same axes as the upstream part they replace (the STEP axes for the bottom and the cover, the
+plate mesh axes for the spur gear), so they take its rotation.
 """
 
 import json
@@ -37,7 +38,18 @@ OUT = os.path.join(HERE, "mural-dlc32-v2.1.3mf")
 SETTINGS = os.path.join(HERE, "bambu_project_settings.config")
 APP_VERSION = "BambuStudio-02.09.01.70"   # the version that saved bambu_project_settings.config
 
-FILAMENT_SLOT = 3                   # Bambu PLA Matte in bambu_project_settings.config
+# Bambu PETG HF in bambu_project_settings.config, as upstream. The pen guide bore and the gear bore
+# were tested in PETG HF; PLA prints holes about 0.2 mm larger, so the gear can slip in PLA.
+FILAMENT_SLOT = 1
+
+# Changes from bambu_project_settings.config. The servo rig and the test gears printed with these
+# (2026-11-22/23), so the tested hole sizes apply only with them.
+PRINT_SETTINGS = {
+    "wall_loops": "4",              # the small servo posts print almost solid
+    "sparse_infill_density": "25%",
+    "sparse_infill_pattern": "gyroid",  # grid crosses itself in one layer; the nozzle catches PETG there
+    "bottom_shell_layers": "4",     # stiffer floor under the posts
+}
 
 # (upstream plate, upstream part, replacement STL or None)
 PARTS = [
@@ -51,7 +63,7 @@ PARTS = [
     ("white parts.3mf", "left belt loop.stl", None),
     ("white parts.3mf", "right belt loop.stl", None),
     ("white parts.3mf", "pulley spacer.stl", None),
-    ("white parts.3mf", "Spur Gear (20 teeth).stl", None),
+    ("white parts.3mf", "Spur Gear (20 teeth).stl", os.path.join(HERE, "stl", "spur_gear.stl")),
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
@@ -141,6 +153,26 @@ def replace_in_zip(path, name, data):
             z.writestr(n, d)
 
 
+def write_settings(out, settings):
+    """Put the complete settings, with PRINT_SETTINGS, into a project that bambu3mf saved.
+
+    bambu3mf writes only preset names, and the Bambu Studio CLI crashes without the complete
+    settings. Bambu Studio reloads the process preset by name when it opens a project and keeps
+    only the keys listed in different_settings_to_system (process; each filament; printer), so list
+    them. Also store them on each part, as per-object settings, which Bambu Studio always keeps."""
+    settings = dict(settings, **PRINT_SETTINGS)
+    settings["different_settings_to_system"] = (
+        [";".join(sorted(PRINT_SETTINGS))] + [""] * len(settings["filament_settings_id"]) + [""])
+    replace_in_zip(out, "Metadata/project_settings.config", json.dumps(settings, indent=4).encode())
+    with zipfile.ZipFile(out) as z:
+        model = z.read("Metadata/model_settings.config").decode()
+    extra = "".join(f'<metadata key="{k}" value="{v}" />' for k, v in PRINT_SETTINGS.items())
+    model, n = re.subn(r'(<metadata key="extruder" value="\d+" />)', lambda m: m.group(1) + extra, model)
+    if n == 0:
+        raise SystemExit("model_settings.config has no extruder entry to add the part settings after")
+    replace_in_zip(out, "Metadata/model_settings.config", model.encode())
+
+
 def main():
     out = os.path.abspath(sys.argv[1]) if len(sys.argv) > 1 else OUT
     settings = json.load(open(SETTINGS))
@@ -163,10 +195,7 @@ def main():
             write_stl(path, on_bed(tris, rot, degrees))
             plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
         project.save(out)
-    # bambu3mf writes only preset names; the Bambu Studio CLI crashes without the complete
-    # settings, so put in the ones saved from Bambu Studio
-    with open(SETTINGS, "rb") as f:
-        replace_in_zip(out, "Metadata/project_settings.config", f.read())
+    write_settings(out, settings)
     print("wrote", os.path.relpath(out, REPO))
 
 

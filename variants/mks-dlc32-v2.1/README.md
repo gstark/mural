@@ -16,7 +16,8 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | 128x32 SSD1306 OLED | MKS TS24 screen and its 2 EXP ribbon cables |
-| `bottom` and `cover` from `STLs/` | `stl/bottom.stl` and `stl/cover.stl` from this folder |
+| `bottom`, `cover` and `Spur Gear (20 teeth)` from `STLs/` | `stl/bottom.stl`, `stl/cover.stl` and `stl/spur_gear.stl` from this folder |
+| PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | OLED screen holder | Not used |
 | — | 8 M3 tapered heat-set inserts, 4.0 mm long, 5.0 mm at the wide end and 4.2 mm at the narrow end: 4 for the board, 4 for the TS24 |
 | — | 4 M3 male-female standoffs, 5 mm long, with a male thread of 6 mm or less, and 4 short M3 screws (M3 × 6) for the TS24 |
@@ -151,7 +152,9 @@ The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_
 
 ### Pen servo
 
-In Tools, **Park Servo** moves the servo to 0°. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high.
+In Tools, **Park Servo** moves the servo to 0°. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high. `/setServo` works only on the top distance and pen calibration screens.
+
+90° is pen up, and a smaller angle moves the pen down. In the rig, 60° lowered the pen holder about 3 to 4 mm. Fit the gear with the servo at 90° and the pen holder at the top of its travel.
 
 ## Homing
 
@@ -211,23 +214,26 @@ Notes about the TS24:
 
 Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on one plate for a Bambu Lab P1S (256 x 256 mm bed):
 
-- cover - DLC32 V2.1 and bottom - DLC32 V2.1 (this variant)
+- cover - DLC32 V2.1, bottom - DLC32 V2.1 and Spur Gear (20 teeth) - DLC32 V2.1 (this variant)
 - left motor carrier - bb, right motor carrier - bb, PD clamp, pen
-- left belt loop, right belt loop, pulley spacer, Spur Gear (20 teeth)
+- left belt loop, right belt loop, pulley spacer
 
-All parts print with filament slot 3 (Bambu PLA Matte), about 178 g and about 4 h 50 min. The upstream plates use PETG HF. If you print in PETG, change slot 3 to PETG or move the parts to a PETG slot. Every part lies on the same bed face as in the upstream plates. You do not need the upstream screen holder, because the TS24 replaces the OLED.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 206 g and about 5 h 54 min. Every part lies on the same bed face as in the upstream plates. You do not need the upstream screen holder, because the TS24 replaces the OLED.
 
-If you use another slicer, print `stl/cover.stl` and `stl/bottom.stl`, and take the other parts from the upstream plates in `STLs/`.
+The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The pen guide bore, the gear bore and the servo pilot holes were tested with exactly this material and these settings (see [Pen-lift test rig](#pen-lift-test-rig)). Do not print in PLA: PLA prints holes about 0.2 mm larger than PETG, so the gear can slip on the servo.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover and bottom from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script, and the complete Bambu Studio settings are in `bambu_project_settings.config`. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+If you use another slicer, print `stl/cover.stl`, `stl/bottom.stl` and `stl/spur_gear.stl` in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`.
+
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom and spur gear from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
 ```
 
-`stl/bottom.stl` and `stl/cover.stl` replace the upstream bottom and cover:
+`stl/bottom.stl`, `stl/cover.stl` and `stl/spur_gear.stl` replace the upstream parts:
 
-- **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 heat-set-insert bosses on the board's 82 x 62 mm hole pattern.
+- **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 heat-set-insert bosses on the board's 82 x 62 mm hole pattern. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider, so the pen holder slides freely. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep (see [Pen-lift test rig](#pen-lift-test-rig)).
+- **Spur gear.** The spline bore is 4.85 mm, so the servo spline cuts its own teeth into it and the gear does not slip. Push it onto the spline with your thumb, then put in the horn screw.
 - **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window is filled, and the cover has one large opening under the whole TS24, with a heat-set-insert boss in each of its 4 corner pads. The bosses are on the inside, and the pockets open on the outer face.
 - **Printing.** Print the cover with its outer face on the bed, as upstream. All TS24 features go straight through the plate.
 
@@ -256,17 +262,23 @@ Covers printed before 2026-11-21 do not fit the screen: the first version had th
 
 ### Pen-lift test rig
 
-`stl/servo_rig.stl` is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from the same geometry as `stl/bottom.stl`, so a fix that works on the rig works on the case.
+`servo_rig.3mf` (`stl/servo_rig.stl`) is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm: 39 g and about 1 h 21 min. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from `stl/bottom.stl`, with the same material and print settings, so a fix that works on the rig works on the case. Fit the servo, `stl/spur_gear.stl` and the pen holder.
 
-The rig also tests stronger servo posts. Upstream, the servo screws go into 1.0 mm pilot holes that run parallel to the print layers, so a 2 mm self-tapping screw wedges the layers apart and splits the post. The left hole also ends about 0.6 mm from the pen holder's bore. On the rig, both pilot holes are 1.6 mm with a 0.3 mm lead-in chamfer, and the left hole is 3.9 mm deep, which keeps at least 2 mm of plastic to the bore. These changes are only in `servo_rig.py` until the rig proves them.
+The rig tests of 2026-11-22 and 2026-11-23 (PETG HF on a P1S, an MG90S servo) set these values. All three are now in `enclosure.py` and in the full build.
 
-Print it floor down, as the STL lies, in the same material as the case. Then fit the servo, the spur gear, the pen guide and the pen holder from your other parts. To build it again after a change, run `uv run variants/mks-dlc32-v2.1/servo_rig.py`.
+- **Pen guide bore: 21.3 mm** (`PEN_GUIDE_GROW`). Upstream leaves 0.1 mm per side between the guide bore (21.0 mm) and the pen holder (20.8 mm). That is too little for a printer that prints holes small. Measured on our prints, both holders were 20.61 mm. The bore was 20.83 mm in PLA, where the holder slid, and 20.61 mm in PETG, where it stuck. With a 21.3 mm bore and a slot 0.3 mm wider, the PETG holder slides freely and drops under its own weight. You do not need to print the holder again.
+- **Servo pilot holes: 1.6 mm** (`SERVO_POSTS`). Upstream, the servo screws go into 1.0 mm pilot holes that run parallel to the print layers, so a 2 mm self-tapping screw wedges the layers apart and splits the post. The left hole also ends about 0.6 mm from the pen guide bore. Both holes are now 1.6 mm with a 0.3 mm lead-in chamfer. The left hole is 3.75 mm deep, which keeps at least 2 mm of plastic to the bore. Use a 2 mm self-tapping screw no longer than the servo ear plus 3.75 mm.
+- **Gear spline bore: 4.85 mm** (`GEAR_BORE_D`). The upstream gear has a round 4.9 mm bore and is held only by the horn screw. It slipped on the spline even with the screw in. The MG90S spline measured 4.75 mm across the teeth, and PETG bores print about 0.35 mm under the design size. Test gears with 4.5, 4.6 and 4.7 mm bores printed at 4.19 to 4.34 mm and were too tight to push on by hand. At 4.95 and 5.05 mm the gear slipped. At 4.85 mm the gear went on with thumb pressure, and the pen holder followed every 90° → 60° → 90° command.
+
+If you make another set of test parts, mark them so that they are easy to tell apart. The 1.4 mm dots on the bed face of the test gears were too small to see against the infill.
+
+To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/servo_rig.py`, then `uv run variants/mks-dlc32-v2.1/make_rig_3mf.py`.
 
 ![Servo rig with the servo, gear and pen parts](check/servo_rig_iso.png)
 
 ## Enclosure generator
 
-`enclosure.py` generates the bottom and the cover from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
+`enclosure.py` generates the bottom, the cover and the spur gear from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
 
 ```sh
 uv run variants/mks-dlc32-v2.1/enclosure.py
