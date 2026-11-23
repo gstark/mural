@@ -11,8 +11,9 @@ import {
 
 const POLL_MS = 1000
 
-// Polls GET /debug, feeds firmware lines into the shared debug log, and shows the log plus a
-// live motion snapshot in a drawer at the bottom of the screen.
+// While the drawer is open, polls GET /debug, feeds firmware lines into the shared debug log, and
+// shows the log plus a live motion snapshot. It does not poll while closed: each answer is a WiFi
+// burst on the board, and the board keeps its recent lines, so opening the drawer catches up.
 export function DebugPanel() {
   const entries = useSyncExternalStore(subscribeDebug, getDebugEntries)
   const [open, setOpen] = useState(false)
@@ -23,6 +24,7 @@ export function DebugPanel() {
   const listRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
+    if (!open) return
     let cancelled = false
     async function poll() {
       if (isMockMode()) return
@@ -55,7 +57,7 @@ export function DebugPanel() {
       cancelled = true
       clearInterval(iv)
     }
-  }, [online])
+  }, [online, open])
 
   // Keep the newest line in view while the drawer is open.
   useEffect(() => {
@@ -69,10 +71,10 @@ export function DebugPanel() {
       <button
         onClick={() => setOpen((o) => !o)}
         className={`fixed bottom-3 right-3 z-40 rounded-full px-3 py-1.5 text-xs font-mono border ${
-          online ? 'bg-well border-line text-ink' : 'bg-caution border-caution text-caution'
+          !open || online ? 'bg-well border-line text-ink' : 'bg-caution border-caution text-marker-ink'
         }`}
       >
-        {open ? 'Close debug' : online ? 'Debug' : 'Debug · offline'}
+        {open ? 'Close debug' : 'Debug'}
       </button>
       {open && (
         <div className="fixed inset-x-0 bottom-0 z-30 h-[45vh] bg-wall/95 border-t border-line flex flex-col font-mono text-xs text-ink">
