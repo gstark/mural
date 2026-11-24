@@ -200,6 +200,17 @@ pio run -e mks_dlc32 -t mergebin    # one image for 0x0: .pio/build/mks_dlc32/fi
 
 Flash both `upload` and `uploadfs` after a change to the UI, and reload the page with Cmd+Shift+R. Flashing resets the board, which loses the homing.
 
+After the first USB flash, you can flash over WiFi with the `mks_dlc32_ota` target. Your computer must be on the same network as Mural:
+
+```sh
+pio run -e mks_dlc32_ota -t upload      # firmware
+pio run -e mks_dlc32_ota -t uploadfs    # web UI
+```
+
+Mural accepts an update only while its motors are stopped. If the upload reports "No response from device", wait until Mural stops and try again. Anyone on the network can send an update, because the updates have no password.
+
+The partition table (`partitions.csv`) has two app slots for these updates. A board flashed before that table must get one USB flash of `upload` and `uploadfs`. That flash can clear the saved top distance and pulley diameter, so write them down first.
+
 The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a flash, the board can be left with half a firmware: it then reboots in a loop (`rst:0x3 (SW_RESET)` on serial) and never joins WiFi. The bootloader survives, so reconnect and flash again. Plug the board directly into the computer, and do not touch the cable while it flashes.
 
 Notes about the TS24:

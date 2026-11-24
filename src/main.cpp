@@ -8,6 +8,7 @@
 #include <SD.h>
 #include <Wire.h>
 #include <ESPmDNS.h>
+#include <ArduinoOTA.h>
 #include "movement.h"
 #include "runner.h"
 #include "pen.h"
@@ -201,6 +202,18 @@ void setup()
 
     Serial.println("Started mDNS for mural");
 
+    // Over-the-air updates (pio run -e mks_dlc32_ota -t upload / uploadfs). mDNS already runs.
+    ArduinoOTA.setHostname("mural");
+    ArduinoOTA.setMdnsEnabled(false);
+    ArduinoOTA.onStart([]() {
+        dlog(ArduinoOTA.getCommand() == U_FLASH ? "OTA firmware update started" : "OTA web UI update started");
+        LittleFS.end();
+    });
+    ArduinoOTA.onError([](ota_error_t error) {
+        dlog("OTA update failed: error %u", (unsigned) error);
+    });
+    ArduinoOTA.begin();
+
     pen = new Pen();
     Serial.println("Initialized servo");
 
@@ -293,4 +306,9 @@ void loop()
     movement->runSteppers();
     runner->run();
     phaseManager->getCurrentPhase()->loopPhase();
+
+    // An update blocks loop() for its whole transfer, so the steppers would stop mid-move.
+    if (!movement->isMoving()) {
+        ArduinoOTA.handle();
+    }
 }
