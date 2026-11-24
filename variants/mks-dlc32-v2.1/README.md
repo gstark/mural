@@ -16,9 +16,9 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `Spur Gear (20 teeth)` and both motor carriers from `STLs/` | `stl/bottom.stl`, `stl/cover.stl`, `stl/spur_gear.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
+| `bottom`, `cover`, `Spur Gear (20 teeth)` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/spur_gear.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
-| — | 4 M3 tapered heat-set inserts for the board, 4.0 mm long, 5.0 mm at the wide end and 4.2 mm at the narrow end |
+| — | 4 more M3 heat-set inserts for the board, the same as the main build's (4.2 mm holes in the bottom's standoffs) |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
@@ -36,7 +36,7 @@ Do not plug or unplug drivers or motors while the power is on. A stepstick that 
 
 ### Drivers
 
-Put the drivers in the **Y** and **Z** sockets. Leave the X socket empty: in the enclosure, it sits under the PD trigger.
+Put the drivers in the **X** and **Z** sockets, as upstream's `mks-dlc32` guide does. Leave the Y socket empty.
 
 Each socket is a black pin row and a green pin row. The driver sits over the capacitor and the red DIP switch. Turn each driver so that:
 
@@ -48,7 +48,7 @@ The potentiometer then ends up at the DIP switch end.
 
 ### Microstepping
 
-The firmware expects **1/8 microstepping**. Set the DIP switches under the Y and Z sockets before you put in the drivers, because the drivers cover them. Switch 1 is MS1, switch 2 is MS2 and switch 3 is MS3. ON connects the pin to +5 V.
+The firmware expects **1/8 microstepping**. Set the DIP switches under the X and Z sockets before you put in the drivers, because the drivers cover them. Switch 1 is MS1, switch 2 is MS2 and switch 3 is MS3. ON connects the pin to +5 V.
 
 | Driver | Switch 1 | Switch 2 | Switch 3 |
 |---|---|---|---|
@@ -88,11 +88,11 @@ The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That
 
 | What | Where on the DLC32 | Notes |
 |---|---|---|
-| Left motor | **Y1-MOTOR** (Y socket) | Y1 and Y2 are in parallel. Use one of them. See [Motor plugs](#motor-plugs). |
+| Left motor | **X-MOTOR** (X socket) | See [Motor plugs](#motor-plugs). |
 | Right motor | **Z-MOTOR** (Z socket) | See [Motor plugs](#motor-plugs). |
 | Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. If the pen jitters, see [Servo signal on J18](#servo-signal-on-j18). |
 | OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 single dupont jumpers at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
-| Power | USB-C PD trigger → barrel lead → **DC jack** | The board's USB port does not power the motors. |
+| Power | USB-C PD trigger → barrel lead → **DC jack** | The barrel lead leaves the case through the notch in the cover's top wall, and the plug goes into the jack from outside. The board's USB port does not power the motors. |
 | WiFi antenna | the antenna socket on the ESP32 module | The ESP32-WROOM-32U has no antenna on its PCB. Without the antenna, WiFi is weak or does not connect. |
 | SD card | on-board slot | FAT32. The firmware offers to format a card that it cannot mount. |
 
@@ -246,7 +246,7 @@ Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for
 - PD clamp, pen, screen holder
 - left belt loop, right belt loop, pulley spacer
 
-All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 216 g and about 6 h 10 min. Every part lies on the same bed face as in the upstream plates.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 206 g and about 5 h 53 min. Every part lies on the same bed face as in the upstream plates.
 
 The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The pen guide bore, the gear bore and the servo pilot holes were tested with exactly this material and these settings (see [Pen-lift test rig](#pen-lift-test-rig)). Do not print in PLA: PLA prints holes about 0.2 mm larger than PETG, so the gear can slip on the servo.
 
@@ -260,23 +260,16 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 
 The STLs in `stl/` replace the upstream parts:
 
-- **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 heat-set-insert bosses on the board's 82 x 62 mm hole pattern. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider, so the pen holder slides freely. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep (see [Pen-lift test rig](#pen-lift-test-rig)).
+- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Two of our changes are added to it. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider, so the pen holder slides freely. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep (see [Pen-lift test rig](#pen-lift-test-rig)).
 - **Spur gear.** The spline bore is 4.85 mm, so the servo spline cuts its own teeth into it and the gear does not slip. Push it onto the spline with your thumb, then put in the horn screw.
-- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
+- **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
 - **Motor carriers.** The belt comes in through a closed tunnel, wraps the pulley, and leaves along one wall only, so it can walk off the pulley. Each carrier has a second wall and a cap on the output side, from below the pulley to the edge of the plate. The output channel has the same 3.1 mm gap and the same cap height as the input tunnel (`OUTPUT_CHANNEL` in `enclosure.py`).
-
-### Heat-set inserts
-
-Every insert pocket has the same taper as the insert, and is 0.3 mm smaller in diameter. The pocket is 4.7 mm at the opening and 3.9 mm at 4 mm deep, with a 0.4 mm lead-in chamfer and 1 mm of extra depth for the displaced plastic.
-
-1. Drop the insert into the pocket, narrow end first. It stands upright by itself, about 1.5 mm proud.
-2. Push it down with the soldering iron until the wide end is flush with the face.
-
-The pockets are for the measured insert above. For a different insert, change `INSERT_D_TOP`, `INSERT_D_BOTTOM` and `INSERT_L` in `enclosure.py`.
 
 ![Cover from outside](check/preview_cover_top.png)
 
 ![Board in the bottom](check/preview_top_no_cover.png)
+
+![Top end with the DC/USB notch](check/preview_top_end.png)
 
 ### Experiments
 
@@ -304,7 +297,7 @@ To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/exper
 
 ## Enclosure generator
 
-`enclosure.py` generates the bottom, the cover, the spur gear and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
+`enclosure.py` generates the cover, the spur gear and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It sews the `mks-dlc32` bottom mesh into a solid and adds our changes to it. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
 
 ```sh
 uv run variants/mks-dlc32-v2.1/enclosure.py
@@ -317,20 +310,22 @@ The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](http
 
 ### Board placement
 
-The board lies flat with its 90 mm side running up the wall. When you face the hanging Mural, the motor connectors are on your right and the DC/USB/SD edge is on your left. The ESP32 and the EXP headers are at the bottom. This is the only placement with this connector layout that is not a mirror image.
+The board lies flat with its 90 mm side running across the Mural, as on upstream's `mks-dlc32` bottom. The DC/USB/SD edge faces the top wall, and the motor connectors face the motors. When you face the hanging Mural, the ESP32 end is on your left. This is the only placement on that bottom with the DC/USB edge at a wall that is not a mirror image.
+
+The DC jack and the USB port face the top wall, next to the PD trigger. The notch in the top wall is 31 mm wide and 20 mm high. The barrel plug goes into the jack through the notch, and its body stays outside the case.
 
 ### Interference check
 
 The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the OLED jumpers on J2. Then it tests all of them against the new parts and every upstream component near the bay, including the OLED and its holder. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
 
-The distance query sometimes reports a false zero gap on small SMD solids in the board model. When it reports a gap under the clearance, the check also intersects the target with the solid's bounding box, grown by the clearance. If that box contains no target material, the clearance is met.
+For each pair, the check first cuts the target down to the piece's bounding box, grown by the clearance. If no target material is in that box, the clearance is met. Otherwise it tests overlap and distance on the cut-down target only. This keeps the check fast with the bottom, which is a mesh with about 11,000 faces, and it avoids the false zero gaps that the distance query reports on some small SMD solids in the board model.
 
 ### Adjusting
 
 Every dimension is a constant at the top of `enclosure.py`:
 
 - `BOARD_X0` and `BOARD_Z0` set the board position.
-- `STRETCH_DZ` sets how much longer the bay is.
+- `COVER_WIDEN_*`, `COVER_SHORTEN_*` and `CORNER_SCREWS` make the cover fit the `mks-dlc32` bottom.
+- `POWER_USB_OPENING_*` and `TOP_WALL_Z` set the top-wall notch.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
 - `OUTPUT_CHANNEL`, `CHANNEL_WALL_Y` and `CHANNEL_CAP_Y` set the belt output channel on the motor carriers.
-- `POWER_USB_OPENING_*` sets the right-wall notch.

@@ -68,19 +68,21 @@ PARTS = [
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
-# the part is on its upstream bed face. Taken from the plate arranged in Bambu Studio.
+# the part is on its upstream bed face. Found by a footprint search (2026-11-24) for the mks-dlc32
+# bottom and the wider cover: the cover nests beside the bottom's bay, 3 mm between all parts,
+# 6 mm from the bed exclusion area (0..18 x 0..28).
 LAYOUT = {
-    "cover.stl": (90.0, (120.50, 5.59)),
-    "left motor carrier - bb.stl": (-90.0, (188.82, 176.14)),
-    "right motor carrier - bb.stl": (-90.0, (27.25, 12.81)),
-    "pd clamp.stl": (0.0, (110.32, 229.27)),
-    "pen.stl": (-55.26, (205.07, 144.87)),
-    "screen holder.stl": (0.0, (188.0, 120.0)),    # found by a footprint search, 3 mm from every part
-    "bottom.stl": (90.0, (17.00, 80.92)),
-    "left belt loop.stl": (135.0, (89.12, 53.56)),
-    "right belt loop.stl": (135.0, (91.54, 32.38)),
-    "pulley spacer.stl": (0.0, (82.43, 90.77)),
-    "Spur Gear (20 teeth).stl": (-9.0, (76.53, 12.55)),
+    "bottom.stl": (90.0, (110.06, 84.00)),
+    "cover.stl": (90.0, (2.00, 30.00)),
+    "left motor carrier - bb.stl": (0.0, (2.00, 150.00)),
+    "right motor carrier - bb.stl": (0.0, (94.00, 2.00)),
+    "pen.stl": (0.0, (2.00, 191.00)),
+    "pulley spacer.stl": (0.0, (2.00, 217.00)),
+    "Spur Gear (20 teeth).stl": (0.0, (24.00, 2.00)),
+    "screen holder.stl": (0.0, (35.00, 206.00)),
+    "left belt loop.stl": (0.0, (47.00, 8.00)),
+    "right belt loop.stl": (0.0, (50.00, 230.00)),
+    "pd clamp.stl": (0.0, (2.00, 242.00)),
 }
 
 

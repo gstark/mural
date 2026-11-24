@@ -10,12 +10,14 @@
 
 Based on the DLC32 V2.1 generator by michalrobertgora (github.com/michalrobertgora/mural, branch
 dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-rep), then:
-  * STRETCHES the bottom and the cover along the wall-vertical axis (+z) by STRETCH_DZ at the
-    featureless plane STRETCH_Z0. Everything above the plane (top corner posts, PD trigger clamp,
-    top wall) moves up. The gap is filled with the extruded cross-section.
-  * Removes the original controller's 4 standoffs, and adds 4 heat-set-insert bosses (upstream
-    size) on the DLC32 V2.1 82 x 62 mm hole pattern.
-  * Cuts a right-wall notch for the DC barrel plug and USB.
+  * Takes the bottom from upstream branch mks-dlc32 (Nik Ivanov, e5c6674), stored in
+    upstream/bottom_mks-dlc32.stl in the STEP frame. That bottom has a bay 18 mm wider than
+    "Mural v2.step", is 1.8 mm shorter at the top, and has standoffs for the DLC32 turned 90 degrees.
+    The mesh is sewn into a solid, so the same B-rep operations apply to it.
+  * Builds a cover for that bottom from the STEP cover: 9 mm wider on each side (COVER_WIDEN_*),
+    1.8 mm shorter at the top (COVER_SHORTEN_*), and its lower screw tubes moved to the bottom's new
+    corner screws (CORNER_SCREWS). The upstream branch has no cover for this bottom.
+  * Cuts a top-wall notch for the DC barrel plug and USB (POWER_USB_OPENING_*).
   * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). Makes the spur gear with a spline bore that grips (GEAR_BORE_D). These sizes
@@ -33,16 +35,17 @@ Run:  uv run variants/mks-dlc32-v2.1/enclosure.py   (the first run downloads the
 Coordinates (upstream STEP frame): x = across the bot (pen centre at x=45), y = height away from
 the wall (bottom plate top at y=-3), z = vertical on the wall (+z = up, towards the belt pins).
 
-Board placement: the board lies flat, 90 mm side along z, 70 mm side along x, parts facing away
-from the wall. The motor-connector edge faces the low-x wall, the DC/USB/SD edge faces the high-x
-("right") wall, and the ESP32/EXP end is at the bottom (z low). Seen from the front of the hanging
-Mural, +x is on the viewer's left, so the motor connectors are on the viewer's right. This is the
-only non-mirrored placement with this connector layout. Drivers go in the Y and Z sockets: the X socket sits under
-the PD trigger.
+Board placement, as on the upstream mks-dlc32 bottom: the board lies flat, 90 mm side along x
+(across the bot), 70 mm side along z, parts facing away from the wall. The DC/USB/SD edge faces the
+top wall, the motor-connector edge faces the motors, and the ESP32/EXP end is at x = 90. This is the
+only non-mirrored placement of the board on that bottom with the DC/USB edge at a wall. Drivers go in
+the X and Z sockets, as upstream. The face of the DC jack is 1.6 mm from the top wall's inner face,
+so the barrel plug sticks out through the notch, as it did through the side wall of the stretched
+cover.
 
 Board STEP frame (Makerbase "MKS DLC32 V2.1_001 3D.step"): PCB at xs -90..0, ys 0..70, zs 0..1.6.
 ys=70 is the motor-connector edge, xs=0 is the ESP32/EXP end. Mapping into the Mural frame:
-  x = BOARD_X0 + 70 - ys,  y = BOSS_TOP_Y + zs,  z = BOARD_Z0 - xs
+  x = BOARD_X0 + 90 + xs,  y = BOSS_TOP_Y + zs,  z = BOARD_Z0 + 70 - ys
 """
 
 from __future__ import annotations
@@ -57,7 +60,8 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform
+from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
+from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
 from OCP.BRepMesh import BRepMesh_IncrementalMesh
@@ -68,9 +72,9 @@ from OCP.Bnd import Bnd_Box
 from OCP.GeomAbs import GeomAbs_Plane
 from OCP.GProp import GProp_GProps
 from OCP.ShapeUpgrade import ShapeUpgrade_UnifySameDomain
-from OCP.StlAPI import StlAPI_Writer
+from OCP.StlAPI import StlAPI_Reader, StlAPI_Writer
 from OCP.STEPControl import STEPControl_Reader
-from OCP.TopAbs import TopAbs_FACE, TopAbs_SOLID
+from OCP.TopAbs import TopAbs_FACE, TopAbs_SHELL, TopAbs_SOLID
 from OCP.TopExp import TopExp_Explorer
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS, TopoDS_Compound, TopoDS_Shape
@@ -90,17 +94,39 @@ BOARD_STEP_URL = ("https://raw.githubusercontent.com/makerbase-mks/MKS-DLC32/HEA
 # ----------------------------------------------------------------------------------------------
 # Parameters (all mm). Change here, re-run.
 # ----------------------------------------------------------------------------------------------
-STRETCH_Z0 = -25.0     # cut plane: prismatic region of both parts (between PD clamp and port panel)
-STRETCH_DZ = 22.0      # how much longer the bay gets: Y-socket heatsink clears the PD trigger
+UPSTREAM_BOTTOM_STL = os.path.join(HERE, "upstream", "bottom_mks-dlc32.stl")
 
 BOARD_L, BOARD_W, BOARD_T = 90.0, 70.0, 1.6    # MKS DLC32 V2.1: 90 x 70, holes 82 x 62
 HOLE_INSET = 4.0
-BOARD_X0 = 10.0        # motor-connector edge; board centred on the pen axis x=45
-BOARD_Z0 = -67.5       # ESP32/EXP edge; 1.8 mm above the servo body (top at z=-69.3)
+BOARD_X0 = 0.0         # ESP32 end at x 90; standoffs of the mks-dlc32 bottom at x 4 and 86
+BOARD_Z0 = -65.5       # motor-connector edge; standoffs at z -61.5 and 0.5
 PLATE_TOP_Y = -3.0     # bottom plate top surface
-BOSS_TOP_Y = 0.0       # upstream boss height (3 mm); PCB underside sits here
-BOSS_D = 8.0           # upstream 7.0; 8.0 leaves a 1.6 mm wall around the insert pocket
-OLD_INSERT_D, OLD_INSERT_BOTTOM_Y = 4.2, -5.4        # upstream straight insert holes (filled)
+BOSS_TOP_Y = 0.0       # top of the bottom's board standoffs; PCB underside sits here
+BOSS_D = 8.0           # board standoff diameter (keeps the through-hole blanket clear of it)
+
+# Cover for the mks-dlc32 bottom. Measured on that bottom (STEP frame): bay x -11..101 (the STEP
+# bottom: -2..92), top end z 10.69 (12.49). The cover's section is constant from x 12 to 18, from
+# x 72 to 78 and from z -27 to -23, so it is widened and shortened there.
+COVER_WIDEN_X = (15.0, 75.0)        # planes; the part outside each moves out by COVER_WIDEN_D
+COVER_WIDEN_D = 9.0
+COVER_SHORTEN_Z0 = -25.0            # the slab z0..z0+DZ is removed, the part above moves down
+COVER_SHORTEN_DZ = 1.8
+# Corner screws of the mks-dlc32 bottom (heat-set inserts in 4 mm radius pads up to y 0). The
+# cover's screw tubes stand on them: 5 mm outer radius, 6 mm bore for the head from y 7 up, a floor
+# with a 3.6 mm hole from y 0.25. The lower pair moves 6.2 mm up from where the widening puts it.
+CORNER_SCREWS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
+COVER_TUBE_R, COVER_TUBE_Y = 5.0, (0.25, 27.3)   # tube below the cover plate (inner face y 27.3)
+COVER_PLATE_Y = (27.3, 30.3)
+PCB_CLEARANCE = 0.5                 # cover material is cleared around the PCB up to 0.5 above it
+# The STEP cover has a window in its left wall (x -2..1, z -64..-30, up to y 10) for the old
+# controller's ports; the STEP bottom filled it with a port block. The mks-dlc32 bottom has no block,
+# so the wall's section just above the window is extruded down over it. Values before the widening.
+COVER_WINDOW = (-2.5, 1.5, -64.5, -30.0, 10.0)   # x0, x1, z0, z1 (section plane), y top
+# Notch in the top wall at the board's DC/USB edge. The PD trigger's barrel lead leaves the case
+# through it and plugs into the DC jack from outside. The notch is open at the wall's lower edge.
+TOP_WALL_Z = (7.2, 11.2)            # cut range through the top wall (inner face z 7.7, outer 10.7)
+POWER_USB_OPENING_XS = (-77.0, -46.0)   # board STEP xs: DC jack (-75..-64.6) + USB (-60.5..-47.9) + margin
+POWER_USB_OPENING_TOP = 17.0        # y of the notch top (connectors reach y 12.7; PD clamp from y 19.4)
 
 # M3 tapered heat-set inserts, measured: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long.
 # The pocket has the same taper, INSERT_GRIP smaller on the diameter. The insert drops in about
@@ -109,8 +135,6 @@ INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
 INSERT_GRIP = 0.3                   # pocket diameter less than the insert diameter
 INSERT_EXTRA = 1.0                  # pocket depth below the insert, for displaced plastic
 INSERT_CHAMFER = 0.4                # 45 degree lead-in at the opening
-
-OLD_STANDOFFS = [(13.0, -65.5), (13.0, -1.5), (67.0, -65.5), (67.0, -1.5)]  # upstream controller
 
 # Pen guide: the bore the pen holder slides in, along y, and the slot for the holder's rack key.
 # Upstream leaves 0.1 mm per side (bore 21.0, holder 20.8; slot 8.0, key 7.8). Measured on prints
@@ -167,23 +191,19 @@ OUTPUT_CHANNEL = [
 CHANNEL_WALL_Y = (29.0, 38.2)       # from inside the plate (top at y 30.25) to the top of the exit wall
 CHANNEL_CAP_Y = (38.2, 40.3)        # as the input tunnel's cap
 
-RIGHT_WALL_X = (88.5, 93.0)         # cut range through the right wall (inner face x=89, outer 92)
-POWER_USB_OPENING_U = (46.0, 77.0)  # u = -xs span of USB (u47.9-60.5) + DC jack (u64.6-75) + margin
-POWER_USB_OPENING_TOP = 17.0        # y of opening top (connectors reach y=12.7)
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
-FOOTPRINT_MARGIN = 0.8  # cleared space around the PCB outline
 
 # Driver sockets in the board STEP frame: xs span of the two header rows, ys span of the rows.
 DRIVER_SOCKETS_XS = {"X": (-81.4, -66.2), "Y": (-65.3, -50.1), "Z": (-49.2, -34.0)}
 DRIVER_SOCKET_YS = (41.2, 61.5)
 DRIVER_SOCKET_TOP_ZS = 8.7
-USED_SOCKETS = ("Y", "Z")
+USED_SOCKETS = ("X", "Z")           # as upstream mks-dlc32
 STEPSTICK_PCB_T, HEATSINK, HEATSINK_H = 1.6, 9.0, 10.0
 
 # Plug and cable keep-outs in the board STEP frame: (xs0, xs1, ys0, ys1, zs0, zs1).
 KEEP_OUTS = {
-    "Y1 motor plug + cable": (-68.1, -55.7, 62.0, 69.0, 8.7, 18.0),
+    "X motor plug + cable": (-81.8, -69.4, 62.0, 69.0, 8.7, 18.0),
     "Z motor plug + cable": (-40.9, -28.5, 62.0, 69.0, 8.7, 18.0),
     "servo signal plug (TTL J18)": (-18.7, -8.8, 62.0, 69.0, 8.7, 18.0),
     "servo 5V plug (Probe J12)": (-25.1, -19.3, 51.0, 62.0, 8.7, 18.0),
@@ -397,28 +417,75 @@ def load_sources():
 BIG = 1000.0
 
 
-def stretch_z(shape, z0, dz):
-    """Split at plane z=z0, move the upper part by dz, fill the gap with the extruded section."""
-    lower = common(shape, box(-BIG, -BIG, -BIG, BIG, BIG, z0))
-    upper = common(shape, box(-BIG, -BIG, z0, BIG, BIG, BIG))
+def stretch(shape, axis, p0, d):
+    """Split at the plane where coordinate `axis` is p0. d > 0 moves the part above the plane by
+    +d, d < 0 moves the part below it by d. The gap is filled with the extruded cross-section."""
+    lo, hi = [-BIG] * 3, [BIG] * 3
+    hi[axis] = p0
+    below = common(shape, box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
+    lo, hi = [-BIG] * 3, [BIG] * 3
+    lo[axis] = p0
+    above = common(shape, box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
+    fixed, moved = (below, above) if d > 0 else (above, below)
+    v = [0.0, 0.0, 0.0]
+    v[axis] = d
     prisms = []
-    ex = TopExp_Explorer(lower, TopAbs_FACE)
+    ex = TopExp_Explorer(fixed, TopAbs_FACE)
     while ex.More():
         f = TopoDS.Face_s(ex.Current())
         a = BRepAdaptor_Surface(f)
         if a.GetType() == GeomAbs_Plane:
             n = a.Plane().Axis().Direction()
             fb = bbox(f)
-            if abs(abs(n.Z()) - 1) < 1e-6 and abs(fb[2] - z0) < 1e-4 and abs(fb[5] - z0) < 1e-4:
-                prisms.append(BRepPrimAPI_MakePrism(f, gp_Vec(0, 0, dz)).Shape())
+            if abs(abs((n.X(), n.Y(), n.Z())[axis]) - 1) < 1e-6 and abs(fb[axis] - p0) < 1e-4 and abs(fb[axis + 3] - p0) < 1e-4:
+                prisms.append(BRepPrimAPI_MakePrism(f, gp_Vec(*v)).Shape())
         ex.Next()
     if not prisms:
-        raise RuntimeError("stretch: no section faces found at z0")
-    return fuse_many([lower, translate(upper, dz=dz)] + prisms)
+        raise RuntimeError(f"stretch: no section faces found at {'xyz'[axis]}={p0}")
+    return fuse_many([fixed, translate(moved, *v)] + prisms)
+
+
+def shorten(shape, axis, p0, d):
+    """Remove the slab p0..p0+d along `axis` and move the part above it down by d. The slab must
+    be prismatic along `axis`, so the two cut faces match."""
+    lo, hi = [-BIG] * 3, [BIG] * 3
+    hi[axis] = p0
+    below = common(shape, box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
+    lo, hi = [-BIG] * 3, [BIG] * 3
+    lo[axis] = p0 + d
+    above = common(shape, box(lo[0], lo[1], lo[2], hi[0], hi[1], hi[2]))
+    v = [0.0, 0.0, 0.0]
+    v[axis] = -d
+    return fuse_many([below, translate(above, *v)])
+
+
+def load_upstream_bottom():
+    """The mks-dlc32 bottom (upstream/bottom_mks-dlc32.stl, STEP frame) sewn into a solid, cached."""
+    brep = os.path.join(CACHE, "bottom_mks-dlc32.brep")
+    if not os.path.exists(brep) or os.path.getmtime(brep) < os.path.getmtime(UPSTREAM_BOTTOM_STL):
+        os.makedirs(CACHE, exist_ok=True)
+        mesh = TopoDS_Shape()
+        StlAPI_Reader().Read(mesh, UPSTREAM_BOTTOM_STL)
+        sew = BRepBuilderAPI_Sewing(1e-3)
+        sew.Add(mesh)
+        sew.Perform()
+        make = BRepBuilderAPI_MakeSolid()
+        ex = TopExp_Explorer(sew.SewedShape(), TopAbs_SHELL)
+        while ex.More():
+            make.Add(TopoDS.Shell_s(ex.Current()))
+            ex.Next()
+        solid = unify(make.Solid())
+        if not BRepCheck_Analyzer(solid).IsValid():
+            raise SystemExit("the mks-dlc32 bottom mesh did not sew into a valid solid")
+        BRepTools.Write_s(solid, brep)
+    s = TopoDS_Shape()
+    BRepTools.Read_s(s, brep, BRep_Builder())
+    return s
 
 
 def board_to_xyz(u, v):
-    return BOARD_X0 + v, BOARD_Z0 + u
+    """A point u along the 90 mm side and v along the 70 mm side of the board, from its corner."""
+    return BOARD_X0 + u, BOARD_Z0 + v
 
 
 def board_holes():
@@ -429,9 +496,9 @@ def board_holes():
 def board_step_to_mural():
     """Rigid transform from the Makerbase board STEP frame into the Mural frame (see docstring)."""
     t = gp_Trsf()
-    t.SetValues(0, -1, 0, BOARD_X0 + BOARD_W,
+    t.SetValues(1, 0, 0, BOARD_X0 + BOARD_L,
                 0, 0, 1, BOSS_TOP_Y,
-                -1, 0, 0, BOARD_Z0)
+                0, -1, 0, BOARD_Z0 + BOARD_W)
     return t
 
 
@@ -464,7 +531,7 @@ def make_envelope():
     pcb, components = None, []
     for s in solids(load_board()):
         x0, y0, z0, x1, y1, z1 = bbox(s)
-        if abs((x1 - x0) - BOARD_W) < 0.1 and abs((z1 - z0) - BOARD_L) < 0.1 and abs((y1 - y0) - BOARD_T) < 0.1:
+        if abs((x1 - x0) - BOARD_L) < 0.1 and abs((z1 - z0) - BOARD_W) < 0.1 and abs((y1 - y0) - BOARD_T) < 0.1:
             pcb = s
         else:
             components.append(s)
@@ -474,9 +541,14 @@ def make_envelope():
     parts["board components (Makerbase STEP)"] = compound(components)
     # Through-hole pin ends that the STEP may not model: a blanket under the PCB, except the
     # component-free rings around the mounting holes, where the bosses are.
-    under = box(BOARD_X0, PLATE_TOP_Y + 0.5, BOARD_Z0, BOARD_X0 + BOARD_W, BOSS_TOP_Y, BOARD_Z0 + BOARD_L)
-    for x, z in board_holes():
-        under = cut(under, ycyl(x, z, BOSS_D / 2 + CLEARANCE_MIN + 0.1, -BIG, BIG))
+    # The mks-dlc32 standoffs reach out to the board corners, so the whole corner square around
+    # each hole stays free. The blanket starts 0.6 mm above the plate: a face of the bottom mesh
+    # lies 0.5 mm above it.
+    under = box(BOARD_X0, PLATE_TOP_Y + 0.6, BOARD_Z0, BOARD_X0 + BOARD_L, BOSS_TOP_Y, BOARD_Z0 + BOARD_W)
+    k = HOLE_INSET + BOSS_D / 2 + CLEARANCE_MIN + 0.1
+    for x0 in (BOARD_X0, BOARD_X0 + BOARD_L - k):
+        for z0 in (BOARD_Z0, BOARD_Z0 + BOARD_W - k):
+            under = cut(under, box(x0, -BIG, z0, x0 + k, BIG, z0 + k))
     parts["through-hole pins under PCB"] = under
     ys0, ys1 = DRIVER_SOCKET_YS
     for sock in USED_SOCKETS:
@@ -490,28 +562,16 @@ def make_envelope():
     return parts
 
 
-def modify_bottom(bottom):
-    b = stretch_z(bottom, STRETCH_Z0, STRETCH_DZ)
-    # 1) clear everything above the plate within the new board footprint (+margin): the original
-    #    controller's standoffs and edge supports, and the inner end of the old left port block
-    m = FOOTPRINT_MARGIN
-    b = cut(b, box(BOARD_X0 - m, PLATE_TOP_Y, BOARD_Z0 - m, BOARD_X0 + BOARD_W + m, 25,
-                   BOARD_Z0 + BOARD_L + m))
-    # 2) fill the old standoffs' insert holes back up to the plate surface
-    for x, z in OLD_STANDOFFS:
-        zz = z + (STRETCH_DZ if z > STRETCH_Z0 else 0)
-        b = fuse_many([b, ycyl(x, zz, OLD_INSERT_D / 2 + 0.3, OLD_INSERT_BOTTOM_Y - 0.5, PLATE_TOP_Y)])
-    # 3) new bosses with tapered heat-set insert pockets
-    for x, z in board_holes():
-        b = fuse_many([b, ycyl(x, z, BOSS_D / 2, PLATE_TOP_Y - 0.5, BOSS_TOP_Y)])
-        b = cut(b, insert_pocket(x, z, BOSS_TOP_Y, -1))
-    # 4) more clearance for the pen holder in the pen guide
+def modify_bottom(b):
+    """The mks-dlc32 bottom with our tested changes. Its pen and servo end is identical to the STEP
+    bottom (98.6% of the mesh vertices match), so the same cuts apply."""
+    # 1) more clearance for the pen holder in the pen guide
     g = PEN_GUIDE_GROW / 2
     x, z = PEN_AXIS_XZ
     y0, y1 = PEN_GUIDE_Y
     b = cut(b, ycyl(x, z, PEN_BORE_D / 2 + g, y0, y1))
     b = cut(b, box(x, y0, PEN_SLOT_Z[0] - g, PEN_SLOT_X_END, y1, PEN_SLOT_Z[1] + g))
-    # 5) servo ear posts: fill the 1.0 mm pilot holes, cut 1.6 mm ones with a lead-in
+    # 2) servo ear posts: fill the 1.0 mm pilot holes, cut 1.6 mm ones with a lead-in
     r = PILOT_D / 2
     for x, y, old_bottom, new_bottom in SERVO_POSTS:
         b = fuse_many([b, zcyl(x, y, OLD_HOLE_R + 0.05, old_bottom, EAR_FACE_Z)])
@@ -578,16 +638,48 @@ def gear_in_plate_axes(g):
 
 
 def modify_cover(cover):
-    c = stretch_z(cover, STRETCH_Z0, STRETCH_DZ)
-    # trim the inner face of the ledge above the old left port panel (beside the motor connectors)
-    m = FOOTPRINT_MARGIN
-    c = cut(c, box(BOARD_X0 - m, PLATE_TOP_Y, -64.5, BOARD_X0 + 2, 25, -29.5))
-    # right-wall notch for the DC barrel plug + USB (open at the bottom edge: prints cleanly and
-    # lets the cover drop over plugged cables)
-    _, z0 = board_to_xyz(POWER_USB_OPENING_U[0], 0)
-    _, z1 = board_to_xyz(POWER_USB_OPENING_U[1], 0)
-    c = cut(c, box(RIGHT_WALL_X[0], PLATE_TOP_Y - 1, z0, RIGHT_WALL_X[1], POWER_USB_OPENING_TOP, z1))
-    return c
+    """The STEP cover, made to fit the mks-dlc32 bottom."""
+    c = stretch(cover, 0, COVER_WIDEN_X[0], -COVER_WIDEN_D)
+    c = stretch(c, 0, COVER_WIDEN_X[1], COVER_WIDEN_D)
+    c = shorten(c, 2, COVER_SHORTEN_Z0, COVER_SHORTEN_DZ)
+    # Close the old port window in the left wall with the wall's own section.
+    wx0, wx1, wz0, wz1, wy1 = COVER_WINDOW
+    wx0, wx1 = wx0 - COVER_WIDEN_D, wx1 - COVER_WIDEN_D
+    wall = common(c, box(wx0, PLATE_TOP_Y - 1, wz1, wx1, wy1, wz1 + 1.0))
+    faces = []
+    ex = TopExp_Explorer(wall, TopAbs_FACE)
+    while ex.More():
+        f = TopoDS.Face_s(ex.Current())
+        fb = bbox(f)
+        if abs(fb[2] - wz1) < 1e-4 and abs(fb[5] - wz1) < 1e-4:
+            faces.append(BRepPrimAPI_MakePrism(f, gp_Vec(0, 0, wz0 - wz1)).Shape())
+        ex.Next()
+    if not faces:
+        raise SystemExit("cover: no wall section found above the old port window")
+    c = fuse_many([c] + faces)
+    # The lower screw tubes: the widening put them at the new x, 6.2 mm below the new screws.
+    r = COVER_TUBE_R
+    ty0, ty1 = COVER_TUBE_Y
+    py0, py1 = COVER_PLATE_Y
+    for x, z in CORNER_SCREWS[:2]:
+        z_old = z - 6.2
+        tube = common(c, ycyl(x, z_old, r, ty0 - 0.1, ty1))
+        c = cut(c, ycyl(x, z_old, r, ty0 - 0.1, ty1))
+        c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
+        c = fuse_many([c, translate(tube, dz=z - z_old)])
+        c = cut(c, ycyl(x, z, 3.0, py0 - 0.5, py1 + 0.1))                # the new hole for the head
+    # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
+    # lets the cover drop over plugged cables).
+    x0, x1 = (BOARD_X0 + BOARD_L + xs for xs in POWER_USB_OPENING_XS)
+    c = cut(c, box(x0, PLATE_TOP_Y - 1, TOP_WALL_Z[0], x1, POWER_USB_OPENING_TOP, TOP_WALL_Z[1]))
+    # Clear the PCB: the corner screws are 4.4 mm outside the board edge, inside the tube radius.
+    m = PCB_CLEARANCE
+    c = cut(c, box(BOARD_X0 - m, PLATE_TOP_Y, BOARD_Z0 - m, BOARD_X0 + BOARD_L + m, BOSS_TOP_Y + BOARD_T + m,
+                   BOARD_Z0 + BOARD_W + m))
+    parts = sorted(solids(c), key=volume, reverse=True)
+    if len(parts) != 1:
+        raise SystemExit(f"cover: {len(parts)} solids, the largest {volume(parts[0]):.0f} mm3, the next {volume(parts[1]):.1f} mm3")
+    return parts[0]
 
 
 def place_others(others):
@@ -600,8 +692,8 @@ def place_others(others):
             continue  # replaced by the DLC32
         if x1 < -5 or x0 > 95 or y0 > 32 or z1 < -80 or z0 > 13:
             continue  # not near the board bay
-        if z0 > STRETCH_Z0:
-            s = translate(s, dz=STRETCH_DZ)
+        if z0 > COVER_SHORTEN_Z0:
+            s = translate(s, dz=-COVER_SHORTEN_DZ)   # mounted in the top of the cover (PD trigger and clamp)
         X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
         if x0 >= X0 and z0 >= Z0 and x1 <= X1 and z1 <= Z1 and y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
             s = common(s, box(X0, OLED_PIN_CUT_Y, Z0, X1, Y1, Z1))   # an OLED pin, cut flush
@@ -636,20 +728,22 @@ def check(envelope, targets):
             tb = bbox(tshape)
             if any(eb[i] > tb[i + 3] + CLEARANCE_MIN or tb[i] > eb[i + 3] + CLEARANCE_MIN for i in range(3)):
                 continue
-            inter = common(eshape, tshape)
+            # Only target material within the clearance of the piece's box can clash. Cropping the
+            # target to that zone first keeps the queries small: the mks-dlc32 bottom is a sewn
+            # mesh with about 11,000 faces. No material in the zone means the clearance is met.
+            # This also rules out the false zero gaps that the distance query reports on some
+            # small SMD solids of the board STEP.
+            m = CLEARANCE_MIN
+            zone = box(eb[0] - m, eb[1] - m, eb[2] - m, eb[3] + m, eb[4] + m, eb[5] + m)
+            local = common(zone, tshape)
+            if volume(local) <= 1e-6:
+                continue
+            inter = common(eshape, local)
             ov = volume(inter)
-            d = BRepExtrema_DistShapeShape(eshape, tshape)
+            d = BRepExtrema_DistShapeShape(eshape, local)
             gap = d.Value() if d.IsDone() else float("nan")
             if (ename, tname) in ALLOWED_CONTACT and ov < 1e-3:
                 continue
-            if ov <= 1e-3 and gap < CLEARANCE_MIN:
-                # The distance query sometimes reports a false zero gap (seen on small SMD
-                # solids in the board STEP). Confirm it: no target material inside the piece's
-                # bounding box grown by the clearance means the clearance is met.
-                m = CLEARANCE_MIN
-                zone = box(eb[0] - m, eb[1] - m, eb[2] - m, eb[3] + m, eb[4] + m, eb[5] + m)
-                if volume(common(zone, tshape)) <= 1e-6:
-                    continue
             if ov > 1e-3 or gap < CLEARANCE_MIN:
                 if ov > 1e-3:
                     ib = bbox(inter)
@@ -672,7 +766,7 @@ def render(shapes_colors, path, view, title):
     views = {
         "top": (np.array([-1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0])),    # look down -y, +x on the left
         "iso": None,
-        "right": (np.array([0, 0, -1]), np.array([0, 1, 0]), np.array([1, 0, 0])),  # from +x, right = up x towards-viewer
+        "end": (np.array([1, 0, 0]), np.array([0, 1, 0]), np.array([0, 0, 1])),     # from +z: the top wall, plate at the bottom
     }
     if view == "iso":
         d = np.array([0.55, 0.65, -0.52]); d /= np.linalg.norm(d)
@@ -712,9 +806,9 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(STL_OUT, exist_ok=True)
     bottom, cover, others = load_sources()
-    print("Stretching + modifying bottom...")
-    new_bottom = modify_bottom(bottom)
-    print("Stretching + modifying cover...")
+    print("Loading the mks-dlc32 bottom + modifying it...")
+    new_bottom = modify_bottom(load_upstream_bottom())
+    print("Widening + shortening the cover...")
     new_cover = modify_cover(cover)
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
@@ -761,15 +855,15 @@ def main():
            os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent), OLED and holder (orange)")
     render([(new_cover, blue, 1)], os.path.join(OUT, "preview_cover_top.png"), "top",
            "Cover from outside: OLED window")
-    render([(new_cover, blue, 1), (new_bottom, grey, 1)],
-           os.path.join(OUT, "preview_right_side.png"), "right", "Right side: DC/USB opening")
+    render([(new_cover, blue, 1), (new_bottom, grey, 1), (env_all, green, 1)],
+           os.path.join(OUT, "preview_top_end.png"), "end", "Top end: DC/USB notch, barrel plug (green), PD trigger opening")
 
     eb = bbox(new_bottom); cb = bbox(new_cover)
     lines = [
         "MKS DLC32 V2.1 enclosure report",
-        f"stretch: +{STRETCH_DZ} mm at z={STRETCH_Z0}",
-        f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (upstream {volume(bottom)/1000:.1f})",
-        f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (upstream {volume(cover)/1000:.1f})",
+        f"bottom: upstream mks-dlc32; cover widened {COVER_WIDEN_D} mm each side, {COVER_SHORTEN_DZ} mm shorter",
+        f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (STEP bottom {volume(bottom)/1000:.1f})",
+        f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
         f"clearance required: {CLEARANCE_MIN} mm",

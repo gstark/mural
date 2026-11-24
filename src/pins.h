@@ -20,17 +20,17 @@ constexpr int SHIFT_REG_DATA_PIN = 21;  // I2S DATA -> 74HC595 SER
 
 // Bit numbers within the shift register (== I2SO.n).
 constexpr int MOTOR_ENABLE_BIT = 0;     // shared by all sockets, active low
-// The drivers go in the Y and Z sockets: in the enclosure, the X socket sits under the PD trigger
-// (see variants/mks-dlc32-v2.1). Left motor: Y1 (or Y2) connector. Right motor: Z connector.
-constexpr int LEFT_STEP_BIT = 5;        // Y socket
-constexpr int LEFT_DIR_BIT = 6;
+// The drivers go in the X and Z sockets, as on upstream's mks-dlc32 branch. Left motor: X
+// connector. Right motor: Z connector.
+constexpr int LEFT_STEP_BIT = 1;        // X socket
+constexpr int LEFT_DIR_BIT = 2;
 constexpr int RIGHT_STEP_BIT = 3;       // Z socket
 constexpr int RIGHT_DIR_BIT = 4;
 // Motor direction. Neither channel is inverted: the left motor is mounted mirrored, and its plug
 // sits the other way round from the right one, which reverses it (see variants/mks-dlc32-v2.1).
 constexpr bool LEFT_DIR_INVERTED = false;
 constexpr bool RIGHT_DIR_INVERTED = false;
-// Unused: 1/2 = X step/dir, 7 = beeper (on EXP1, nothing connected).
+// Unused: 5/6 = Y step/dir, 7 = beeper (on EXP1, nothing connected).
 
 // The driver sockets have no UART connection. TMC2209s run standalone: microstepping is set
 // with the jumpers below the sockets (must be 1/8, see stepsPerRotation) and the motor
