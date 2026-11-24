@@ -1,10 +1,10 @@
 # Mural with the MKS DLC32 V2.1 or V2.2
 
-This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller and its **TS24** screen, in place of the TMC2209 Pen/Laser FluidNC controller and the OLED. Everything else follows the main build at [getmural.me](https://getmural.me).
+This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place of the TMC2209 Pen/Laser FluidNC controller. Everything else follows the main build at [getmural.me](https://getmural.me), including the OLED.
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The TS24, the SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet.
 
 ## V2.1 and V2.2
 
@@ -15,12 +15,10 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | Main build | This variant |
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
-| 128x32 SSD1306 OLED | MKS TS24 screen and its 2 EXP ribbon cables |
-| `bottom`, `cover` and `Spur Gear (20 teeth)` from `STLs/` | `stl/bottom.stl`, `stl/cover.stl` and `stl/spur_gear.stl` from this folder |
+| OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
+| `bottom`, `cover`, `Spur Gear (20 teeth)` and both motor carriers from `STLs/` | `stl/bottom.stl`, `stl/cover.stl`, `stl/spur_gear.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
-| OLED screen holder | Not used |
-| — | 8 M3 tapered heat-set inserts, 4.0 mm long, 5.0 mm at the wide end and 4.2 mm at the narrow end: 4 for the board, 4 for the TS24 |
-| — | 4 M3 male-female standoffs, 5 mm long, with a male thread of 6 mm or less, and 4 short M3 screws (M3 × 6) for the TS24 |
+| — | 4 M3 tapered heat-set inserts for the board, 4.0 mm long, 5.0 mm at the wide end and 4.2 mm at the narrow end |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
@@ -92,10 +90,37 @@ The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That
 |---|---|---|
 | Left motor | **Y1-MOTOR** (Y socket) | Y1 and Y2 are in parallel. Use one of them. See [Motor plugs](#motor-plugs). |
 | Right motor | **Z-MOTOR** (Z socket) | See [Motor plugs](#motor-plugs). |
-| Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. **Do not use the TTL connector.** Its Vin pin carries the 12/24V input and destroys the servo. |
-| TS24 | **EXP1** to EXP1, **EXP2** to EXP2 | Use the ribbon cables that come with the TS24. |
+| Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. If the pen jitters, see [Servo signal on J18](#servo-signal-on-j18). |
+| OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 single dupont jumpers at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
 | Power | USB-C PD trigger → barrel lead → **DC jack** | The board's USB port does not power the motors. |
+| WiFi antenna | the antenna socket on the ESP32 module | The ESP32-WROOM-32U has no antenna on its PCB. Without the antenna, WiFi is weak or does not connect. |
 | SD card | on-board slot | FAT32. The firmware offers to format a card that it cannot mount. |
+
+Do not connect power or anything else to these:
+
+- **Laser/spindle screw terminal J7.** Its negative terminal is a MOSFET switch, not ground. Feeding power into it can damage the board.
+- **Fan headers J6 and J13** as a power input. Back-feeding them bypasses the board's fuse.
+- **The V pin of the TTL header J18.** It carries the 12–24V input and destroys a servo.
+
+### OLED
+
+The OLED's 4 header pins point at the board. They end above the endstop and probe headers J10–J12, where the servo plugs in. Dupont plugs on the OLED pins would hit the servo plug, so do not use them at the OLED end:
+
+1. Cut 4 female-to-female dupont jumpers in half, or use 4 wires with a female dupont plug on one end.
+2. Solder the bare ends to the OLED pins: VCC, GND, SDA and SCL.
+3. Cut the OLED pins flush with their black plastic spacer.
+4. Plug the dupont ends onto J2 by their labels: VCC to pin 1 (3V3), GND to pin 2, SDA to pin 3, SCL to pin 4.
+
+SDA is on IO0, a boot strapping pin. The OLED's pull-up resistors hold it high, which is the normal boot level, so the board boots with the OLED connected.
+
+### Servo signal on J18
+
+The S pin of the Probe connector J12 (IO22) has an RC filter and a pull-up resistor on it, so the servo signal there is weaker. Upstream's DLC32 guide uses IO32, the **S** pin of the laser TTL header J18, which has a 5 V level shifter. If the pen jitters:
+
+1. Move only the servo's signal wire to J18's **S** pin. Keep red and brown on J12.
+2. Build with `build_flags = -DBOARD_MKS_DLC32 -DPEN_SERVO_PIN=32`.
+
+The board's red laser LED then flickers with the servo signal. That is expected.
 
 ### Motor plugs
 
@@ -213,40 +238,32 @@ The partition table (`partitions.csv`) has two app slots for these updates. A bo
 
 The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a flash, the board can be left with half a firmware: it then reboots in a loop (`rst:0x3 (SW_RESET)` on serial) and never joins WiFi. The bootloader survives, so reconnect and flash again. Plug the board directly into the computer, and do not touch the cable while it flashes.
 
-Notes about the TS24:
-
-- The TS24 has an ST7789 controller. With the ILI9341 driver, the bottom fifth of the screen shows noise.
-- The backlight (`LCD_EN`, GPIO 5) is active low.
-- The touch chip select (GPIO 26) must stay high. If it floats, the touch chip drives the shared MISO line.
-- The TS24 is mounted upside down (see [Mounting the TS24](#mounting-the-ts24)), so `src/display.cpp` uses `setRotation(3)`.
-- Touch is not used.
-
 ## Printed parts
 
 Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on one plate for a Bambu Lab P1S (256 x 256 mm bed):
 
-- cover - DLC32 V2.1, bottom - DLC32 V2.1 and Spur Gear (20 teeth) - DLC32 V2.1 (this variant)
-- left motor carrier - bb, right motor carrier - bb, PD clamp, pen
+- cover, bottom, Spur Gear (20 teeth), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
+- PD clamp, pen, screen holder
 - left belt loop, right belt loop, pulley spacer
 
-All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 206 g and about 5 h 54 min. Every part lies on the same bed face as in the upstream plates. You do not need the upstream screen holder, because the TS24 replaces the OLED.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 216 g and about 6 h 10 min. Every part lies on the same bed face as in the upstream plates.
 
 The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The pen guide bore, the gear bore and the servo pilot holes were tested with exactly this material and these settings (see [Pen-lift test rig](#pen-lift-test-rig)). Do not print in PLA: PLA prints holes about 0.2 mm larger than PETG, so the gear can slip on the servo.
 
-If you use another slicer, print `stl/cover.stl`, `stl/bottom.stl` and `stl/spur_gear.stl` in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`.
+If you use another slicer, print the 5 STLs in `stl/` (`cover`, `bottom`, `spur_gear`, `left_motor_carrier`, `right_motor_carrier`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom and spur gear from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, spur gear and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
 ```
 
-`stl/bottom.stl`, `stl/cover.stl` and `stl/spur_gear.stl` replace the upstream parts:
+The STLs in `stl/` replace the upstream parts:
 
 - **Bottom.** The board bay is 22 mm longer. The old controller standoffs are gone, and there are 4 heat-set-insert bosses on the board's 82 x 62 mm hole pattern. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider, so the pen holder slides freely. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep (see [Pen-lift test rig](#pen-lift-test-rig)).
 - **Spur gear.** The spline bore is 4.85 mm, so the servo spline cuts its own teeth into it and the gear does not slip. Push it onto the spline with your thumb, then put in the horn screw.
-- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window is filled, and the cover has one large opening under the whole TS24, with a heat-set-insert boss in each of its 4 corner pads. The bosses are on the inside, and the pockets open on the outer face.
-- **Printing.** Print the cover with its outer face on the bed, as upstream. All TS24 features go straight through the plate.
+- **Cover.** The cover is 22 mm longer. It has a notch in the side wall at the DC/USB edge of the board. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
+- **Motor carriers.** The belt comes in through a closed tunnel, wraps the pulley, and leaves along one wall only, so it can walk off the pulley. Each carrier has a second wall and a cap on the output side, from below the pulley to the edge of the plate. The output channel has the same 3.1 mm gap and the same cap height as the input tunnel (`OUTPUT_CHANNEL` in `enclosure.py`).
 
 ### Heat-set inserts
 
@@ -256,18 +273,6 @@ Every insert pocket has the same taper as the insert, and is 0.3 mm smaller in d
 2. Push it down with the soldering iron until the wide end is flush with the face.
 
 The pockets are for the measured insert above. For a different insert, change `INSERT_D_TOP`, `INSERT_D_BOTTOM` and `INSERT_L` in `enclosure.py`.
-
-### Mounting the TS24
-
-1. Screw an M3 male-female standoff into each of the 4 inserts on the outer face of the cover.
-2. Push the ribbon plugs into the TS24 headers. Then feed the cables through the opening.
-3. Put the TS24 on the standoffs **upside down**: screen facing out, with its EXP headers along the **top** edge. Screw it on with 4 M3 × 6 screws from the front.
-
-The TS24 is upside down because, with the headers at the bottom edge, its ribbon plugs hit the Z motor plug and the servo plug inside the enclosure. The firmware turns the image the right way up.
-
-Covers printed before 2026-11-21 do not fit the screen: the first version had the TS24 features mirrored, and the second had the header slot 7 mm and the buzzer hole 1.5 mm off. The cover now has one opening under the whole TS24, so the parts on its back do not need exact positions. Only the 4 inserts must match the TS24 holes. Print the cover again.
-
-Covers printed before 2026-11-24 have the 4 inserts 2.4 mm too close together in both directions, so only one screw goes in. The TS24 holes are 3.35 mm in from both edges of the board (73.56 × 43.30 mm center to center), not 4.55 mm. `TS24_HOLE_INSET` in `enclosure.py` sets this value.
 
 ![Cover from outside](check/preview_cover_top.png)
 
@@ -291,7 +296,7 @@ To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/servo
 
 ## Enclosure generator
 
-`enclosure.py` generates the bottom, the cover and the spur gear from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
+`enclosure.py` generates the bottom, the cover, the spur gear and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
 
 ```sh
 uv run variants/mks-dlc32-v2.1/enclosure.py
@@ -308,7 +313,7 @@ The board lies flat with its 90 mm side running up the wall. When you face the h
 
 ### Interference check
 
-The check takes the board model, adds the drivers with heatsinks and the plug and cable keep-outs, and adds the TS24. Then it tests all of them against the new parts and every upstream component near the bay. Each pair must have no overlap and at least 0.5 mm of clearance.
+The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the OLED jumpers on J2. Then it tests all of them against the new parts and every upstream component near the bay, including the OLED and its holder. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
 
 The distance query sometimes reports a false zero gap on small SMD solids in the board model. When it reports a gap under the clearance, the check also intersects the target with the solid's bounding box, grown by the clearance. If that box contains no target material, the clearance is met.
 
@@ -319,5 +324,5 @@ Every dimension is a constant at the top of `enclosure.py`:
 - `BOARD_X0` and `BOARD_Z0` set the board position.
 - `STRETCH_DZ` sets how much longer the bay is.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
-- The `TS24_*` constants set the screen position, the spacer length and the cut-outs. `TS24_CORNER_PAD` sets the size of the 4 corner pads that stay around the screw holes. The header and buzzer positions were measured with calipers on a real TS24. The shroud depth (9.2 mm) comes from a photo, and the buzzer height (10 mm) is an assumption.
+- `OUTPUT_CHANNEL`, `CHANNEL_WALL_Y` and `CHANNEL_CAP_Y` set the belt output channel on the motor carriers.
 - `POWER_USB_OPENING_*` sets the right-wall notch.

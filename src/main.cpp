@@ -101,25 +101,6 @@ const char *HOTSPOT_SSID = "Mural";
 const uint32_t HOTSPOT_BOOT_MAGIC = 0x4D555241; // "MURA"
 RTC_NOINIT_ATTR uint32_t hotspotBootFlag;
 
-#ifdef STEPPERS_VIA_SHIFT_REGISTER
-// Two rising notes on the TS24 buzzer. A square wave sounds on an active and a passive buzzer.
-// Blocks for about 300 ms, so call it only from setup(), before the motors move.
-void playConnectedTone() {
-    const int notes[][2] = {{1568, 120}, {2093, 180}};  // G6, C7: frequency (Hz), length (ms)
-    for (const auto &note : notes) {
-        const unsigned long halfPeriod = 500000UL / note[0];
-        const unsigned long cycles = (unsigned long) note[0] * note[1] / 1000;
-        for (unsigned long i = 0; i < cycles; i++) {
-            ShiftRegister::setBit(BEEPER_BIT, HIGH);
-            delayMicroseconds(halfPeriod);
-            ShiftRegister::setBit(BEEPER_BIT, LOW);
-            delayMicroseconds(halfPeriod);
-        }
-        delay(40);
-    }
-}
-#endif
-
 void setup()
 {
 #ifdef STEPPERS_VIA_SHIFT_REGISTER
@@ -294,10 +275,6 @@ void setup()
         display->showHotspotReady(ipAddress);
     } else {
         display->showConnected(ipAddress);
-#ifdef STEPPERS_VIA_SHIFT_REGISTER
-        // An audible sign of a full boot. With a 5 V supply, the board can start but not join WiFi.
-        playConnectedTone();
-#endif
     }
 }
 

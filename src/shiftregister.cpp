@@ -6,6 +6,10 @@ namespace {
     // Current state of the 8 outputs. Enable is active low, so start with the motors disabled.
     uint8_t outputs = 1 << MOTOR_ENABLE_BIT;
 
+    // Every write holds this lock, so a write from another task (a web handler runs on the
+    // async_tcp task) cannot interleave with the bit-banging of a step and latch wrong bits.
+    portMUX_TYPE lock = portMUX_INITIALIZER_UNLOCKED;
+
     void write() {
         // MSB first: bit 0 goes in last and ends up on QA (I2SO.0), matching what FluidNC's
         // I2S stream produces.
@@ -25,16 +29,19 @@ void ShiftRegister::begin() {
     pinMode(SHIFT_REG_LATCH_PIN, OUTPUT);
     digitalWrite(SHIFT_REG_CLOCK_PIN, LOW);
     digitalWrite(SHIFT_REG_LATCH_PIN, LOW);
+    portENTER_CRITICAL(&lock);
     write();
+    portEXIT_CRITICAL(&lock);
 }
 
 void ShiftRegister::setBit(int bit, bool value) {
+    portENTER_CRITICAL(&lock);
     const uint8_t updated = value ? (outputs | (1 << bit)) : (outputs & ~(1 << bit));
-    if (updated == outputs) {
-        return;
+    if (updated != outputs) {
+        outputs = updated;
+        write();
     }
-    outputs = updated;
-    write();
+    portEXIT_CRITICAL(&lock);
 }
 
 // enable = false: there are no GPIOs for AccelStepper to configure.

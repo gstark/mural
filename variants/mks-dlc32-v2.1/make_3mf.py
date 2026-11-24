@@ -14,11 +14,12 @@ part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower.
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom and spur gear come from stl/. Every other part comes from the upstream plates in STLs/,
+The new cover, bottom, spur gear and motor carriers come from stl/. Every other part comes from the upstream plates in STLs/,
 which are only read. Each part is turned onto the same bed face as upstream: Bambu Studio stores
 each mesh in its own axes, and the plate item holds the rotation onto the bed. The new parts use
 the same axes as the upstream part they replace (the STEP axes for the bottom and the cover, the
-plate mesh axes for the spur gear), so they take its rotation.
+plate mesh axes for the spur gear; the carrier meshes use the STEP axes too), so they take its
+rotation.
 """
 
 import json
@@ -54,11 +55,11 @@ PRINT_SETTINGS = {
 # (upstream plate, upstream part, replacement STL or None)
 PARTS = [
     ("black parts.3mf", "cover.stl", os.path.join(HERE, "stl", "cover.stl")),
-    ("black parts.3mf", "left motor carrier - bb.stl", None),
-    ("black parts.3mf", "right motor carrier - bb.stl", None),
+    ("black parts.3mf", "left motor carrier - bb.stl", os.path.join(HERE, "stl", "left_motor_carrier.stl")),
+    ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(HERE, "stl", "right_motor_carrier.stl")),
     ("black parts.3mf", "pd clamp.stl", None),
     ("black parts.3mf", "pen.stl", None),
-    # "screen holder.stl" is not printed: the TS24 replaces the OLED
+    ("black parts.3mf", "screen holder.stl", None),
     ("white parts.3mf", "bottom.stl", os.path.join(HERE, "stl", "bottom.stl")),
     ("white parts.3mf", "left belt loop.stl", None),
     ("white parts.3mf", "right belt loop.stl", None),
@@ -74,6 +75,7 @@ LAYOUT = {
     "right motor carrier - bb.stl": (-90.0, (27.25, 12.81)),
     "pd clamp.stl": (0.0, (110.32, 229.27)),
     "pen.stl": (-55.26, (205.07, 144.87)),
+    "screen holder.stl": (0.0, (188.0, 120.0)),    # found by a footprint search, 3 mm from every part
     "bottom.stl": (90.0, (17.00, 80.92)),
     "left belt loop.stl": (135.0, (89.12, 53.56)),
     "right belt loop.stl": (135.0, (91.54, 32.38)),

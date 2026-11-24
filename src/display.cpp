@@ -2,33 +2,16 @@
 #include "pins.h"
 #include <stdexcept>
 
-#ifdef DISPLAY_TS24
-#include <SPI.h>
-#include <Adafruit_ST7789.h>
-
-namespace {
-    constexpr int TEXT_SIZE = 2;
-    constexpr uint16_t FOREGROUND = 0xFFFF;
-    constexpr uint16_t BACKGROUND = 0x0000;
-    constexpr uint16_t BAR_COLOR = 0x001F;      // blue, so white label text shows on both halves
-    constexpr uint16_t LABEL_COLOR = FOREGROUND;
-
-    SPIClass lcdSpi(HSPI);                      // the SD card uses the default SPI bus
-    Adafruit_ST7789 *panel;
-}
-#else
 #include <Adafruit_SSD1306.h>
 
 namespace {
     constexpr int TEXT_SIZE = 1;
     constexpr uint16_t FOREGROUND = SSD1306_WHITE;
-    constexpr uint16_t BACKGROUND = SSD1306_BLACK;
     constexpr uint16_t BAR_COLOR = SSD1306_WHITE;
     constexpr uint16_t LABEL_COLOR = SSD1306_INVERSE;
 
     Adafruit_SSD1306 *panel;
 }
-#endif
 
 namespace {
     constexpr int TEXT_HEIGHT = 8 * TEXT_SIZE;
@@ -36,16 +19,6 @@ namespace {
 }
 
 Display::Display() {
-#ifdef DISPLAY_TS24
-    pinMode(LCD_BACKLIGHT_PIN, OUTPUT);
-    digitalWrite(LCD_BACKLIGHT_PIN, LOW);
-    pinMode(TOUCH_CS_PIN, OUTPUT);
-    digitalWrite(TOUCH_CS_PIN, HIGH);
-    lcdSpi.begin(LCD_SCK_PIN, LCD_MISO_PIN, LCD_MOSI_PIN, -1);
-    panel = new Adafruit_ST7789(&lcdSpi, LCD_CS_PIN, LCD_DC_PIN, LCD_RST_PIN);
-    panel->init(240, 320);
-    panel->setRotation(3);              // the TS24 is mounted upside down (headers at the top)
-#else
     auto i2c_valid = Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
     Serial.printf("I2C changed OK to pins %d and %d: %d\n", DISPLAY_SDA_PIN, DISPLAY_SCL_PIN, i2c_valid);
     panel = new Adafruit_SSD1306(128, 32, &Wire, -1);
@@ -54,7 +27,6 @@ Display::Display() {
         throw std::invalid_argument("not ready");
     }
     panel->setRotation(0);
-#endif
     gfx = panel;
     gfx->setTextSize(TEXT_SIZE);
     gfx->setTextColor(FOREGROUND);
@@ -63,17 +35,11 @@ Display::Display() {
 }
 
 void Display::clear() {
-#ifdef DISPLAY_TS24
-    panel->fillScreen(BACKGROUND);
-#else
     panel->clearDisplay();
-#endif
 }
 
 void Display::flush() {
-#ifndef DISPLAY_TS24
     panel->display();
-#endif
 }
 
 void Display::drawLines(String lines[], int n) {

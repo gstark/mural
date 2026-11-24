@@ -6,7 +6,7 @@
 #   "matplotlib",
 # ]
 # ///
-"""Generate Mural enclosure parts for the Makerbase MKS DLC32 V2.1 controller and its TS24 screen.
+"""Generate Mural enclosure parts for the Makerbase MKS DLC32 V2.1 controller.
 
 Based on the DLC32 V2.1 generator by michalrobertgora (github.com/michalrobertgora/mural, branch
 dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-rep), then:
@@ -16,10 +16,12 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Removes the original controller's 4 standoffs, and adds 4 heat-set-insert bosses (upstream
     size) on the DLC32 V2.1 82 x 62 mm hole pattern.
   * Cuts a right-wall notch for the DC barrel plug and USB.
-  * Replaces the OLED window with a TS24 mount on the outside of the cover.
+  * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). Makes the spur gear with a spline bore that grips (GEAR_BORE_D). These sizes
     were tested in PETG HF with the servo rig (servo_rig.py).
+  * Adds a belt output channel to both motor carriers (OUTPUT_CHANNEL), like the upstream input
+    tunnel, so the belt leaves the pulley in line.
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).
@@ -150,6 +152,21 @@ GEAR_BORE_R_UPSTREAM = 2.45
 GEAR_BORE_D = 4.85
 GEAR_BORE_CHAMFER = 0.3             # lead-in so the spline starts straight
 
+# Belt output channel on the motor carriers. The belt comes in through the upstream tunnel (2 walls
+# 1.9 mm thick, 3.1 mm gap, capped at the top), wraps the motor pulley and leaves along a single
+# wall, so it can wander off the pulley. OUTPUT_CHANNEL adds a second wall and a cap, with the same
+# gap and thickness as the input tunnel, from below the pulley to the plate edge. Values are for the
+# right carrier in STEP axes; the left carrier is its mirror about x = CARRIER_MIRROR_X.
+CARRIER_MIRROR_X = 45.0
+OUTPUT_CHANNEL = [
+    (80.3, 82.2, -129.5, -117.0),   # the existing exit wall (x 80.3-82.2, ends at z -117), continued
+    (85.3, 86.7, -126.0, -112.0),   # new outer wall, 3.1 mm from it; the plate corner rounds off below -126,
+                                    # and the bottom part is 0.6 mm outside x 86.7
+    (80.3, 86.7, -126.0, -112.0),   # cap over both walls (y range CHANNEL_CAP_Y)
+]
+CHANNEL_WALL_Y = (29.0, 38.2)       # from inside the plate (top at y 30.25) to the top of the exit wall
+CHANNEL_CAP_Y = (38.2, 40.3)        # as the input tunnel's cap
+
 RIGHT_WALL_X = (88.5, 93.0)         # cut range through the right wall (inner face x=89, outer 92)
 POWER_USB_OPENING_U = (46.0, 77.0)  # u = -xs span of USB (u47.9-60.5) + DC jack (u64.6-75) + margin
 POWER_USB_OPENING_TOP = 17.0        # y of opening top (connectors reach y=12.7)
@@ -170,55 +187,24 @@ KEEP_OUTS = {
     "Z motor plug + cable": (-40.9, -28.5, 62.0, 69.0, 8.7, 18.0),
     "servo signal plug (TTL J18)": (-18.7, -8.8, 62.0, 69.0, 8.7, 18.0),
     "servo 5V plug (Probe J12)": (-25.1, -19.3, 51.0, 62.0, 8.7, 18.0),
-    "EXP1/EXP2 ribbon plugs": (-20.5, 0.5, 8.0, 27.5, 10.8, 20.0),
+    # J2 (I2C, 1x4 2.54 mm): the only 1x4 header in the board STEP, left of the endstop/probe row.
+    # The OLED connects with 4 dupont jumpers.
+    "OLED dupont plugs on J2": (-30.5, -26.4, 50.5, 62.6, 8.7, 18.0),
     "PD power plug into DC jack": (-75.0, -64.6, -14.0, -3.8, 0.0, 11.4),
 }
 
 # Upstream assembly components to check against, keyed by bbox (x0, y0, z0, x1, y1, z1).
 # Anything inside one of these volumes is dropped: the original controller board (replaced by
-# the DLC32), and the OLED with its holder and wiring (replaced by the TS24).
+# the DLC32). The OLED and its holder stay, and are checked against the board.
 DROPPED_COMPONENT_BOXES = {
     "original controller": (8.0, -2.0, -75.0, 81.0, 12.5, 2.0),
-    "OLED + holder": (26.0, 15.0, -65.0, 66.0, 28.0, -39.0),
 }
+# The OLED's 4 header pins point at the board and end at y 15.8, above the endstop/probe headers
+# J10-J12. Dupont plugs on them would reach y 8 and hit the servo plug in J12. So the jumper
+# wires are soldered to the pins, and the pins are cut flush with their plastic spacer.
+OLED_BOX = (26.0, 15.0, -65.0, 66.0, 28.0, -39.0)
+OLED_PIN_CUT_Y = 22.2
 
-# MKS TS24 screen, mounted on the outside of the cover on 4 M3 male-female standoffs. The
-# standoffs screw into heat-set inserts in bosses on the inside of the cover plate.
-# Positions are in front-view coordinates (a, b) of the TS24 PCB: a = from the left edge,
-# b = from the bottom edge, seen from the front (screen side). The EXP headers are on the back
-# along the bottom edge, the buzzer near the top-left corner. Header and buzzer positions were
-# measured with calipers on a real TS24 (2026-11-21); the shroud depth (9.2 mm) is from a photo.
-# The frame is right-handed: seen from the front of the hanging Mural (looking towards the wall,
-# -y), +x points to the viewer's LEFT. ts24_xz() does the mapping.
-# TS24_LAYOUT "upright": headers at the bottom edge. "rotated": the TS24 is turned 180 degrees,
-# headers at the top edge, and the firmware uses setRotation(3). Upright fails the check: its
-# ribbon plugs hit the Z motor plug and the servo plug on the Probe connector.
-TS24_LAYOUT = "rotated"
-COVER_PLATE_Y = (27.3, 30.3)        # cover top plate, inner and outer face (outer = bed side), probed
-TS24_W, TS24_H = 80.26, 50.0        # PCB, measured
-TS24_X0 = 45.0 - TS24_W / 2         # left edge: centred on the pen axis
-TS24_Z0 = -48.0                     # bottom edge: header plugs clear the board's EXP plugs
-TS24_SPACER = 5.0                   # M3 spacer length: cover face to the back of the TS24 PCB
-TS24_PCB_T = 1.6
-# Hole centres are TS24_HOLE_INSET in from both edges: 73.56 x 43.30 mm centre to centre.
-# Measured from 2 level photos of a real TS24, rectified on the PCB outline (2026-11-24): the
-# holes are 3.1 to 3.6 mm in, about 3.35 on average. The first value, 4.55, put the standoffs 2.4 mm too close together.
-# The headers start 10 mm from the bottom edge, so all four holes take a spacer.
-TS24_HOLE_INSET = 3.35
-_i = TS24_HOLE_INSET
-TS24_HOLES_AB = [(_i, _i), (_i, TS24_H - _i), (TS24_W - _i, TS24_H - _i), (TS24_W - _i, _i)]
-TS24_SCREW_HOLE_D = 3.2             # M3 clearance below the insert pocket
-TS24_STUD_L = 6.0                   # longest standoff thread that the check allows
-TS24_HEADERS_AB = (35.5, 79.5, 10.0, 19.2)  # EXP1 + EXP2 shrouds, end to end; 10.0 measured
-TS24_HEADER_DEPTH = 20.0            # back of the PCB to the ribbon plug tips, measured
-TS24_BUZZER = (8.0, 33.0, 12.0, 10.0)       # centre a, b, diameter, height; measured
-TS24_FRONT_H = 5.0                  # display stack on the front (render only)
-TS24_SLOT_MARGIN = 2.0              # around the header plugs
-TS24_BUZZER_MARGIN = 1.0
-# The plate is open under the whole TS24 outline, so every part on its back has room. Only a
-# square pad in each corner stays, for the insert boss.
-TS24_CORNER_PAD = 10.0              # pad size from each PCB edge; holes are 3.35 in, heads 6 wide
-OLED_WINDOW_FILL = (26.0, 66.0, -61.0, -43.0)   # x0, x1, z0, z1 of the old OLED window
 
 
 # ----------------------------------------------------------------------------------------------
@@ -544,6 +530,41 @@ def make_gear(gear):
     return cut(g, zchamfer(x, y, GEAR_BORE_D / 2, z1, GEAR_BORE_CHAMFER))
 
 
+def output_channel(mirror):
+    """The added walls and cap of the belt output channel, for the right carrier or (mirror) the left."""
+    pieces = []
+    for i, (x0, x1, z0, z1) in enumerate(OUTPUT_CHANNEL):
+        if mirror:
+            x0, x1 = 2 * CARRIER_MIRROR_X - x1, 2 * CARRIER_MIRROR_X - x0
+        y0, y1 = CHANNEL_CAP_Y if i == len(OUTPUT_CHANNEL) - 1 else CHANNEL_WALL_Y
+        pieces.append(box(x0, y0, z0, x1, y1, z1))
+    return fuse_many(pieces)
+
+
+def make_carrier(carrier, mirror):
+    """The upstream motor carrier with the belt output channel, in the upstream STEP axes."""
+    c = fuse_many([carrier, output_channel(mirror)])
+    parts = list(solids(c))
+    if len(parts) != 1:
+        raise SystemExit(f"motor carrier: {len(parts)} solids after adding the output channel")
+    return parts[0]
+
+
+def find_carriers(others):
+    """(left, right) motor carriers among the upstream solids, by their 64.2 x 22.0 x 52.3 mm box."""
+    found = sorted((s for s in others if _matches(bbox(s), (64.2, 22.0, 52.3))), key=lambda s: bbox(s)[0])
+    if len(found) != 2:
+        raise SystemExit(f"expected 2 motor carriers in the STEP, found {len(found)}")
+    return found
+
+
+def carrier_in_plate_axes(c):
+    """Move a carrier into the axes of the upstream plate mesh ("black parts.3mf"): the STEP axes,
+    moved so that the bounding box is centred on the origin. The channel stays inside the box."""
+    x0, y0, z0, x1, y1, z1 = bbox(c)
+    return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
+
+
 def gear_in_plate_axes(g):
     """Move the gear into the axes of the upstream plate mesh ("white parts.3mf"): centred on the
     origin, axis along y, bore end at -y. That is the STEP gear turned +90 degrees about x."""
@@ -556,69 +577,6 @@ def gear_in_plate_axes(g):
     return BRepBuilderAPI_Transform(g, t, True).Shape()
 
 
-TS24_BACK_Y = COVER_PLATE_Y[1] + TS24_SPACER
-
-
-def ts24_xz(a, b):
-    if TS24_LAYOUT == "rotated":
-        return TS24_X0 + a, TS24_Z0 + TS24_H - b
-    return TS24_X0 + TS24_W - a, TS24_Z0 + b
-
-
-def ts24_rect(a0, a1, b0, b1):
-    """Front-view rectangle -> (x0, x1, z0, z1) in the Mural frame, ordered."""
-    xa, za = ts24_xz(a0, b0)
-    xb, zb = ts24_xz(a1, b1)
-    return min(xa, xb), max(xa, xb), min(za, zb), max(za, zb)
-
-
-def ts24_parts():
-    """The TS24 and its fixings, in the Mural frame. Checked like the board envelope."""
-    parts = {}
-    x0, x1, z0, z1 = ts24_rect(0, TS24_W, 0, TS24_H)
-    parts["TS24 PCB + display"] = box(x0, TS24_BACK_Y, z0, x1, TS24_BACK_Y + TS24_PCB_T + TS24_FRONT_H, z1)
-    hx0, hx1, hz0, hz1 = ts24_rect(*TS24_HEADERS_AB)
-    parts["TS24 EXP headers + ribbon plugs"] = box(hx0, TS24_BACK_Y - TS24_HEADER_DEPTH, hz0, hx1, TS24_BACK_Y, hz1)
-    ba, bb, bd, bh = TS24_BUZZER
-    bx, bz = ts24_xz(ba, bb)
-    parts["TS24 buzzer"] = ycyl(bx, bz, bd / 2, TS24_BACK_Y - bh, TS24_BACK_Y)
-    y_out = COVER_PLATE_Y[1]
-    for i, (a, b) in enumerate(TS24_HOLES_AB):
-        x, z = ts24_xz(a, b)
-        parts[f"TS24 standoff thread #{i}"] = ycyl(x, z, 1.5, y_out - TS24_STUD_L, y_out)
-    return parts
-
-
-def add_ts24_mount(c):
-    """Fill the OLED window, then cut the TS24 opening, the deeper ribbon slot and buzzer hole
-    under it, and the screw holes. All of them go straight through the plate, so the cover still prints with its outer face on the bed."""
-    y_in, y_out = COVER_PLATE_Y
-    fx0, fx1, fz0, fz1 = OLED_WINDOW_FILL
-    c = fuse_many([c, box(fx0, y_in, fz0, fx1, y_out, fz1)])
-    y0, y1 = 20.0, y_out + 1      # also clears the old OLED holder bosses under the plate
-    a0, a1, b0, b1 = TS24_HEADERS_AB
-    m = TS24_SLOT_MARGIN
-    sx0, sx1, sz0, sz1 = ts24_rect(a0 - m, a1 + m, b0 - m, b1 + m)
-    c = cut(c, box(sx0, y0, sz0, sx1, y1, sz1))
-    ba, bb, bd, _ = TS24_BUZZER
-    bx, bz = ts24_xz(ba, bb)
-    c = cut(c, ycyl(bx, bz, bd / 2 + TS24_BUZZER_MARGIN, y0, y1))
-    # the opening through the plate: the TS24 outline less the 4 corner pads
-    p = TS24_CORNER_PAD
-    for a0, a1, b0, b1 in [(p, TS24_W - p, 0, TS24_H), (0, TS24_W, p, TS24_H - p)]:
-        ox0, ox1, oz0, oz1 = ts24_rect(a0, a1, b0, b1)
-        c = cut(c, box(ox0, y_in - 0.01, oz0, ox1, y1, oz1))
-    for a, b in TS24_HOLES_AB:
-        x, z = ts24_xz(a, b)
-        # boss on the inside of the plate, insert pocket from the outer face, screw hole beyond it
-        depth = INSERT_L + INSERT_EXTRA
-        c = fuse_many([c, ycyl(x, z, BOSS_D / 2, y_out - depth - 1.0, y_in + 1.0)])
-        c = cut(c, insert_pocket(x, z, y_out, -1))
-        c = cut(c, ycyl(x, z, TS24_SCREW_HOLE_D / 2, y0, y1))
-    # The opening cuts the old OLED holder bosses off the plate. Drop those loose pieces.
-    return max(solids(c), key=volume)
-
-
 def modify_cover(cover):
     c = stretch_z(cover, STRETCH_Z0, STRETCH_DZ)
     # trim the inner face of the ledge above the old left port panel (beside the motor connectors)
@@ -629,7 +587,7 @@ def modify_cover(cover):
     _, z0 = board_to_xyz(POWER_USB_OPENING_U[0], 0)
     _, z1 = board_to_xyz(POWER_USB_OPENING_U[1], 0)
     c = cut(c, box(RIGHT_WALL_X[0], PLATE_TOP_Y - 1, z0, RIGHT_WALL_X[1], POWER_USB_OPENING_TOP, z1))
-    return add_ts24_mount(c)
+    return c
 
 
 def place_others(others):
@@ -639,11 +597,14 @@ def place_others(others):
         x0, y0, z0, x1, y1, z1 = bbox(s)
         if any(x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
                for X0, Y0, Z0, X1, Y1, Z1 in DROPPED_COMPONENT_BOXES.values()):
-            continue  # replaced by the DLC32 or the TS24
+            continue  # replaced by the DLC32
         if x1 < -5 or x0 > 95 or y0 > 32 or z1 < -80 or z0 > 13:
             continue  # not near the board bay
         if z0 > STRETCH_Z0:
             s = translate(s, dz=STRETCH_DZ)
+        X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
+        if x0 >= X0 and z0 >= Z0 and x1 <= X1 and z1 <= Z1 and y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
+            s = common(s, box(X0, OLED_PIN_CUT_Y, Z0, X1, Y1, Z1))   # an OLED pin, cut flush
         keep.append(s)
     return keep
 
@@ -661,8 +622,7 @@ class Clash:
 
 
 # Intentional contacts (e.g. the PCB resting on its bosses): (envelope name, target name).
-ALLOWED_CONTACT = {("PCB", "bottom (new)")} | {
-    (f"TS24 standoff thread #{i}", "cover (new)") for i in range(len(TS24_HOLES_AB))}
+ALLOWED_CONTACT = {("PCB", "bottom (new)")}
 
 
 def check(envelope, targets):
@@ -766,11 +726,24 @@ def main():
         targets[f"component#{i} x[{x0:.0f},{x1:.0f}] y[{y0:.0f},{y1:.0f}] z[{z0:.0f},{z1:.0f}]"] = s
     print(f"Checking {len(env)} envelope blocks against {len(targets)} parts...")
     clashes = check(env, targets)
-    ts24 = ts24_parts()
-    board_targets = {f"board: {name} #{i}": piece for name, shape in env.items()
-                     for i, piece in enumerate(solids(shape))}
-    print(f"Checking {len(ts24)} TS24 parts against the board and the enclosure...")
-    clashes += check(ts24, {**targets, **board_targets})
+
+    left_carrier, right_carrier = find_carriers(others)
+    channels = {"left output channel": output_channel(True), "right output channel": output_channel(False)}
+    channel_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
+    for i, s in enumerate(others):
+        y0, y1 = bbox(s)[1], bbox(s)[4]
+        if abs(y0 - 27.3) < 0.2 and abs(y1 - 49.3) < 0.2:
+            continue  # a motor carrier; the STEP has a second version of the left one in the same place
+        channel_targets[f"upstream solid #{i}"] = s
+    print("Checking the belt output channels against the enclosure and the upstream parts...")
+    clashes += check(channels, channel_targets)
+    new_carriers = {"left_motor_carrier": make_carrier(left_carrier, True),
+                    "right_motor_carrier": make_carrier(right_carrier, False)}
+    for name, c in new_carriers.items():
+        write_stl(carrier_in_plate_axes(c), os.path.join(STL_OUT, f"{name}.stl"))
+    render([(new_carriers["right_motor_carrier"], (0.45, 0.6, 0.95), 1), (output_channel(False), (0.95, 0.35, 0.25), 1)],
+           os.path.join(OUT, "carrier_output_channel.png"), "iso",
+           "Right motor carrier: belt output channel (red) below the pulley")
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
@@ -784,14 +757,10 @@ def main():
            os.path.join(OUT, "preview_top_no_cover.png"), "top", "Bottom + DLC32 V2.1 envelope (green) + components (orange), top view")
     render([(new_bottom, grey, 1), (env_all, green, 1), (comp_all, orange, 1)],
            os.path.join(OUT, "preview_iso_no_cover.png"), "iso", "Bottom + DLC32 V2.1 envelope, iso")
-    ts24_all = compound(list(ts24.values()))
-    write_stl(ts24_all, os.path.join(OUT, "ts24_envelope.stl"), 0.2)
-    render([(new_bottom, grey, 1), (new_cover, blue, 0.55), (env_all, green, 1), (ts24_all, orange, 1)],
-           os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent) and TS24 (orange)")
+    render([(new_bottom, grey, 1), (new_cover, blue, 0.55), (env_all, green, 1), (comp_all, orange, 1)],
+           os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent), OLED and holder (orange)")
     render([(new_cover, blue, 1)], os.path.join(OUT, "preview_cover_top.png"), "top",
-           "Cover from outside: TS24 opening and screw holes")
-    render([(new_cover, blue, 0.35), (env_all, green, 1), (ts24_all, orange, 1)],
-           os.path.join(OUT, "preview_right_side_ts24.png"), "right", "Right side: TS24 (orange) above the board")
+           "Cover from outside: OLED window")
     render([(new_cover, blue, 1), (new_bottom, grey, 1)],
            os.path.join(OUT, "preview_right_side.png"), "right", "Right side: DC/USB opening")
 
@@ -803,8 +772,6 @@ def main():
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (upstream {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
-        f"TS24 ({TS24_LAYOUT}): x[{TS24_X0:.1f},{TS24_X0 + TS24_W:.1f}] z[{TS24_Z0:.1f},{TS24_Z0 + TS24_H:.1f}], "
-        f"PCB back {TS24_SPACER} mm above the cover (M3 male-female standoffs)",
         f"clearance required: {CLEARANCE_MIN} mm",
         "",
     ]
