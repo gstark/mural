@@ -14,7 +14,6 @@ import {
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
-import { Toggle } from '../components/Toggle'
 import { Button } from '../components/Button'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { SpeedSelector, DEFAULT_JOG_SPEED } from '../components/SpeedSelector'
@@ -25,7 +24,7 @@ interface Props {
   onDone: (state: BackendState) => void
 }
 
-interface MotorRowProps {
+interface MotorColumnProps {
   label: string
   running: boolean
   onRun: (on: boolean) => void
@@ -33,18 +32,30 @@ interface MotorRowProps {
   onPulseOut: () => void
 }
 
-function MotorRow({ label, running, onRun, onPulseIn, onPulseOut }: MotorRowProps) {
+// One column per motor. The switch fills the column, so it is easy to hit in a hurry.
+function MotorColumn({ label, running, onRun, onPulseIn, onPulseOut }: MotorColumnProps) {
   return (
     <div className="space-y-2">
-      <Toggle label={label} checked={running} onChange={onRun} />
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={onPulseIn} disabled={running}>
-          In 5 mm
-        </Button>
-        <Button variant="secondary" onClick={onPulseOut} disabled={running}>
-          Out 5 mm
-        </Button>
-      </div>
+      <span className="block text-center font-semibold text-ink">{label}</span>
+      <button
+        role="switch"
+        aria-checked={running}
+        aria-label={label}
+        onClick={() => onRun(!running)}
+        className={`relative block w-full h-16 rounded-full transition-colors ${running ? 'bg-marker' : 'bg-line'}`}
+      >
+        <span
+          className={`absolute top-2 h-12 w-12 rounded-full bg-plaster shadow transition-all ${
+            running ? 'left-[calc(100%-3.5rem)]' : 'left-2'
+          }`}
+        />
+      </button>
+      <Button variant="secondary" onClick={onPulseIn} disabled={running}>
+        In 5 mm
+      </Button>
+      <Button variant="secondary" onClick={onPulseOut} disabled={running}>
+        Out 5 mm
+      </Button>
     </div>
   )
 }
@@ -118,9 +129,9 @@ export function RetractBeltsScreen({ distance, onDone }: Props) {
           subtitle="Place the belt loops on the homing screws. Run each motor until its loop is close to the screw, then use In 5 mm until the motor stalls. Out 5 mm backs off if a loop went too far. Do not let a motor stall for long."
         >
           <SpeedSelector value={speed} onChange={handleSpeed} />
-          <div className="space-y-4">
-            <MotorRow label="Left motor" running={leftOn} onRun={handleLeft} onPulseIn={leftRetractPulse} onPulseOut={leftExtendPulse} />
-            <MotorRow label="Right motor" running={rightOn} onRun={handleRight} onPulseIn={rightRetractPulse} onPulseOut={rightExtendPulse} />
+          <div className="grid grid-cols-2 gap-4">
+            <MotorColumn label="Left motor" running={leftOn} onRun={handleLeft} onPulseIn={leftRetractPulse} onPulseOut={leftExtendPulse} />
+            <MotorColumn label="Right motor" running={rightOn} onRun={handleRight} onPulseIn={rightRetractPulse} onPulseOut={rightExtendPulse} />
           </div>
           <Button onClick={() => finish(doneWithPhase)} disabled={busy}>
             {busy ? 'Working…' : 'Belts are retracted'}

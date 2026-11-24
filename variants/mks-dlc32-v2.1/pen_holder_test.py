@@ -6,21 +6,25 @@
 #   "matplotlib",
 # ]
 # ///
-"""Pen holder test set: 9 pen holders with small changes, to find one that slides freely.
+"""Pen holder test set: 9 pen holders with small changes, to find one that fits the pen guide.
 
-The pen holder rubs in the opened pen guide (bore 21.3 mm) of the full bottom, and its rack key
-sits too far out. Each holder changes two sizes from the upstream holder:
+The upstream holder (tube 20.8 mm) is too loose in the opened pen guide (bore 21.3 mm) of the
+printed bottom (2026-11-24). A larger tube also sits the rack closer to the gear, so each holder
+changes two sizes from the upstream holder:
 
   * Letter = outer diameter of the tube, below the clamp tab (the part that slides in the guide).
-      A = 0.1 mm smaller, B = 0.2 mm smaller, C = 0.3 mm smaller than upstream (20.8 mm).
+      D = 20.9 mm, E = 21.0 mm, F = 21.1 mm (upstream 20.8 mm plus 0.1, 0.2, 0.3).
   * Digit = rack key moved in toward the tube axis (teeth and key, all together).
-      1 = not moved, 2 = 0.2 mm in, 3 = 0.4 mm in.
+      1 = not moved, 2 = 0.1 mm in, 3 = 0.2 mm in.
+
+The first set (2026-11-23, A1..C3) made the tube smaller (A/B/C = 0.1/0.2/0.3 mm) and moved the key
+0/0.2/0.4 mm in. Its letters are not used again, so the two sets cannot be mixed up.
 
 The label is engraved on the tube, opposite the rack key and above the guide, letter over digit.
 
 Run:  uv run variants/mks-dlc32-v2.1/pen_holder_test.py
 Out:  stl/pen_holder_test/<label>.stl, stl/pen_holder_test.stl (all 9 upright on one bed),
-      check/pen_holder_test.png
+      check/pen_holder_test.png. Then make_pen_test_3mf.py builds pen_holder_test.3mf.
 """
 
 import os
@@ -40,12 +44,13 @@ PEN_HOLDER = 22                     # index in the upstream "others" solids
 AXIS_X, AXIS_Z = E.PEN_AXIS_XZ      # the holder slides along y on this axis
 TUBE_R = 10.4                       # upstream outer radius (20.8 mm)
 PEN_BORE_R = 8.4                    # the pen goes in here; kept as upstream
-SLIDE_Y = (-3.5, 32.6)              # tube length that is made smaller: up to the clamp tab (32.89)
+SLIDE_Y = (-2.4, 32.6)              # tube length that changes: above the bottom chamfer (ends at -2.4),
+                                    # below the clamp tab (32.89)
 # Rack key: x from the tube surface (54.64) to the tooth tips (63.64), 7.8 mm wide in z.
 KEY_BOX = (53.5, -2.7, -108.0, 64.0, 13.1, -100.0)
 
-DIAMETER = {"A": 0.1, "B": 0.2, "C": 0.3}   # outer diameter made smaller by this
-RACK_IN = {"1": 0.0, "2": 0.2, "3": 0.4}     # rack key moved toward the axis by this
+DIAMETER = {"D": 0.1, "E": 0.2, "F": 0.3}   # outer diameter made larger by this
+RACK_IN = {"1": 0.0, "2": 0.1, "3": 0.2}     # rack key moved toward the axis by this
 
 FONT = "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
 LABEL_H = 5.0                       # character height
@@ -65,13 +70,12 @@ def text_cut(text, y):
     return BRepPrimAPI_MakePrism(faces, gp_Vec(depth, 0, 0)).Shape()
 
 
-def make_holder(holder, d_less, rack_in, label):
+def make_holder(holder, d_more, rack_in, label):
     key = E.common(holder, E.box(*KEY_BOX))
     body = E.cut(holder, key)
-    r = TUBE_R - d_less / 2
-    sleeve = E.cut(E.ycyl(AXIS_X, AXIS_Z, TUBE_R + 2, *SLIDE_Y), E.ycyl(AXIS_X, AXIS_Z, r, *SLIDE_Y))
-    body = E.cut(body, sleeve)
-    h = E.fuse_many([body, E.translate(key, dx=-rack_in)])
+    r = TUBE_R + d_more / 2
+    sleeve = E.cut(E.ycyl(AXIS_X, AXIS_Z, r, *SLIDE_Y), E.ycyl(AXIS_X, AXIS_Z, TUBE_R - 0.5, *SLIDE_Y))
+    h = E.fuse_many([body, sleeve, E.translate(key, dx=-rack_in)])
     h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, PEN_BORE_R, -4.0, 50.0))   # the moved key must not enter the pen bore
     for ch, y in zip(label, LABEL_Y):
         h = E.cut(h, text_cut(ch, y))
@@ -96,17 +100,17 @@ def main():
     out_dir = os.path.join(E.STL_OUT, "pen_holder_test")
     os.makedirs(out_dir, exist_ok=True)
     placed = []
-    for row, (letter, d_less) in enumerate(DIAMETER.items()):
+    for row, (letter, d_more) in enumerate(DIAMETER.items()):
         for col, (digit, rack_in) in enumerate(RACK_IN.items()):
             label = letter + digit
-            h = make_holder(holder, d_less, rack_in, label)
-            print(f"{label}: diameter {2 * TUBE_R - d_less:.1f} mm, rack key {rack_in:.1f} mm in, "
+            h = make_holder(holder, d_more, rack_in, label)
+            print(f"{label}: diameter {2 * TUBE_R + d_more:.1f} mm, rack key {rack_in:.1f} mm in, "
                   f"volume {E.volume(h) / 1000:.2f} cm3")
             E.write_stl(upright(h, 0, 0), os.path.join(out_dir, f"{label}.stl"))
             placed.append((label, upright(h, col * SPACING, (2 - row) * SPACING)))
     E.write_stl(E.compound([s for _, s in placed]), os.path.join(E.STL_OUT, "pen_holder_test.stl"))
     E.render([(s, (0.85, 0.85, 0.85), 1) for _, s in placed], os.path.join(E.OUT, "pen_holder_test.png"),
-             "iso", "Pen holder test set (A/B/C = diameter -0.1/-0.2/-0.3, 1/2/3 = rack key 0/0.2/0.4 in)")
+             "iso", "Pen holder test set (D/E/F = diameter 20.9/21.0/21.1, 1/2/3 = rack key 0/0.1/0.2 in)")
 
 
 if __name__ == "__main__":
