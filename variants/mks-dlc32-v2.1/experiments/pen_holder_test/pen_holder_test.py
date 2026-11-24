@@ -22,16 +22,17 @@ The first set (2026-11-23, A1..C3) made the tube smaller (A/B/C = 0.1/0.2/0.3 mm
 
 The label is engraved on the tube, opposite the rack key and above the guide, letter over digit.
 
-Run:  uv run variants/mks-dlc32-v2.1/pen_holder_test.py
-Out:  stl/pen_holder_test/<label>.stl, stl/pen_holder_test.stl (all 9 upright on one bed),
-      check/pen_holder_test.png. Then make_pen_test_3mf.py builds pen_holder_test.3mf.
+Run:  uv run variants/mks-dlc32-v2.1/experiments/pen_holder_test/pen_holder_test.py
+Out:  stl/<label>.stl, pen_holder_test.stl (all 9 upright on one bed) and pen_holder_test.png,
+      in this folder. Then make_pen_test_3mf.py builds pen_holder_test.3mf.
 """
 
 import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+VARIANT = os.path.dirname(os.path.dirname(HERE))   # variants/mks-dlc32-v2.1
+sys.path.insert(0, VARIANT)
 import enclosure as E  # noqa: E402
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # noqa: E402
 from OCP.BRepPrimAPI import BRepPrimAPI_MakePrism  # noqa: E402
@@ -97,7 +98,7 @@ def upright(shape, bx, by):
 def main():
     _bottom, _cover, others = E.load_sources()
     holder = others[PEN_HOLDER]
-    out_dir = os.path.join(E.STL_OUT, "pen_holder_test")
+    out_dir = os.path.join(HERE, "stl")
     os.makedirs(out_dir, exist_ok=True)
     placed = []
     for row, (letter, d_more) in enumerate(DIAMETER.items()):
@@ -108,8 +109,8 @@ def main():
                   f"volume {E.volume(h) / 1000:.2f} cm3")
             E.write_stl(upright(h, 0, 0), os.path.join(out_dir, f"{label}.stl"))
             placed.append((label, upright(h, col * SPACING, (2 - row) * SPACING)))
-    E.write_stl(E.compound([s for _, s in placed]), os.path.join(E.STL_OUT, "pen_holder_test.stl"))
-    E.render([(s, (0.85, 0.85, 0.85), 1) for _, s in placed], os.path.join(E.OUT, "pen_holder_test.png"),
+    E.write_stl(E.compound([s for _, s in placed]), os.path.join(HERE, "pen_holder_test.stl"))
+    E.render([(s, (0.85, 0.85, 0.85), 1) for _, s in placed], os.path.join(HERE, "pen_holder_test.png"),
              "iso", "Pen holder test set (D/E/F = diameter 20.9/21.0/21.1, 1/2/3 = rack key 0/0.1/0.2 in)")
 
 

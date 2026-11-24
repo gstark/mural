@@ -278,9 +278,17 @@ The pockets are for the measured insert above. For a different insert, change `I
 
 ![Board in the bottom](check/preview_top_no_cover.png)
 
+### Experiments
+
+Test prints live in `experiments/`, one folder per test, apart from the parts of the build. Each folder holds its script, its STLs, its 3MF and its render. The scripts import `enclosure.py` and `make_3mf.py` from this folder, so a test part uses the same geometry and print settings as the build.
+
+- `experiments/servo_rig/`: the pen-lift test rig (below).
+- `experiments/pen_holder_test/`: 9 pen holders with different tube diameters (D/E/F) and rack offsets (1/2/3), to find the fit in the pen guide. Each is engraved with its label.
+- `experiments/belt_loop_test/`: a belt loop test array for M3 thumb screws (OpenSCAD).
+
 ### Pen-lift test rig
 
-`servo_rig.3mf` (`stl/servo_rig.stl`) is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm: 39 g and about 1 h 21 min. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from `stl/bottom.stl`, with the same material and print settings, so a fix that works on the rig works on the case. Fit the servo, `stl/spur_gear.stl` and the pen holder.
+`experiments/servo_rig/servo_rig.3mf` (`servo_rig.stl` in the same folder) is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm: 39 g and about 1 h 21 min. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from `stl/bottom.stl`, with the same material and print settings, so a fix that works on the rig works on the case. Fit the servo, `stl/spur_gear.stl` and the pen holder.
 
 The rig tests of 2026-11-22 and 2026-11-23 (PETG HF on a P1S, an MG90S servo) set these values. All three are now in `enclosure.py` and in the full build.
 
@@ -290,9 +298,9 @@ The rig tests of 2026-11-22 and 2026-11-23 (PETG HF on a P1S, an MG90S servo) se
 
 If you make another set of test parts, mark them so that they are easy to tell apart. The 1.4 mm dots on the bed face of the test gears were too small to see against the infill.
 
-To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/servo_rig.py`, then `uv run variants/mks-dlc32-v2.1/make_rig_3mf.py`.
+To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/experiments/servo_rig/servo_rig.py`, then `uv run variants/mks-dlc32-v2.1/experiments/servo_rig/make_rig_3mf.py`.
 
-![Servo rig with the servo, gear and pen parts](check/servo_rig_iso.png)
+![Servo rig with the servo, gear and pen parts](experiments/servo_rig/servo_rig_iso.png)
 
 ## Enclosure generator
 

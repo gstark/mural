@@ -6,10 +6,10 @@
 # ///
 """Build pen_holder_test.3mf: the 9 pen holders of the test set on one plate, ready to print in PETG.
 
-    uv run variants/mks-dlc32-v2.1/make_pen_test_3mf.py [output.3mf]
+    uv run variants/mks-dlc32-v2.1/experiments/pen_holder_test/make_pen_test_3mf.py [output.3mf]
 
 Uses the same printer, filament and print settings as mural-dlc32-v2.1.3mf (make_3mf.py). Build
-stl/pen_holder_test/*.stl first with pen_holder_test.py. Each holder is its own object, named by its
+stl/*.stl in this folder first with pen_holder_test.py. Each holder is its own object, named by its
 label, in the same grid as on the bed: rows D, E, F from back to front, columns 1, 2, 3 from left.
 """
 
@@ -18,12 +18,15 @@ import os
 import sys
 import tempfile
 
-from make_3mf import (APP_VERSION, FILAMENT_SLOT, HERE, REPO, SETTINGS, read_stl, write_settings,
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.dirname(HERE)))   # variants/mks-dlc32-v2.1
+
+from make_3mf import (APP_VERSION, FILAMENT_SLOT, REPO, SETTINGS, read_stl, write_settings,
                       write_stl)
 
 from bambu3mf import BambuProject
 
-STL_DIR = os.path.join(HERE, "stl", "pen_holder_test")
+STL_DIR = os.path.join(HERE, "stl")
 OUT = os.path.join(HERE, "pen_holder_test.3mf")
 PITCH = 40.0                        # grid pitch on the bed, as in pen_holder_test.py
 LETTERS = "DEF"                     # tube diameter, as DIAMETER in pen_holder_test.py

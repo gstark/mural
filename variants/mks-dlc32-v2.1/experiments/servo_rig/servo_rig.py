@@ -13,8 +13,8 @@ bottom. The rig is cut from the same bottom part that enclosure.py builds, so it
 it has the opened pen guide (PEN_GUIDE_GROW) and the 1.6 mm servo pilot holes (SERVO_POSTS). Fit
 the servo, the spur gear (stl/spur_gear.stl) and the pen holder.
 
-Run:  uv run variants/mks-dlc32-v2.1/servo_rig.py
-Out:  stl/servo_rig.stl (floor on the bed, as the bottom prints) and check/servo_rig_*.png
+Run:  uv run variants/mks-dlc32-v2.1/experiments/servo_rig/servo_rig.py
+Out:  servo_rig.stl (floor on the bed, as the bottom prints) and servo_rig_*.png, in this folder
 """
 
 from __future__ import annotations
@@ -23,7 +23,8 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-sys.path.insert(0, HERE)
+VARIANT = os.path.dirname(os.path.dirname(HERE))   # variants/mks-dlc32-v2.1
+sys.path.insert(0, VARIANT)
 import enclosure as E  # noqa: E402
 from OCP.BRepBuilderAPI import BRepBuilderAPI_Transform  # noqa: E402
 from OCP.gp import gp_Ax1, gp_Dir, gp_Pnt, gp_Trsf, gp_Vec  # noqa: E402
@@ -59,17 +60,15 @@ def main():
     if n != 1:
         raise SystemExit(f"rig is {n} pieces, expected 1: move RIG_X/RIG_Z")
 
-    os.makedirs(E.STL_OUT, exist_ok=True)
-    os.makedirs(E.OUT, exist_ok=True)
-    E.write_stl(on_bed(rig), os.path.join(E.STL_OUT, "servo_rig.stl"))
+    E.write_stl(on_bed(rig), os.path.join(HERE, "servo_rig.stl"))
 
     grey, blue, orange, green = (0.85, 0.85, 0.85), (0.35, 0.45, 0.95), (0.95, 0.6, 0.25), (0.3, 0.75, 0.35)
     shapes = [(rig, grey, 1)]
     shapes += [(others[i], blue, 1) for i in SERVO]
     shapes += [(E.make_gear(others[GEAR]), orange, 1)]
     shapes += [(others[i], green, 1) for i in PEN]
-    E.render(shapes, os.path.join(E.OUT, "servo_rig_iso.png"), "iso", "Servo rig with servo (blue), gear (orange), pen parts (green)")
-    E.render([(rig, grey, 1)], os.path.join(E.OUT, "servo_rig_top.png"), "top", "Servo rig, seen from inside the case")
+    E.render(shapes, os.path.join(HERE, "servo_rig_iso.png"), "iso", "Servo rig with servo (blue), gear (orange), pen parts (green)")
+    E.render([(rig, grey, 1)], os.path.join(HERE, "servo_rig_top.png"), "top", "Servo rig, seen from inside the case")
 
     x0, y0, z0, x1, y1, z1 = E.bbox(on_bed(rig))
     print(f"servo_rig.stl: {x1 - x0:.1f} x {y1 - y0:.1f} x {z1 - z0:.1f} mm, {E.volume(rig) / 1000:.1f} cm3")

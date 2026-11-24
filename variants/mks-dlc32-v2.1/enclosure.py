@@ -19,7 +19,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). Makes the spur gear with a spline bore that grips (GEAR_BORE_D). These sizes
-    were tested in PETG HF with the servo rig (servo_rig.py).
+    were tested in PETG HF with the servo rig (experiments/servo_rig/servo_rig.py).
   * Adds a belt output channel to both motor carriers (OUTPUT_CHANNEL), like the upstream input
     tunnel, so the belt leaves the pulley in line.
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
@@ -129,7 +129,7 @@ PEN_GUIDE_GROW = 0.3
 # left hole only about 0.6 mm of plastic separates it from the pen guide bore. These holes are
 # filled and cut again at 1.6 mm (the usual pilot for a 2 mm self-tapping screw in plastic) with a
 # lead-in chamfer. The left hole stops where 2 mm of wall remains to the opened pen guide bore.
-# Tested in the servo rig (servo_rig.py), PETG HF, 2026-11-23.
+# Tested in the servo rig (experiments/servo_rig/servo_rig.py), PETG HF, 2026-11-23.
 EAR_FACE_Z = -90.1                  # top of both posts: the servo ears rest here
 OLD_HOLE_R = 0.5
 PILOT_D = 1.6
