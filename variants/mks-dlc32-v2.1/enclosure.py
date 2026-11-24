@@ -200,9 +200,13 @@ TS24_X0 = 45.0 - TS24_W / 2         # left edge: centred on the pen axis
 TS24_Z0 = -48.0                     # bottom edge: header plugs clear the board's EXP plugs
 TS24_SPACER = 5.0                   # M3 spacer length: cover face to the back of the TS24 PCB
 TS24_PCB_T = 1.6
-# Holes are 4.55 mm in from both edges. The headers start 10 mm from the bottom edge, so all four
-# holes take a spacer.
-TS24_HOLES_AB = [(4.55, 4.55), (4.55, TS24_H - 4.55), (TS24_W - 4.55, TS24_H - 4.55), (TS24_W - 4.55, 4.55)]
+# Hole centres are TS24_HOLE_INSET in from both edges: 73.56 x 43.30 mm centre to centre.
+# Measured from 2 level photos of a real TS24, rectified on the PCB outline (2026-11-24): the
+# holes are 3.1 to 3.6 mm in, about 3.35 on average. The first value, 4.55, put the standoffs 2.4 mm too close together.
+# The headers start 10 mm from the bottom edge, so all four holes take a spacer.
+TS24_HOLE_INSET = 3.35
+_i = TS24_HOLE_INSET
+TS24_HOLES_AB = [(_i, _i), (_i, TS24_H - _i), (TS24_W - _i, TS24_H - _i), (TS24_W - _i, _i)]
 TS24_SCREW_HOLE_D = 3.2             # M3 clearance below the insert pocket
 TS24_STUD_L = 6.0                   # longest standoff thread that the check allows
 TS24_HEADERS_AB = (35.5, 79.5, 10.0, 19.2)  # EXP1 + EXP2 shrouds, end to end; 10.0 measured
@@ -213,7 +217,7 @@ TS24_SLOT_MARGIN = 2.0              # around the header plugs
 TS24_BUZZER_MARGIN = 1.0
 # The plate is open under the whole TS24 outline, so every part on its back has room. Only a
 # square pad in each corner stays, for the insert boss.
-TS24_CORNER_PAD = 10.0              # pad size from each PCB edge; holes are 4.55 in, heads 6 wide
+TS24_CORNER_PAD = 10.0              # pad size from each PCB edge; holes are 3.35 in, heads 6 wide
 OLED_WINDOW_FILL = (26.0, 66.0, -61.0, -43.0)   # x0, x1, z0, z1 of the old OLED window
 
 

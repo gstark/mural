@@ -76,14 +76,25 @@ export default function App() {
     }
   }
 
+  // The route changes only after the state for the new screen has committed. A hash change makes
+  // React render at once, ahead of state set after an await. In WebKit that render came first, found
+  // no input for the new screen, and the effect below then replaced the route with the step's first screen.
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null)
+
   function setUiPhase(phase: UiPhase) {
-    if (phase !== 'loading') navigate(ROUTES[phase])
+    if (phase !== 'loading') setPendingRoute(ROUTES[phase])
   }
 
   // Keep the address bar on the screen that is shown.
   useEffect(() => {
     if (uiPhase !== 'loading' && ROUTES[uiPhase] !== path) navigate(ROUTES[uiPhase], { replace: true })
   }, [uiPhase, path])
+
+  useEffect(() => {
+    if (pendingRoute === null) return
+    setPendingRoute(null)
+    navigate(pendingRoute)
+  }, [pendingRoute])
 
   useEffect(() => {
     getState()

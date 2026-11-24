@@ -256,6 +256,8 @@ The TS24 is upside down because, with the headers at the bottom edge, its ribbon
 
 Covers printed before 2026-11-21 do not fit the screen: the first version had the TS24 features mirrored, and the second had the header slot 7 mm and the buzzer hole 1.5 mm off. The cover now has one opening under the whole TS24, so the parts on its back do not need exact positions. Only the 4 inserts must match the TS24 holes. Print the cover again.
 
+Covers printed before 2026-11-24 have the 4 inserts 2.4 mm too close together in both directions, so only one screw goes in. The TS24 holes are 3.35 mm in from both edges of the board (73.56 × 43.30 mm center to center), not 4.55 mm. `TS24_HOLE_INSET` in `enclosure.py` sets this value.
+
 ![Cover from outside](check/preview_cover_top.png)
 
 ![Board in the bottom](check/preview_top_no_cover.png)

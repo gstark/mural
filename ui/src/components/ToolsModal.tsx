@@ -145,7 +145,7 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
           />
         </div>
 
-        <Button onClick={() => setServo(0)} variant="secondary">
+        <Button onClick={() => setServo(90)} variant="secondary">
           Park Servo
         </Button>
 
