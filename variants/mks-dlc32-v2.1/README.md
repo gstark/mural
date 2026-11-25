@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place o
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed in PETG and tested on 2026-11-25: the pen holder reaches the full travel, but the servo does not move it reliably yet. The cause is not found, so do not print the full build for the pen mechanism yet. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig, with the rig flat on the desk. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
 
 ## V2.1 and V2.2
 
@@ -41,7 +41,7 @@ This variant does not use the upstream gear and rack. Three printed fits decided
 ### How it works
 
 - The **stock horn** of the MG90S is on the servo spline. No printed part touches the spline.
-- The pen holder has a **slot with a roof and a floor**. The round end of the horn arm turns in the slot. It pushes the roof to lift the pen and the floor to lower it.
+- The pen holder has a **slot with a roof and a floor**. The horn arm turns in the slot. The roof and the floor each have a round lip at their outer end. The side of the arm pushes the roof lip to lift the pen and the floor lip to lower it. The end of the arm touches nothing.
 - The end of the holder tube is a **cone**. At pen down it sits in a cone seat at the bottom of the pen guide, which centres the pen.
 - The tube is 19.6 mm in the 21.3 mm guide bore. A print error of 0.3 mm on both parts cannot bind it.
 - The slot is 6.5 mm high for the 4 mm arm end, so the holder follows the arm with 2.5 mm of play.
@@ -67,44 +67,86 @@ A double-arm horn must lose one arm: at pen up, the second arm would hit the bot
 
 ### Fit the servo, the horn and the pen holder
 
-Do these steps before you mount the motor carriers. The board must run, because the servo must be at its pen-up angle when you push the horn on.
+Do these steps before you mount the motor carriers. The board must run with the `mks_dlc32` firmware.
+
+The exact tooth of the horn on the shaft is not important. The firmware finds the stop of the holder afterwards (see [Find the stop](#find-the-stop)). The horn must only go on near the fitting position, so that the whole travel is inside the range of the servo.
 
 1. Screw the servo to its 2 posts, as in the main guide. Use 2 mm self-tapping screws no longer than the servo ear plus 3.75 mm. Stop when the servo is snug: a screw that is too tight can split a post.
-2. Connect the servo (see [Wiring](#wiring)) and power the board. In the web UI, open **Tools** and press **Park Servo**. The servo goes to 90°, the pen-up angle.
-3. Push the horn onto the shaft. The arm must point toward the pen guide, with the arm end about 7 mm further from the wall than the shaft. That is about 35° from the bottom plate. The spline has 21 positions, 17° apart, so use the nearest one. Put in the horn screw.
-4. Switch the power off. Turn the horn by hand, away from the wall, until the arm is about 60° from the bottom plate. An MG90S turns by hand when you turn it slowly.
-5. Put the pen holder into the pen guide from above, with its key toward the servo. The key goes into the slot of the guide.
-6. Hold the pen holder about 17 mm above its seat. The slot in the key is then level with the arm end. Turn the horn back toward the wall until the arm end is in the slot, between the roof and the floor.
-7. Let the pen holder down. It must slide freely and come to rest on the arm.
-8. Switch the power on and press **Park Servo**. The pen holder goes to pen up: the step on the tube, where it gets thicker, is then about 15 mm above the top of the pen guide.
+2. Connect the servo (see [Wiring](#wiring)) and power the board. In the web UI, open the **Pen** step and press **Horn fitting position**. The servo goes to 45°.
+3. Put the arm of the horn into the slot of the key, and put the pen holder into the pen guide from above, with its key toward the servo.
+4. Push the holder down to its stop, toward the wall.
+5. Push the horn onto the shaft at the tooth that fits. Do not turn the shaft.
+6. Put in the horn screw through the hole in the top rim of the bottom part. The hole is in line with the servo shaft. Do this before you fit the optional switch, which is in that line.
+7. Do [Find the stop](#find-the-stop).
 
-Do not take the horn off the shaft to get the pen holder in. If the key of the holder hits the arm in step 5, the arm is not far enough away: do step 4 again. A horn that goes back on with the arm end in the slot sits on the tooth for the height of the holder at that moment, not on the tooth for 90°. The holder then reaches its seat much too early, and the servo stalls against it. Use the check in step 8 to find this fault.
+The stop is then at about 45°, within one tooth (17°) and the play of the slot. Pen up is 72° above the stop and the arm leaves the lips 88° above it, so the travel is around the centre of the servo (90°).
 
-With the power on, you can do step 4 and step 6 from a terminal: `curl -X POST -d angle=120 http://mural.local/setServo` moves the arm away, and `angle=90` turns it into the slot.
+To take the holder out, jog the arm up until it leaves the slot: about 85° above the stop.
 
 Then mount the motor carriers, as in the main guide. The key of the holder is wider than the opening between the carriers, so the holder cannot come out after that. To take it out, remove a carrier.
 
-### Check the travel
+### How the firmware moves the pen
 
-With the board on the top distance screen:
+The rig tests on 2026-11-25 (blue rig, white PLA holder) gave these results:
 
-```sh
-B=http://mural.local
-curl -X POST -d angle=90 $B/setServo    # pen up: 12.5 mm above the seat
-curl -X POST -d angle=56 $B/setServo    # arm level
-curl -X POST -d angle=24 $B/setServo    # pen down: just above the seat
-```
+- Pen down worked in every cycle.
+- The servo must not push the holder down inside the cone seat, which is the last 1.5 mm of the travel. After such a push, the arm cannot lift the holder again. The arm pushes 15 mm beside the tube, and that tilts and jams a holder that cannot go lower. A hand on the tube frees it at once.
+- With the first holder, pen up was not reliable. In 1 of 4 to 1 of 2 moves, the holder stopped about 6 mm above the seat, and the servo could not lift it further. The speed of the move made no difference. The arm then pointed straight at the pen.
+- That holder had flat faces on its roof and floor. Below that arm position the sharp end edge of the roof rode on the side of the arm, and above it the roof rode on the round end of the arm. The contact jumped 2.8 mm at the place where the holder stuck. The travel below that position passed 20 of 20 cycles.
+- The holder now has the round lips, so the contact has no jump. With this holder, pen up and pen down worked in 20 of 20 cycles (rig flat on the desk, wall side down). Pen up was 11.5 to 12.2 mm above the lowest position. The design value is 12.2 mm.
+- The MG90S of the rig turns 1.46° for each degree of the default pulse range of the ESP32Servo library (544 to 2400 µs). The camera measured the lift of the holder at 26 servo angles, and the model gave the arm angle for each lift. The firmware now sends 864 to 2136 µs for 0° to 180°, so one degree in the firmware is one degree of the arm. A different servo type can have a different scale. After a servo change, measure the pen-up height.
+- The firmware now uses a 16-bit timer for the servo. With the default 10 bits, one step was 19.5 µs, which is 2.8° of the arm.
+- The first holder was tested before the scale was known. Its pen-up move turned the arm about 100°, not 69°. So the cause of its fault is not certain.
 
-The servo angle is the arm angle plus 56°. Do not send less than 22°: at about 19° the pen holder reaches its seat, and the servo then pushes against it and stalls. Do not send more than 105°: above 107° the arm leaves the slot.
+So the `mks_dlc32` firmware never pushes into the stop:
+
+- You find the **stop** one time: the servo angle where the holder does not go lower. The board saves it.
+- Every position is a fixed number of degrees above the stop. The numbers come from `pen_lift.py` (`check/report.txt`).
+
+| Position | Degrees above the stop | Holder above its cone seat |
+|---|---|---|
+| Pen down | 6 | 1.8 mm |
+| Load | 8 | 2.3 mm |
+| Pen up | 72 | 12.5 mm |
+
+- After each move, the servo gets no pulses, so it does not hum or heat. The gears of the servo hold the position. The firmware sets the pulse width to 0 for this and keeps the servo attached. A detach and a new attach for each move made the servo go to a wrong angle on the rig.
+- The bottom part has a **stop pad** under the key of the holder. The key lands on it 0.3 mm above the cone seat, in line with the arm. So a command that goes too low pushes on the pad and cannot tilt the holder.
+
+The main build (`esp32dev`) keeps the angle slider of the gear and rack.
+
+### Find the stop
+
+Do this one time, and again after you take the horn off the shaft. The spline has steps of 17°, so the stop angle is different for each fit of the horn.
+
+1. Take the pen out of the holder.
+2. Open the **Pen** step of the web UI. It shows **Find the stop of the pen holder**.
+3. Press **Lower 5°** and then **Lower 1°** until the holder does not move toward the wall any more. The first step can make a larger move.
+4. Do not go lower after the holder stops. Press **The holder is at its stop**. The holder moves up to pen down.
 
 ### Set the pen
 
-The firmware for this mechanism is not written yet, so the pen calibration screen still works with servo angles. Its slider goes from the servo at 70° (slider 0) to the servo at 0° (slider 70).
+1. Press **Load position**.
+2. Put the pen in the holder. Push it until its tip touches the wall, and tighten the bolt.
+3. Press **Pen down** and **Pen up** to try it. Pen down must make a mark, and pen up must clear the wall. **Raise Mural** and **Lower Mural** move the Mural 100 mm for a test on another part of the wall.
+4. Press **The pen is set**.
 
-1. On the pen calibration screen, leave the slider at 0. The pen holder is then about 10 mm above its seat.
-2. Put the pen in the holder, with its tip 2 to 3 mm from the wall, and tighten the bolt.
-3. Move the slider until the pen touches the wall. Stop there.
-4. If the slider passes 45 and the pen does not touch, the holder is at its seat. Move the slider back to 0 and push the pen closer to the wall.
+After a restart, the pen step offers **The pen is set** at once, because the stop is saved.
+
+In **Tools**, the buttons **Up**, **Load** and **Down** move the holder to the same positions.
+
+### Check the travel from a terminal
+
+`/setServo` sends a raw angle, with no limit, on the top distance and pen screens. The other 3 routes work when the Mural does not move.
+
+```sh
+B=http://mural.local
+curl -X POST -d delta=-1 $B/penJog          # 1 degree toward the wall, answers with the angle
+curl -X POST $B/penStop                     # the holder is at its stop now
+curl -X POST -d position=load $B/penTo      # up, load or down
+curl -X POST -d angle=90 $B/setServo        # raw angle
+```
+
+With the horn on the tooth of the model, the stop is at about 21° and pen up is at 90°. On the blue test rig the stop is at 17°. Above 88° over the stop, the arm leaves the lips.
 
 ### Optional switch
 
@@ -286,7 +328,7 @@ The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_
 
 ### Pen servo
 
-In Tools, **Park Servo** moves the servo to 90°, the pen-up angle. From a terminal: `curl -X POST -d angle=70 $B/setServo`. Use a JST-XH plug on the Probe connector. Dupont housings on JST-XH pins sit too high and lose contact: on 2026-11-24 they caused a servo that moved for some commands and not for others. `/setServo` works only on the top distance and pen calibration screens.
+In Tools, **Up**, **Load** and **Down** move the pen holder, after the stop is found. From a terminal: `curl -X POST -d angle=70 $B/setServo` sends a raw angle. Use a JST-XH plug on the Probe connector. Dupont housings on JST-XH pins sit too high and lose contact: on 2026-11-24 they caused a servo that moved for some commands and not for others. `/setServo` works only on the top distance and pen calibration screens.
 
 A smaller angle moves the pen toward the wall. See [Pen mechanism](#pen-mechanism) for the angles and their limits.
 
@@ -374,7 +416,7 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 The STLs in `stl/` replace the upstream parts:
 
 - **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
-- **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters.
+- **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
 - **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. It is 10 mm longer between the board and the servo, at the same plane as the bottom. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
 - **Motor carriers.** The plate is as upstream. The 3 motor posts are 6 mm tall, not 19 mm, and the belt tunnel and exit wall on top of the plate are gone, because the belt now runs under the plate. See [Motors closer to the wall](#motors-closer-to-the-wall).
 
@@ -393,11 +435,11 @@ Test prints live in `experiments/`, one folder per test, apart from the parts of
 
 ### Hang simulation
 
-`experiments/hang_sim/` holds a MuJoCo model of the Mural on the wall. It answers why the first print hung with its top edge on the wall and its bottom edge 8 to 11 mm away, and where the pulleys must be.
+`experiments/hang_sim/` holds a MuJoCo model of the Mural on the wall. It answers why the first print hung with its top edge on the wall and its bottom edge 8 to 11 mm away, and where the pulleys must be. The full analysis, with all charts and tables, is in [experiments/hang_sim/README.md](experiments/hang_sim/README.md).
 
 - `hang_sim.py` is the model. The bot is one rigid body, the wall is a contact surface, and each belt is a chain of links that bends easily over its flat side and is stiff over its edge. Its header lists the measured and the estimated inputs.
 - `cases/` holds the case lists and `results/` the result tables. `uv run hang_sim.py cases/pulley_distance.txt` runs one list again.
-- `plots.py` makes the 2 charts from the tables.
+- `plots.py` makes the charts from the tables.
 - `mass_model.py` prints the volume and the centre of each printed part, for the centre of mass.
 
 Results:
@@ -409,6 +451,10 @@ Results:
 ![Gap at the bottom edge by centre of mass](experiments/hang_sim/gap_by_center_of_mass.png)
 
 ![Gap at the pen by pulley distance](experiments/hang_sim/pen_gap_by_pulley_distance.png)
+
+The case list `drawing_area.txt` covers the drawing area for hooks 1219 mm apart, from 305 to 1305 mm below the hooks, and `design_28mm.txt` has the design as built, with the centre of mass that follows from the parts that moved. With the belt at 28 mm, the gap at the pen is 0 over the whole area for an edge stiffness of 0.06 and 0.10 N·m², and at most 1.0 mm at the lowest row for 0.03. With the belt at 41 mm, it is 0.6 to 2.2 mm everywhere. The force on the wall is about 30% lower than before: 0.5 N at the top of the area and 0.11 N at the bottom.
+
+![Maps over the drawing area](experiments/hang_sim/drawing_area.png)
 
 Limits: the edge stiffness of the belt is an estimate, and the model is not checked on the wall with the new parts.
 
@@ -432,7 +478,9 @@ The test must show these points:
 - The holder follows 100 up and down cycles and travels at least 12 mm.
 - The servo is quiet at pen down, and the holder stays up for 10 minutes with the servo unplugged.
 
-To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/experiments/pen_lift/pen_lift_rig.py`, then `uv run variants/mks-dlc32-v2.1/experiments/pen_lift/make_pen_lift_3mf.py`.
+The file also holds a **stand** for the rig (84 × 68 × 55 mm, `rig_stand.py`). It holds the rig upright, as the Mural hangs on a wall, with the top rim up and the pen axis horizontal. The back wall of the stand is the wall for the pen. Print it with its base on the bed, with no supports. Slide the rig in from the top, with its wall face on the back wall, until it rests on the base. Test on the stand: a rig that lies on the desk lets gravity lower the pen holder, and the Mural on the wall has no such help.
+
+To build the parts again after a change, run these 3 scripts in `variants/mks-dlc32-v2.1/experiments/pen_lift/` with `uv run`: `pen_lift_rig.py`, `rig_stand.py`, then `make_pen_lift_3mf.py`.
 
 ![Pen mechanism rig](experiments/pen_lift/check_iso.png)
 

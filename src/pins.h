@@ -10,6 +10,10 @@
 #if defined(BOARD_MKS_DLC32)
 
 // --- MKS DLC32 V2.1 / V2.2 ------------------------------------------------------------------
+// The pen holder of variants/mks-dlc32-v2.1 is driven by the servo horn in a slot, not by a gear
+// and a rack. See src/pen.h.
+#define PEN_HORN_LIFT
+
 // STEP / DIR / ENABLE of the driver sockets are not connected to the ESP32 directly. They hang
 // off a 74HC595 shift register (FluidNC calls its outputs I2SO.0 - I2SO.7).
 #define STEPPERS_VIA_SHIFT_REGISTER

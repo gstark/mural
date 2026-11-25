@@ -1,0 +1,173 @@
+import { useState } from 'react'
+import { penJog, penStop, penTo, setPenDistance, raiseBot, lowerBot } from '../api'
+import type { BackendState, PenPosition } from '../types'
+import { Card } from '../components/Card'
+import { Button } from '../components/Button'
+import { showAlert } from '../components/AlertModal'
+
+interface Props {
+  /** Servo angle of the stop of the pen holder, or -1 / undefined when it is not found yet */
+  penStop?: number
+  /** 0 or more when the pen was set before on this board */
+  savedPenDistance?: number
+  onDone: (state: BackendState) => void
+}
+
+// Pen setup for the horn-lift pen mechanism (MKS DLC32 variant).
+//
+// 1. Find the stop: the lowest position of the pen holder. One time for each fit of the servo horn.
+// 2. Set the pen: the holder goes to the load position, and the user pushes the pen to the wall.
+//
+// The firmware keeps every position above the stop. Only the jog buttons can go lower.
+export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }: Props) {
+  const [stop, setStop] = useState(initialStop ?? -1)
+  const [angle, setAngle] = useState<number | null>(null)
+  const [findingStop, setFindingStop] = useState(false)
+  const [settingPen, setSettingPen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [moving, setMoving] = useState(false)
+
+  const hasStop = stop >= 0
+  const canUseSaved = hasStop && savedPenDistance !== undefined && savedPenDistance >= 0
+  const showFindStop = !hasStop || findingStop
+  const showSetPen = hasStop && !findingStop && (!canUseSaved || settingPen)
+
+  async function guard(action: () => Promise<void>) {
+    setBusy(true)
+    try {
+      await action()
+    } catch (err) {
+      await showAlert(`The pen holder did not move: ${err instanceof Error ? err.message : String(err)}`)
+    }
+    setBusy(false)
+  }
+
+  const jog = (delta: number) => guard(async () => setAngle(await penJog(delta)))
+
+  const move = (position: PenPosition) => guard(async () => setAngle(await penTo(position)))
+
+  const saveStop = () =>
+    guard(async () => {
+      const state = await penStop()
+      setStop(state.penStop ?? -1)
+      setAngle(state.penAngle ?? null)
+      setFindingStop(false)
+      setSettingPen(true)
+    })
+
+  const confirm = () =>
+    guard(async () => {
+      // The board works out the pen-down angle from the stop. The value only says that the pen is set.
+      onDone(await setPenDistance(stop))
+    })
+
+  async function moveMural(direction: 'raise' | 'lower') {
+    setMoving(true)
+    try {
+      const seconds = await (direction === 'raise' ? raiseBot() : lowerBot())
+      await new Promise((r) => setTimeout(r, seconds * 1000))
+    } catch {
+      // ignore
+    }
+    setMoving(false)
+  }
+
+  return (
+    <div className="space-y-4">
+      {canUseSaved && !findingStop && (
+        <Card
+          title="Is the pen set?"
+          subtitle="Choose this when the pen is in its holder and you set it before. Mural uses the saved positions."
+        >
+          <Button onClick={confirm} disabled={busy}>
+            The pen is set
+          </Button>
+          {!settingPen && (
+            <Button variant="quiet" onClick={() => setSettingPen(true)} disabled={busy}>
+              Set the pen again
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {showFindStop && (
+        <Card
+          title="Find the stop of the pen holder"
+          subtitle="Do this one time, and again after you take the servo horn off. Take the pen out. Lower the holder in small steps, and stop when it does not move toward the wall any more."
+        >
+          <p className="text-sm text-muted">
+            To put the horn on the servo: press this button, push the holder to the wall with the arm of the horn in
+            its slot, and push the horn onto the shaft.
+          </p>
+          <Button variant="secondary" onClick={() => move('fit')} disabled={busy}>
+            Horn fitting position
+          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => jog(-5)} disabled={busy}>
+              Lower 5°
+            </Button>
+            <Button variant="secondary" onClick={() => jog(5)} disabled={busy}>
+              Raise 5°
+            </Button>
+            <Button variant="secondary" onClick={() => jog(-1)} disabled={busy}>
+              Lower 1°
+            </Button>
+            <Button variant="secondary" onClick={() => jog(1)} disabled={busy}>
+              Raise 1°
+            </Button>
+          </div>
+          <p className="text-sm text-muted">
+            {angle === null ? 'The first step can make a larger move.' : `Servo angle: ${angle}°`} Do not go lower
+            after the holder stops: the servo then pushes into the stop.
+          </p>
+          <Button onClick={saveStop} disabled={busy || angle === null}>
+            The holder is at its stop
+          </Button>
+          {hasStop && (
+            <Button variant="quiet" onClick={() => setFindingStop(false)} disabled={busy}>
+              Keep the saved stop ({stop}°)
+            </Button>
+          )}
+        </Card>
+      )}
+
+      {showSetPen && (
+        <Card
+          title="Set the pen"
+          subtitle="Move the holder to the load position. Loosen the bolt, push the pen until its tip touches the wall, and tighten the bolt."
+        >
+          <Button variant="secondary" onClick={() => move('load')} disabled={busy}>
+            Load position
+          </Button>
+
+          <p className="text-sm text-muted">Try the pen. Pen down must make a mark, and pen up must clear the wall.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => move('down')} disabled={busy}>
+              Pen down
+            </Button>
+            <Button variant="secondary" onClick={() => move('up')} disabled={busy}>
+              Pen up
+            </Button>
+          </div>
+
+          <p className="text-sm text-muted">Move Mural to try the pen on another part of the wall.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => moveMural('raise')} disabled={moving || busy}>
+              Raise Mural
+            </Button>
+            <Button variant="secondary" onClick={() => moveMural('lower')} disabled={moving || busy}>
+              Lower Mural
+            </Button>
+          </div>
+
+          <Button onClick={confirm} disabled={busy}>
+            The pen is set
+          </Button>
+          <Button variant="quiet" onClick={() => setFindingStop(true)} disabled={busy}>
+            Find the stop again
+          </Button>
+        </Card>
+      )}
+    </div>
+  )
+}

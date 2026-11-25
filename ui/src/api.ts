@@ -1,4 +1,4 @@
-import type { BackendState } from './types'
+import type { BackendState, PenPosition } from './types'
 import { addDebugEntry } from './debugLog'
 import type { FirmwareDebug } from './debugLog'
 
@@ -80,6 +80,16 @@ export const setServo = (angle: number): Promise<void> =>
 
 export const setPenDistance = (angle: number): Promise<BackendState> =>
   post('/setPenDistance', { angle: String(angle) })
+
+// Horn-lift pen mechanism (penMode 'lift').
+/** Turns the pen servo by a few degrees, with no limit. Returns the new angle. */
+export const penJog = (delta: number): Promise<number> => post<number>('/penJog', { delta: String(delta) })
+
+/** Saves the servo angle of this moment as the stop of the pen holder. */
+export const penStop = (): Promise<BackendState> => post('/penStop')
+
+/** Moves the pen holder to a named position. Returns the servo angle. */
+export const penTo = (position: PenPosition): Promise<number> => post<number>('/penTo', { position })
 
 export const estepsCalibration = (distanceMm: number): Promise<void> =>
   post<void>('/estepsCalibration', { distance: String(distanceMm) })

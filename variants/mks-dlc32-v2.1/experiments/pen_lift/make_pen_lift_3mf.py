@@ -4,12 +4,12 @@
 #   "bambu3mf @ git+https://github.com/gstark/bambu3mf",
 # ]
 # ///
-"""Build pen_lift.3mf: the horn-lift test rig and the new pen holder, ready to print in PETG.
+"""Build pen_lift.3mf: the horn-lift test rig, the new pen holder and the stand for the rig.
 
     uv run variants/mks-dlc32-v2.1/experiments/pen_lift/make_pen_lift_3mf.py [output.3mf]
 
 Uses the same printer, filament and print settings as mural-dlc32-v2.1.3mf (make_3mf.py). Build
-the STLs first with pen_lift.py.
+the STLs first with pen_lift_rig.py and rig_stand.py.
 """
 
 import json
@@ -24,7 +24,7 @@ from make_3mf import (APP_VERSION, FILAMENT_SLOT, REPO, SETTINGS, read_stl, writ
                       write_stl)
 from bambu3mf import BambuProject
 
-PARTS = [("pen lift rig", "pen_lift_rig.stl"), ("pen holder", "pen_holder.stl")]
+PARTS = [("pen lift rig", "pen_lift_rig.stl"), ("pen holder", "pen_holder.stl"), ("rig stand", "rig_stand.stl")]
 OUT = os.path.join(HERE, "pen_lift.3mf")
 GAP = 10.0
 

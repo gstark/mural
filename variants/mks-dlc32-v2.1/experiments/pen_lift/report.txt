@@ -1,23 +1,25 @@
 Horn-lift pen mechanism: interference report (overlap volumes in mm3, 0.00 = clear)
 
-servo angle in degrees (0 = arm toward the pen): pen up 33.6, switch, going up 7.5, load -8.2, lowering -8.0, pen down -34.2, in the seat -36.9
-switch edge: 7.5 going up, -3.5 going down (the difference is the 2.5 mm of play in the slot)
-lift on the roof (mm) by angle: -40: -2.6, -30: -0.1, -20: 1.9, -10: 3.7, 0: 5.5, 10: 7.6, 20: 9.7, 30: 11.8, 40: 13.6
-lift on the floor (mm) by angle: -40: -0.5, -30: 1.3, -20: 3.4, -10: 5.5, 0: 7.6, 10: 9.4, 20: 11.2, 30: 13.2, 40: 15.7
-the arm leaves the slot above 51 degrees
-roof top at pen up: y 20.7 (carrier plate at 27.3)
-cone seat: 30 degrees from the axis, 1.73 mm high on the tube. Side play of the tube end: 0 in the seat, 0.29 mm at 0.5 mm above it, 0.85 mm when lifted
+servo angle in degrees (0 = arm toward the pen): pen up 36.3, switch, going up 11.0, load -27.6, lowering -9.4, pen down -29.6, on the stop pad -35.9
+switch edge: 11.0 going up, -3.6 going down (play of the holder on the arm: 2.5 mm at 0 degrees, 1.5 at -30, 1.5 at 30)
+lips at x 63.0: the arm touches the roof at x 62.26 to 64.01 and the floor at x 62.27 to 64.02. Largest step of the contact for 0.5 degrees: 0.21 mm. Smallest gap behind the lips: 0.88 mm
+lift on the roof (mm) by angle: -40: -1.8, -30: 0.2, -20: 1.9, -10: 3.5, 0: 5.1, 10: 6.8, 20: 8.7, 30: 11.0, 40: 13.2
+lift on the floor (mm) by angle: -40: -0.5, -30: 1.7, -20: 4.0, -10: 5.9, 0: 7.6, 10: 9.2, 20: 10.8, 30: 12.5, 40: 14.5
+the arm leaves the slot above 54 degrees
+roof top at pen up: y 22.1 (carrier plate at 27.3)
+cone seat: 30 degrees from the axis, 1.73 mm high on the tube. Side play of the tube end: 0.17 mm on the stop pad (0.3 mm above the seat), 0.85 mm at pen down (1.8 mm) and at load (2.3 mm): the tube end is out of the cone ring there
+firmware (src/pen.cpp), servo degrees above the stop: pen down 6.3, load 8.3, pen up 72.2, the arm leaves the slot at 90
 switch: body x 73.7..83.9, y -2.5..17.5; roller at y 16.5; flag flat face up to y 8.5 at pen down
 
-pen up (lift 12.5 mm, 33.6 degrees): clear
-switch, going up (lift 7.0 mm, 7.5 degrees): clear
-load (lift 4.0 mm, -8.2 degrees): clear
-lowering (lift 6.0 mm, -8.0 degrees): clear
-pen down (lift 0.5 mm, -34.2 degrees): clear
-in the seat (lift 0.0 mm, -36.9 degrees): clear
+pen up (lift 12.5 mm, 36.3 degrees): clear
+switch, going up (lift 7.0 mm, 11.0 degrees): clear
+load (lift 2.3 mm, -27.6 degrees): clear
+lowering (lift 6.0 mm, -9.4 degrees): clear
+pen down (lift 1.8 mm, -29.6 degrees): clear
+on the stop pad (lift 0.3 mm, -35.9 degrees): clear
 fixed parts: clear
 
 PASS
 
-pen_lift_rig.stl: 72.2 x 69.7 x 36.3 mm, 42.2 cm3
-pen_holder.stl: 6.06 cm3
+pen_lift_rig.stl: 72.2 x 69.7 x 36.3 mm, 42.1 cm3
+pen_holder.stl: 6.24 cm3

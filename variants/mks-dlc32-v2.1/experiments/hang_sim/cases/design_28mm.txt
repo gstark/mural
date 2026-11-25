@@ -1,0 +1,28 @@
+# The design as built: belt 28 mm from the wall. The motors, pulleys and bolts (250 g of 498 g) moved 13 mm,
+# so the centre of mass moved 6.5 mm: 34.5 mm for 41 mm before, 32.5 and 35.5 mm for the limits 39 and 42 mm.
+design x0.6095 drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03
+design x0.6095 drop0.4 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.06
+design x0.6095 drop0.4 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.10
+design x0.6095 drop0.7 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.7 EI_edge=0.03
+design x0.6095 drop0.7 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.7 EI_edge=0.06
+design x0.6095 drop0.7 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.7 EI_edge=0.10
+design x0.6095 drop1.0 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.03
+design x0.6095 drop1.0 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.06
+design x0.6095 drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.10
+design x0.30 drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.03
+design x0.30 drop0.4 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.06
+design x0.30 drop0.4 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.10
+design x0.30 drop0.7 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.7 EI_edge=0.03
+design x0.30 drop0.7 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.7 EI_edge=0.06
+design x0.30 drop0.7 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.7 EI_edge=0.10
+design x0.30 drop1.0 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.03
+design x0.30 drop1.0 EI0.06 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.06
+design x0.30 drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.10
+design com0.0325 drop0.4 EI0.03 pulley_y=0.028 com_y=0.0325 bot_x=0.6095 drop=0.4 EI_edge=0.03
+design com0.0325 drop0.4 EI0.10 pulley_y=0.028 com_y=0.0325 bot_x=0.6095 drop=0.4 EI_edge=0.10
+design com0.0325 drop1.0 EI0.03 pulley_y=0.028 com_y=0.0325 bot_x=0.6095 drop=1.0 EI_edge=0.03
+design com0.0325 drop1.0 EI0.10 pulley_y=0.028 com_y=0.0325 bot_x=0.6095 drop=1.0 EI_edge=0.10
+design com0.0355 drop0.4 EI0.03 pulley_y=0.028 com_y=0.0355 bot_x=0.6095 drop=0.4 EI_edge=0.03
+design com0.0355 drop0.4 EI0.10 pulley_y=0.028 com_y=0.0355 bot_x=0.6095 drop=0.4 EI_edge=0.10
+design com0.0355 drop1.0 EI0.03 pulley_y=0.028 com_y=0.0355 bot_x=0.6095 drop=1.0 EI_edge=0.03
+design com0.0355 drop1.0 EI0.10 pulley_y=0.028 com_y=0.0355 bot_x=0.6095 drop=1.0 EI_edge=0.10

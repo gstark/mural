@@ -12,8 +12,9 @@ The upstream mechanism drives a printed rack with a printed gear. Three printed 
 works (guide bore, gear bore on the servo spline, rack mesh). This design has none of them:
 
   * The stock single-arm horn of the MG90S replaces the printed gear. No printed part is on the spline.
-  * The holder has a slot with a roof and a floor. The round end of the horn arm turns in the slot.
-    It pushes the roof to lift the pen and the floor to lower it. No spring is necessary.
+  * The holder has a slot with a roof and a floor. The horn arm turns in the slot. Its side pushes a
+    round lip on the roof to lift the pen, and a round lip on the floor to lower it. No spring is
+    necessary.
   * Pen down is a cone seat: the end of the tube is a cone, and a matching cone ring at the bottom
     of the guide bore centres it. The loose tube is free in the bore when it is up, and centred
     when it is down.
@@ -64,11 +65,23 @@ STOP_Y = E.PLATE_TOP_Y              # -3: the plate top is the pen-down stop
 CARRIER_Y = 27.3                    # underside of the motor carrier plates
 
 # --- Travel ----------------------------------------------------------------------------------------
+# Rig test, 2026-11-25 (blue rig, white PLA holder): the servo moves the holder over the whole travel, 20 of
+# 20 cycles. It fails in one case: after the servo pushed the holder into the cone seat by 2 degrees or
+# more, the arm cannot lift it again. The arm pushes 15 mm beside the tube axis while the cone holds the
+# tube end, so the push tilts the holder and jams it. So:
+#   * The hard stop is a pad under the key, in line with the arm. The key lands on it KEY_STOP_LIFT above
+#     the cone seat, so the cone never carries the push.
+#   * The firmware never drives into the stop. Pen down is DOWN_HOLD, a little above it.
 LIFT_UP = 12.5                      # pen up
-LIFT_LOAD = 4.0                     # the user clamps the pen here
+KEY_STOP_LIFT = 0.3                 # the key rests on its stop pad at this lift: the lowest position
+# Second rig result, same day, with the new firmware: the jam zone is the whole cone zone. After the arm
+# pushed the holder down with the tube end inside the cone ring (lift below about 1 mm), it could not
+# lift it, also with no push into the seat. So pen down stays above the cone ring (SEAT_ZONE).
+SEAT_ZONE = 1.5                     # above this lift the tube end is out of the cone ring (side play 0.85 mm)
+DOWN_HOLD = SEAT_ZONE + 0.3         # pen down: the servo holds the holder this far above the cone seat
+LIFT_LOAD = DOWN_HOLD + 0.5         # the user clamps the pen here, with its tip on the wall. Pen down
+                                    # then presses the tip 0.5 mm further.
 SWITCH_LIFT = 7.0                   # the switch closes near this lift
-DOWN_HOLD = 0.5                     # the servo holds pen down this far above the seat,
-                                    # so it does not push against the seat and stall
 
 # --- MG90S horn, measured on the user's servo (2026-11-24) -----------------------------------------
 # The user has double-arm horns: 30.0 mm end to end. One arm must be cut off at the hub, because at
@@ -103,18 +116,33 @@ SEAT_H = (TUBE_R - SEAT_TIP_R) / math.tan(math.radians(SEAT_ANGLE))
 HOLDER_Y0 = STOP_Y + SEAT_GAP       # wall end of the holder at pen down
 SLIDE_Y = (HOLDER_Y0, 32.6)         # the part of the tube that is made smaller (below the clamp boss)
 BORE_R = (E.PEN_BORE_D + E.PEN_GUIDE_GROW) / 2   # 10.65
+# Lip in the pen bore at the wall end. Without it the tube end is a ring 0.4 mm wide (bore 8.4, cone tip
+# 8.8). The holder prints on that end, and one line of filament does not hold on the bed: a PLA print
+# on 2026-11-25 came out as loose loops there. The lip makes the first layer 1.8 mm wide. Only the nose
+# of the pen is in the lip, so it takes a nose up to 14 mm.
+END_LIP_R = 7.0
+HORN_SCREW_HOLE_R = 2.75            # a 5.5 mm hole takes the head of the horn screw and a small screwdriver
+END_LIP_FLAT = 1.0                  # straight part, then a 45 degree chamfer out to the bore
 RIB_R, RIB_AT_R = 0.9, 8.5          # two ribs in the pen bore, opposite the clamp bolt: a V seat
 RIB_ANGLE = 45.0
 
-ROOF_Y = 6.2                        # underside of the roof at pen down: the arm pushes here to lift
-ROOF_T = 2.0
-SLOT_H = 6.5                        # roof to floor. The arm end is 4.0 mm, so the holder has 2.5 mm of play.
-                                    # The wider root of the arm needs part of it at the ends of the travel.
-FLOOR_Y = ROOF_Y - SLOT_H           # top of the floor at pen down: the arm pushes here to lower
+# Rig test, 2026-11-25, with flat faces on the roof and the floor that ended at x 62.5: on the way up the
+# holder stuck near 6 mm of lift in 1 of 3 moves, with the arm pointing at the pen. Below 3.5 degrees
+# the sharp end edge of the roof rode on the side of the arm, and above it the roof rode on the round
+# end: the contact jumped 2.8 mm at the place where the holder stuck. Now the roof and the floor each
+# have one round lip. The side of the arm slides on the lip at every angle, and the faces behind the
+# lips are cut back so that the end of the arm touches nothing.
+ROOF_Y = 6.6                        # crest of the roof lip at pen down: the arm pushes here to lift
+ROOF_T = 3.0                        # at the lip. Behind the lip the roof is LIP_H thinner.
+SLOT_H = 6.9                        # lip crest to lip crest. The arm is 4.4 to 5.6 mm high at the lips.
+FLOOR_Y = ROOF_Y - SLOT_H           # crest of the floor lip at pen down: the arm pushes here to lower
+LIP_X = 63.0                        # the lips: half-round bars along z. The arm touches them 8 to 12.5 mm
+LIP_R = 1.5                         # from its axis. Its straight side ends at 13 mm.
+LIP_H = 1.5                         # the lips stand this far out of the faces behind them
 KEY_X = (54.5, 67.5)                # cheek A, from the tube to the end of the flag
-SLOT_X1 = 62.5                      # the roof and the floor end here, so they touch only the round end
-                                    # of the arm (its centre moves between x 59.6 and 61.9)
-SLIT_X0 = 55.9                      # the arm end comes in to x 57.6
+SLOT_X1 = 64.6                      # the roof and the floor end here, past the lips
+STOP_PAD_X1 = 62.3                  # the stop pad of the bottom part ends here (as printed on the rig)
+SLIT_X0 = 55.0                      # the arm end comes in to x 57.6
 CHEEK_A_Z = (-107.2, -103.6)        # carries the roof and the floor; in the guide slot (z -108.15..-99.85)
 SLIT_Z = (-103.6, -100.1)           # the arm (z ARM_Z, -102.9..-100.75) turns in here: 0.65 mm each side
 CHEEK_B_Z = (-100.1, -98.9)         # second support, so the roof prints as a bridge
@@ -199,20 +227,46 @@ def arm_outline(theta, n=60):
 
 
 def in_slot(theta):
+    """Outline points of the arm between the closed end of the slot and the end of the roof. Empty when
+    the end of the arm is past the lips: the arm has left them."""
     pts = arm_outline(theta)
+    if pts[:, 0].min() > LIP_X:
+        return pts[:0]
     return pts[(pts[:, 0] >= SLIT_X0) & (pts[:, 0] <= SLOT_X1)]
+
+
+def lip(x):
+    """How far the lip stands out of the face behind it, at x (0 beside the lip)."""
+    return np.maximum(0.0, np.sqrt(np.maximum(0.0, LIP_R ** 2 - (x - LIP_X) ** 2)) - (LIP_R - LIP_H))
+
+
+def roof_under(x):
+    """Underside of the roof at pen down."""
+    return ROOF_Y + LIP_H - lip(x)
+
+
+def floor_top(x):
+    return FLOOR_Y - LIP_H + lip(x)
 
 
 def lift_roof(theta):
     """Holder lift when the roof rests on the arm (the arm lifts, or the user pushes the pen in)."""
     pts = in_slot(theta)
-    return pts[:, 1].max() - ROOF_Y if len(pts) else 99.0     # 99: the arm has left the slot
+    return (pts[:, 1] - roof_under(pts[:, 0])).max() if len(pts) else 99.0     # 99: the arm has left the lips
 
 
 def lift_floor(theta):
     """Holder lift when the floor rests on the arm (the arm lowers, or the wall pushes the pen back)."""
     pts = in_slot(theta)
-    return pts[:, 1].min() - FLOOR_Y if len(pts) else 99.0
+    return (pts[:, 1] - floor_top(pts[:, 0])).min() if len(pts) else 99.0
+
+
+def contact(theta, on_roof):
+    """(x of the contact, smallest gap between the arm and the face behind the lip) at angle theta."""
+    pts = in_slot(theta)
+    gap = roof_under(pts[:, 0]) + lift_roof(theta) - pts[:, 1] if on_roof else pts[:, 1] - floor_top(pts[:, 0]) - lift_floor(theta)
+    behind = pts[:, 0] < LIP_X - math.sqrt(LIP_R ** 2 - (LIP_R - LIP_H) ** 2)
+    return pts[gap.argmin(), 0], gap[behind].min()
 
 
 def solve(lift_fn, lift):
@@ -269,15 +323,19 @@ def make_holder(upstream):
     body, tube = E.cut(body, cone_cut), E.cut(tube, cone_cut)
 
     roof_top = ROOF_Y + ROOF_T
+    roof_face, floor_face = ROOF_Y + LIP_H, FLOOR_Y - LIP_H              # the faces behind the lips
     (kx0, kx1), (az0, az1), (bz0, bz1) = KEY_X, CHEEK_A_Z, CHEEK_B_Z
+    key_space = E.box(kx0, y0, az0, SLOT_X1, roof_top, bz1)
     key = [
         E.box(kx0, y0, az0, kx1, roof_top, az1),                         # cheek A
         E.box(CHEEK_B_X0, y0, bz0, SLOT_X1, roof_top, bz1),              # cheek B
-        E.box(kx0, ROOF_Y, az0, CHEEK_B_X0, roof_top, SLIT_Z[1]),        # roof inside the guide slot
-        E.box(CHEEK_B_X0, ROOF_Y, az0, SLOT_X1, roof_top, bz1),          # roof outside the tower
-        E.box(kx0, y0, az0, CHEEK_B_X0, FLOOR_Y, SLIT_Z[1]),             # floor inside the guide slot, on the bed
-        E.box(CHEEK_B_X0, y0, az0, SLOT_X1, FLOOR_Y, bz1),               # floor outside the tower
+        E.box(kx0, roof_face, az0, CHEEK_B_X0, roof_top, SLIT_Z[1]),     # roof inside the guide slot
+        E.box(CHEEK_B_X0, roof_face, az0, SLOT_X1, roof_top, bz1),       # roof outside the tower
+        E.box(kx0, y0, az0, CHEEK_B_X0, floor_face, SLIT_Z[1]),          # floor inside the guide slot, on the bed
+        E.box(CHEEK_B_X0, y0, az0, SLOT_X1, floor_face, bz1),            # floor outside the tower
         E.box(kx0, y0, SLIT_Z[0], SLIT_X0, roof_top, SLIT_Z[1]),         # closed end of the slot, at the tube
+        E.common(E.zcyl(LIP_X, ROOF_Y + LIP_R, LIP_R, az0, bz1), key_space),     # roof lip
+        E.common(E.zcyl(LIP_X, FLOOR_Y - LIP_R, LIP_R, az0, bz1), key_space),    # floor lip
     ]
     fx0, fx1 = FLAG_X
     flag = prism([(fx0, y0), (fx1 - FLAG_LEAD_IN, y0), (fx1, y0 + FLAG_LEAD_IN), (fx1, FLAG_FACE_Y),
@@ -285,7 +343,10 @@ def make_holder(upstream):
                   (fx0, FLAG_FACE_Y + FLAG_RAMP)], "z", *FLAG_Z)
 
     h = E.fuse_many([body, tube, flag] + key)
-    h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, PEN_BORE_R, y0 - 1.0, 50.0))
+    lip_top = y0 + END_LIP_FLAT + (PEN_BORE_R - END_LIP_R)       # the chamfer is as high as it is wide
+    h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, PEN_BORE_R, lip_top - 0.001, 50.0))
+    h = E.cut(h, E.ycone(AXIS_X, AXIS_Z, END_LIP_R, PEN_BORE_R, y0 + END_LIP_FLAT, lip_top))
+    h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, END_LIP_R, y0 - 1.0, y0 + END_LIP_FLAT + 0.001))
     a = math.radians(RIB_ANGLE)
     ribs = [E.ycyl(AXIS_X + s * RIB_AT_R * math.sin(a), AXIS_Z + RIB_AT_R * math.cos(a), RIB_R, y0, 49.0) for s in (-1, 1)]
     inside = E.ycyl(AXIS_X, AXIS_Z, SEAT_TIP_R - 0.05, y0, 49.0)      # the ribs must not come through the seat cone
@@ -324,6 +385,12 @@ def modify_bottom(b):
     g = E.PEN_GUIDE_GROW / 2 + 0.1
     ring = E.cut(ring, E.box(AXIS_X, STOP_Y - 1, E.PEN_SLOT_Z[0] - g, AXIS_X + 20, top + 1, E.PEN_SLOT_Z[1] + g))
     b = E.fuse_many([b, ring])
+    # screwdriver hole for the horn screw, in line with the servo shaft: through the top rim and the
+    # edge of the switch mount wall. The horn can then go on after the pen holder is in its guide.
+    b = E.cut(b, E.zcyl(SERVO_X, SERVO_Y, HORN_SCREW_HOLE_R, -140.0, HORN_ARM_Z0 - 2.0))
+    # stop pad under the floor of the key, outside the guide tower: in line with the push of the arm
+    b = E.fuse_many([b, E.box(CHEEK_B_X0 + 0.2, STOP_Y - 0.2, CHEEK_A_Z[0] + 0.2,
+                              STOP_PAD_X1, HOLDER_Y0 + KEY_STOP_LIFT, CHEEK_B_Z[1] - 0.2)])
     r_hex = NUT_AF / 2 / math.cos(math.radians(30))
     for x, y in switch_holes():
         b = E.cut(b, E.zcyl(x, y, M2_CLEAR_R, wz0 - 1, wz1 + 1))
@@ -421,8 +488,8 @@ class Scene:
 
 def cases():
     return [("pen up", LIFT_UP, theta_roof(LIFT_UP)), ("switch, going up", SWITCH_LIFT, theta_roof(SWITCH_LIFT)),
-            ("load", LIFT_LOAD, theta_roof(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
-            ("pen down", DOWN_HOLD, theta_floor(DOWN_HOLD)), ("in the seat", 0.0, theta_floor(0.0))]
+            ("load", LIFT_LOAD, theta_floor(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
+            ("pen down", DOWN_HOLD, theta_floor(DOWN_HOLD)), ("on the stop pad", KEY_STOP_LIFT, theta_floor(KEY_STOP_LIFT))]
 
 
 def check(scene):
@@ -431,14 +498,29 @@ def check(scene):
     lines = ["Horn-lift pen mechanism: interference report (overlap volumes in mm3, 0.00 = clear)", ""]
     lines.append("servo angle in degrees (0 = arm toward the pen): " + ", ".join(f"{n} {t:.1f}" for n, _l, t in cases()))
     lines.append(f"switch edge: {theta_roof(SWITCH_LIFT):.1f} going up, {theta_floor(SWITCH_LIFT):.1f} going down "
-                 f"(the difference is the {SLOT_H - HORN_TIP_W:.1f} mm of play in the slot)")
+                 f"(play of the holder on the arm: {lift_floor(0) - lift_roof(0):.1f} mm at 0 degrees, "
+                 f"{lift_floor(-30) - lift_roof(-30):.1f} at -30, {lift_floor(30) - lift_roof(30):.1f} at 30)")
+    lo, hi = theta_floor(KEY_STOP_LIFT), theta_roof(LIFT_UP)
+    up = [contact(a, True) for a in np.arange(lo, hi + 0.01, 0.5)]
+    down = [contact(a, False) for a in np.arange(lo, hi + 0.01, 0.5)]
+    lines.append(f"lips at x {LIP_X}: the arm touches the roof at x {min(c[0] for c in up):.2f} to {max(c[0] for c in up):.2f} "
+                 f"and the floor at x {min(c[0] for c in down):.2f} to {max(c[0] for c in down):.2f}. Largest step of the "
+                 f"contact for 0.5 degrees: {max(abs(a[0] - b[0]) for cs in (up, down) for a, b in zip(cs, cs[1:])):.2f} mm. "
+                 f"Smallest gap behind the lips: {min(c[1] for c in up + down):.2f} mm")
     lines.append("lift on the roof (mm) by angle: " + ", ".join(f"{a}: {lift_roof(a):.1f}" for a in range(-40, 41, 10)))
     lines.append("lift on the floor (mm) by angle: " + ", ".join(f"{a}: {lift_floor(a):.1f}" for a in range(-40, 41, 10)))
     lines.append(f"the arm leaves the slot above {next(a for a in range(30, 91) if lift_roof(a) > 90) - 1} degrees")
     lines.append(f"roof top at pen up: y {ROOF_Y + ROOF_T + LIFT_UP:.1f} (carrier plate at {CARRIER_Y})")
+    def play(lift):
+        return min(lift * math.tan(math.radians(SEAT_ANGLE)), BORE_R - TUBE_R)
     lines.append(f"cone seat: {SEAT_ANGLE:.0f} degrees from the axis, {SEAT_H:.2f} mm high on the tube. Side play of the tube end: "
-                 f"0 in the seat, {DOWN_HOLD * math.tan(math.radians(SEAT_ANGLE)):.2f} mm at {DOWN_HOLD} mm above it, "
-                 f"{BORE_R - TUBE_R:.2f} mm when lifted")
+                 f"{play(KEY_STOP_LIFT):.2f} mm on the stop pad ({KEY_STOP_LIFT} mm above the seat), {play(DOWN_HOLD):.2f} mm at pen down "
+                 f"({DOWN_HOLD} mm) and at load ({LIFT_LOAD} mm): the tube end is out of the cone ring there")
+    stop = theta_floor(KEY_STOP_LIFT)
+    lines.append("firmware (src/pen.cpp), servo degrees above the stop: "
+                 f"pen down {theta_floor(DOWN_HOLD) - stop:.1f}, load {theta_floor(LIFT_LOAD) - stop:.1f}, "
+                 f"pen up {theta_roof(LIFT_UP) - stop:.1f}, the arm leaves the slot at "
+                 f"{next(a for a in range(30, 91) if lift_roof(a) > 90) - 1 - stop:.0f}")
     lines.append(f"switch: body x {SW_X[0]:.1f}..{SW_X[1]:.1f}, y {SW_Y[0]:.1f}..{SW_Y[1]:.1f}; roller at y {SW_ROLLER_Y:.1f}; "
                  f"flag flat face up to y {FLAG_FACE_Y:.1f} at pen down")
     lines.append("")
@@ -479,9 +561,9 @@ def pictures(scene, out_dir, prefix, full=True):
     arm_z = round(sum(ARM_Z) / 2, 2)
     sw_z = round(sum(SW_Z) / 2, 2)
     views = [("down", DOWN_HOLD, theta_floor(DOWN_HOLD),
-              f"Pen down: the arm holds the floor, {DOWN_HOLD} mm above the cone seat. The pen is clamped at LOAD,\n"
-              f"so the tip is drawn {LIFT_LOAD - DOWN_HOLD:.1f} mm past the wall face. The real bot moves back by that amount."),
-             ("load", LIFT_LOAD, theta_roof(LIFT_LOAD), "LOAD: the user pushes the pen to the wall and tightens the bolt."),
+              f"Pen down: the arm holds the floor, {DOWN_HOLD:.1f} mm above the cone seat. The pen is clamped at LOAD,\n"
+              f"so pen down presses the tip {LIFT_LOAD - DOWN_HOLD:.1f} mm further toward the wall."),
+             ("load", LIFT_LOAD, theta_floor(LIFT_LOAD), "LOAD: the user pushes the pen to the wall and tightens the bolt."),
              ("up", LIFT_UP, theta_roof(LIFT_UP), f"Pen up: the tip is {LIFT_UP - LIFT_LOAD:.1f} mm from the wall.")]
     for tag, lift, theta, note in views:
         if not full and tag not in ("down", "up"):

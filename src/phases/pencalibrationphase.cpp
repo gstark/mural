@@ -48,9 +48,18 @@ void PenCalibrationPhase::setServo(AsyncWebServerRequest *request) {
 }
 
 void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
+#if defined(PEN_HORN_LIFT)
+    // The pen-down angle follows from the stop. The saved value only records that the pen is set.
+    if (pen->getStop() < 0) {
+        request->send(409, "text/plain", "Find the stop of the pen holder first");
+        return;
+    }
+    pen->setPenDistance(pen->getStop());
+#else
     const AsyncWebParameter* p = request->getParam(0);
     int angle = p->value().toInt();
     pen->setPenDistance(angle);
+#endif
     pen->slowUp();
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);

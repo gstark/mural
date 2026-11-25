@@ -21,6 +21,7 @@ import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
 import { SetTopDistanceScreen } from './screens/SetTopDistanceScreen'
 import { ExtendToHomeScreen } from './screens/ExtendToHomeScreen'
 import { PenCalibrationScreen } from './screens/PenCalibrationScreen'
+import { PenLiftScreen } from './screens/PenLiftScreen'
 import { SvgUploadScreen } from './screens/SvgUploadScreen'
 import { RasterUploadScreen } from './screens/RasterUploadScreen'
 import { ChooseRendererScreen } from './screens/ChooseRendererScreen'
@@ -294,9 +295,16 @@ export default function App() {
       currentScreen = <ExtendToHomeScreen state={backendState!} onDone={handleStateUpdate} />
       break
     case 'PenCalibration':
-      currentScreen = (
-        <PenCalibrationScreen savedPenDistance={backendState?.savedPenDistance} onDone={handleStateUpdate} />
-      )
+      currentScreen =
+        backendState?.penMode === 'lift' ? (
+          <PenLiftScreen
+            penStop={backendState.penStop}
+            savedPenDistance={backendState.savedPenDistance}
+            onDone={handleStateUpdate}
+          />
+        ) : (
+          <PenCalibrationScreen savedPenDistance={backendState?.savedPenDistance} onDone={handleStateUpdate} />
+        )
       break
     case 'InputSelect':
       currentScreen = (

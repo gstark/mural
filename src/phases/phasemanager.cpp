@@ -95,6 +95,11 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     // Survive a restart (NVS): the UI offers them to skip homing and pen calibration.
     root["savedTopDistance"] = movement->getSavedTopDistance();
     root["savedPenDistance"] = pen->getSavedPenDistance();
+#if defined(PEN_HORN_LIFT)
+    root["penMode"] = "lift";
+    root["penStop"] = pen->getStop();       // servo angle of the stop, -1 when not set
+    root["penAngle"] = pen->getAngle();
+#endif
 
     root.printTo(*response);
     request->send(response);

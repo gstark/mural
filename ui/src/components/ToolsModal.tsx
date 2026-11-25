@@ -7,11 +7,13 @@ import {
   rightExtendDown,
   rightStop,
   setServo,
+  penTo,
   estepsCalibration,
   setPulleyDiameter,
   getState,
 } from '../api'
 import { showAlert } from './AlertModal'
+import type { PenPosition } from '../types'
 import { Button } from './Button'
 import { SpeedSelector, DEFAULT_JOG_SPEED } from './SpeedSelector'
 
@@ -26,6 +28,7 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
   const [speed, setSpeed] = useState(DEFAULT_JOG_SPEED)
   const [extendDistance, setExtendDistance] = useState(1000)
   const [pulleyDiameter, setPulleyDiameterInput] = useState('')
+  const [penLift, setPenLift] = useState(false)
 
   // Stop motors when modal closes
   useEffect(() => {
@@ -42,9 +45,18 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
     if (isOpen) {
       getState().then((s) => {
         if (s.pulleyDiameter !== undefined) setPulleyDiameterInput(String(s.pulleyDiameter))
+        setPenLift(s.penMode === 'lift')
       })
     }
   }, [isOpen])
+
+  async function movePen(position: PenPosition) {
+    try {
+      await penTo(position)
+    } catch (err) {
+      await showAlert(`The pen holder did not move: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 
   async function handlePulleyDiameterChange(value: string) {
     setPulleyDiameterInput(value)
@@ -145,9 +157,26 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
           />
         </div>
 
-        <Button onClick={() => setServo(90)} variant="secondary">
-          Park Servo
-        </Button>
+        {penLift ? (
+          <div className="space-y-1">
+            <label className="text-sm text-muted">Pen holder</label>
+            <div className="grid grid-cols-3 gap-2">
+              <Button onClick={() => movePen('up')} variant="secondary">
+                Up
+              </Button>
+              <Button onClick={() => movePen('load')} variant="secondary">
+                Load
+              </Button>
+              <Button onClick={() => movePen('down')} variant="secondary">
+                Down
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button onClick={() => setServo(90)} variant="secondary">
+            Park Servo
+          </Button>
+        )}
 
         <div className="space-y-1">
           <div>

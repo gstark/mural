@@ -219,6 +219,34 @@ void setup()
     server.on("/setPenDistance", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->setPenDistance(request); });
 
+#if defined(PEN_HORN_LIFT)
+    // Horn-lift pen mechanism: find the stop, and move to a named position. Not while Mural moves.
+    server.on("/penJog", HTTP_POST, [](AsyncWebServerRequest *request) {
+        logRequest(request);
+        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        request->send(200, "text/plain", String(pen->jog(request->arg("delta").toInt())));
+    });
+    server.on("/penStop", HTTP_POST, [](AsyncWebServerRequest *request) {
+        logRequest(request);
+        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        pen->setStopHere();
+        handleGetState(request);
+    });
+    server.on("/penTo", HTTP_POST, [](AsyncWebServerRequest *request) {
+        logRequest(request);
+        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        String position = request->arg("position");
+        Pen::Position target = position == "up" ? Pen::Up : position == "load" ? Pen::Load : position == "fit" ? Pen::Fit : Pen::Down;
+        if (position != "up" && position != "load" && position != "down" && position != "fit") {
+            request->send(400, "text/plain", "position must be up, load, down or fit");
+        } else if (!pen->moveTo(target)) {
+            request->send(409, "text/plain", "Find the stop of the pen holder first");
+        } else {
+            request->send(200, "text/plain", String(pen->getAngle()));
+        }
+    });
+#endif
+
     server.on("/estepsCalibration", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->estepsCalibration(request); });
 
@@ -283,6 +311,9 @@ void loop()
     movement->runSteppers();
     runner->run();
     phaseManager->getCurrentPhase()->loopPhase();
+#if defined(PEN_HORN_LIFT)
+    pen->idle();
+#endif
 
     // An update blocks loop() for its whole transfer, so the steppers would stop mid-move.
     if (!movement->isMoving()) {

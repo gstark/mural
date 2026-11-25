@@ -23,7 +23,17 @@ export interface BackendState {
   savedTopDistance?: number
   /** Servo angle saved on the board, survives a restart. -1 when never set. */
   savedPenDistance?: number
+  /** 'lift' on a board with the horn-lift pen mechanism (MKS DLC32 variant). Not sent by other boards. */
+  penMode?: 'lift'
+  /** Horn lift: servo angle of the stop of the pen holder. -1 when not found yet. */
+  penStop?: number
+  /** Horn lift: the servo angle now. */
+  penAngle?: number
 }
+
+/** fit: a fixed servo angle to push the horn on. It needs no stop. */
+export type PenPosition = 'up' | 'load' | 'down' | 'fit'
+
 
 /** Internal UI phase — extends backend phases with SVG pipeline sub-states */
 export type UiPhase =
