@@ -210,6 +210,36 @@ TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
 SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
 SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
 
+# Belt guides under the carrier plate. The upstream carrier has them on top of its plate, where the
+# belt was: a wall on the inner side of the strand to the wall hook, a curved wall around the
+# pulley, an idler bearing that presses the back of the belt on the pulley where the slack strand
+# leaves, and a closed tunnel for the slack strand. The belt has only a quarter turn on the pulley
+# and the slack strand has no tension, so these parts keep the belt on the teeth, and they lead
+# the end of a new belt around the pulley. The shapes and positions are those of the upstream
+# carrier (STEP, section at the belt). Added here: the strand to the hook runs in a closed channel
+# too, with a thin outer wall beside the jog of the top rim, a fin from there to the pulley, and a
+# floor.
+GUIDE_Y0 = 17.5                     # lower end of the walls: 0.5 mm above the pen switch (pen_lift.SW_Y)
+GUIDE_WALL_T = 2.0
+PULLEY_WALL_R = 7.5                 # inner radius of the curved wall: the pulley hole of the plate (flange 6.5)
+INNER_WALL_Z0 = -129.7              # the inner wall starts 0.5 mm from the top rim
+HOOK_OUTER_FACE = 1.3               # pitch line of the strand to the outer wall. The tooth tips are at 1.0.
+HOOK_OUTER_WALL = (0.7, -125.5)     # thickness, and where it starts: the rim is 0.5 mm beside it
+HOOK_FLOOR_T = 0.7                  # the lower flange of the pulley keeps the belt 0.1 mm above this floor
+FIN_Z = (-116.0, -111.0)            # the fin: below the corner of the rim, up to the pulley
+IDLER_XZ = (89.75, -93.15)          # 623ZZ bearing, 10 x 4 mm: 0.76 mm between it and the pitch circle
+IDLER_R = 5.0
+IDLER_Y = (sum(BELT_Y) / 2 - 2.0, sum(BELT_Y) / 2 + 2.0)   # centred on the belt
+IDLER_BOSS_R = 3.0                  # upstream
+IDLER_HOLE_R = 1.3                  # upstream: the M3 bolt cuts its own thread
+IDLER_GAP = 0.8                     # the walls stay this far from the bearing
+IDLER_BOLT_HEAD = (3.5, 3.5)        # radius and height of the bolt head with a washer, below the bearing
+TUNNEL_X = (95.5, 118.4)            # from the pulley to 0.5 mm before the side wall
+TUNNEL_FLOOR_Y = (16.5, 17.5)       # the floor closes the tunnel: 1.5 mm below the belt
+# The guides hang under the plate, so the carrier prints with the top of its plate on the bed and
+# needs no supports. The 3 motor posts are then separate rings on the motor bolts.
+CARRIER_POSTS_LOOSE = True
+
 # Longer base: the plane and the added length. The plane is just below the cover's lower screw tubes
 # (centre z -64.3, radius 5) and at the top of the servo (z -69.3). Only the plate and the cover
 # walls cross it. Before this, the servo was 4.8 mm below the plug of the Z motor connector.
@@ -608,16 +638,78 @@ def _side(x0, x1, mirror):
     return (2 * CARRIER_MIRROR_X - x1, 2 * CARRIER_MIRROR_X - x0) if mirror else (x0, x1)
 
 
+def mirror_x(s):
+    """The shape mirrored about the plane x = CARRIER_MIRROR_X: right motor to left motor."""
+    t = gp_Trsf()
+    t.SetMirror(gp_Ax2(gp_Pnt(CARRIER_MIRROR_X, 0, 0), gp_Dir(1, 0, 0)))
+    return BRepBuilderAPI_Transform(s, t, True).Shape()
+
+
+def idler(mirror):
+    """The idler bearing and the head of its bolt, as one solid for the checks."""
+    x, z = IDLER_XZ
+    r, h = IDLER_BOLT_HEAD
+    s = fuse_many([ycyl(x, z, IDLER_R, *IDLER_Y), ycyl(x, z, r, IDLER_Y[0] - h, IDLER_Y[0])])
+    return mirror_x(s) if mirror else s
+
+
+def belt_guides(mirror):
+    """The belt guides that hang under the plate of a motor carrier, as one solid."""
+    mx, mz = MOTOR_XZ
+    ix, iz = IDLER_XZ
+    xa, zb = mx - BELT_PITCH_R, mz + BELT_PITCH_R          # the 2 strands, as in belt_paths()
+    w, t = BELT_SLOT_W, GUIDE_WALL_T
+    y0, y1 = GUIDE_Y0, CARRIER_PLATE_TOP_Y - 3.0 + 0.1     # 0.1 into the plate
+    r0, r1 = PULLEY_WALL_R, PULLEY_WALL_R + t
+    f0, f1 = TUNNEL_FLOOR_Y
+    ring = cut(ycyl(mx, mz, r1, y0, y1), ycyl(mx, mz, r0, y0 - 1, y1 + 1))
+    xo = xa + HOOK_OUTER_FACE
+    ot, oz = HOOK_OUTER_WALL
+    walls = fuse_many([
+        box(mx - r1, y0, INNER_WALL_Z0, mx - r0, y1, mz),                          # inner side of the strand to the hook
+        common(ring, box(mx - r1 - 1, y0 - 1, mz, mx, y1 + 1, mz + r1 + 1)),        # around the pulley, to the bearing
+        box(xo, y0, oz, xo + ot, y1, FIN_Z[0]),                                     # outer side: thin wall beside the rim,
+        box(xo, y0, FIN_Z[0], xa + w / 2 + t, y1, FIN_Z[1]),                        # then the fin
+        box(mx - r0, y0, oz, xo, y0 + HOOK_FLOOR_T, mz),                            # floor, up to the pulley
+        box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], y1, zb - w / 2),          # tunnel for the slack strand
+        box(TUNNEL_X[0], f0, zb + w / 2, TUNNEL_X[1], y1, zb + w / 2 + t),
+        box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
+    ])
+    walls = cut(walls, fuse_many([ycyl(mx, mz, r0, f0 - 1, y1 + 1),                 # room for the pulley
+                                  ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1)]))   # and for the bearing
+    boss = cut(ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1], y1), ycyl(ix, iz, IDLER_HOLE_R, IDLER_Y[1] - 1, y1 + 1))
+    g = fuse_many([walls, boss])
+    return mirror_x(g) if mirror else g
+
+
+def guide_room(mirror):
+    """Room in the bottom part under the channel of the strand to the hook. The top of the pen
+    switch wall is in the way: it becomes 0.6 mm lower there."""
+    mx, mz = MOTOR_XZ
+    m = CLEARANCE_MIN + 0.1
+    x0, x1 = _side(mx - PULLEY_WALL_R - GUIDE_WALL_T - m, mx - BELT_PITCH_R + BELT_SLOT_W / 2, mirror)   # to the belt slot
+    return box(x0, GUIDE_Y0 - m, INNER_WALL_Z0, x1, GUIDE_Y0 + 1.0, mz)
+
+
+def motor_spacer():
+    """One of the 3 rings between a carrier plate and its motor (CARRIER_POSTS_LOOSE), on the bed."""
+    h = MOTOR_SEAT_Y - MOTOR_DROP - CARRIER_PLATE_TOP_Y
+    return cut(ycyl(0, 0, CARRIER_POST_R, 0, h), ycyl(0, 0, 1.65, -1, h + 1))
+
+
 def make_carrier(carrier, mirror):
     """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate as it is,
-    the three motor posts shorter by MOTOR_DROP, and nothing else above the plate."""
+    the three motor posts shorter by MOTOR_DROP (or none, with CARRIER_POSTS_LOOSE), nothing else
+    above the plate, and the belt guides under it."""
     c = shorten(carrier, 1, CARRIER_PLATE_TOP_Y + 1.0, MOTOR_DROP)
-    posts = []
-    for x, z in CARRIER_POSTS:
-        x = 2 * CARRIER_MIRROR_X - x if mirror else x
-        posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
-    above = cut(box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG), fuse_many(posts))
-    c = cut(c, above)
+    above = box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG)
+    if not CARRIER_POSTS_LOOSE:
+        posts = []
+        for x, z in CARRIER_POSTS:
+            x = 2 * CARRIER_MIRROR_X - x if mirror else x
+            posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
+        above = cut(above, fuse_many(posts))
+    c = fuse_many([cut(c, above), belt_guides(mirror)])
     parts = [p for p in solids(c) if volume(p) > 1.0]
     if len(parts) != 1:
         raise SystemExit(f"motor carrier: {len(parts)} solids after the motor drop")
@@ -700,7 +792,12 @@ def find_carriers(others):
 
 def carrier_in_plate_axes(c):
     """Move a carrier so that its bounding box is centred on the origin, as the upstream plate mesh
-    ("black parts.3mf") has it."""
+    ("black parts.3mf") has it. With CARRIER_POSTS_LOOSE the carrier is turned over first, so the
+    upstream bed rotation puts the top of its plate on the bed."""
+    if CARRIER_POSTS_LOOSE:
+        t = gp_Trsf()
+        t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), np.pi)
+        c = BRepBuilderAPI_Transform(c, t, True).Shape()
     x0, y0, z0, x1, y1, z1 = bbox(c)
     return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
 
@@ -882,7 +979,7 @@ def main():
     print("Adding the horn-lift pen mechanism...")
     new_bottom = pen_lift.modify_bottom(new_bottom)
     print("Cutting the belt slots...")
-    new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True)))
+    new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True) + [guide_room(False), guide_room(True)]))
     new_bottom = lower_homing_ears(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid after the motor drop")
@@ -932,8 +1029,23 @@ def main():
         ov = volume(common(moving["motors, shafts and pulleys"], c))
         if ov > 1.0:
             clashes.append(Clash("motors, shafts and pulleys", name, ov, 0.0, "overlap with the carrier"))
+    print("Checking the belt guides and the idler bearings...")
+    under = box(-BIG, -BIG, -BIG, BIG, CARRIER_PLATE_TOP_Y - 3.0 - 0.05, BIG)
+    guides = {"left belt guides": common(new_carriers["left_motor_carrier"], under),
+              "right belt guides": common(new_carriers["right_motor_carrier"], under)}
+    hanging = dict(guides, **{"left idler bearing": idler(True), "right idler bearing": idler(False)})
+    clashes += check(hanging, dict(motor_targets, **{"pen switch": pen_lift.switch_parts()[0]}))
+    clashes += check(guides, moving)
     for name, c in new_carriers.items():
         write_stl(carrier_in_plate_axes(c), os.path.join(STL_OUT, f"{name}.stl"))
+    if CARRIER_POSTS_LOOSE:
+        # 6 rings in one file, 3 mm apart, flat on the bed (the STL axes are the bed axes)
+        pitch = 2 * CARRIER_POST_R + 3.0
+        turn = gp_Trsf()
+        turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)      # y up -> z up
+        ring = BRepBuilderAPI_Transform(motor_spacer(), turn, True).Shape()
+        rings = [translate(ring, CARRIER_POST_R + i * pitch, CARRIER_POST_R + j * pitch, 0) for i in range(3) for j in range(2)]
+        write_stl(compound(rings), os.path.join(STL_OUT, "motor_spacers.stl"))
     red, blue_m = (0.95, 0.35, 0.25), (0.45, 0.6, 0.95)
     render([(new_bottom, (0.85, 0.85, 0.85), 1), (new_carriers["left_motor_carrier"], blue_m, 1), (new_carriers["right_motor_carrier"], blue_m, 1),
             (compound(motor_parts), (0.55, 0.55, 0.6), 0.5), (compound(belt_paths(True, False) + belt_paths(False, False)), red, 1)],

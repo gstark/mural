@@ -16,8 +16,8 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
-| The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the wall, so the Mural hangs flat. The motors sit 13 mm lower on shorter carrier posts, with **M3 × 12** bolts. See [Motors closer to the wall](#motors-closer-to-the-wall). |
+| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl` and `stl/motor_spacers.stl` from this folder |
+| The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the wall, so the Mural hangs flat. The motors sit 13 mm lower, on 6 mm spacer rings, with **M3 × 12** bolts. The belt guides and the idler bearing are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's (4.2 mm holes in the bottom's standoffs) |
@@ -29,7 +29,7 @@ Print all the other parts from the upstream 3MF files in `STLs/`.
 
 These points apply to the main guide's steps, and they were easy to get wrong.
 
-- **Motors to carriers (step 14).** The pulley side of the motor goes against the carrier, with the pulley through the large center hole. The label side faces away. The bolts are **M3 × 12** in this variant, not M3 × 25, because the carrier posts are 13 mm shorter. They go in **from the pulley side**, with a washer under each head, and screw into the threaded holes in the motor's front face. The back of the motor has no threads: bolts put in from the label side only bite plastic, the motor floats loose, and the bolt heads strip. If a bolt stops hard while the motor still moves, it bottoms out in the shallow thread: add a washer or use M3 × 10.
+- **Motors to carriers (step 14).** The pulley side of the motor goes against the carrier, with the pulley through the large center hole. The label side faces away. The bolts are **M3 × 12** in this variant, not M3 × 25, because the motor stands on 6 mm spacer rings, not on 19 mm posts. Put one ring on each of the 3 bolts, between the carrier plate and the motor. The bolts go in **from the pulley side**, with a washer under each head, and screw into the threaded holes in the motor's front face. The back of the motor has no threads: bolts put in from the label side only bite plastic, the motor floats loose, and the bolt heads strip. If a bolt stops hard while the motor still moves, it bottoms out in the shallow thread: add a washer or use M3 × 10.
 - **Homing bolts (step 21).** The 2 M3 × 6 homing bolts are on the Mural, not in the wall. See [Homing](#homing).
 
 ## Pen mechanism
@@ -150,12 +150,12 @@ With the horn on the tooth of the model, the stop is at about 21° and pen up is
 
 ### Optional switch
 
-The switch closes when the pen holder is more than about 7 mm above its seat. A ramp on the key of the holder pushes its roller. The firmware does not read the switch yet.
+The switch closes when the pen holder is more than about 6.5 mm above its seat. A ramp on the key of the holder pushes its roller. The firmware does not read the switch yet.
 
 1. Fit the switch after the pen holder is in, with the holder down.
 2. Put the switch against the mount wall beside the servo, on the side of the wall toward the servo. Its lever points at the pen holder, and its roller is at the end away from the bottom plate.
 3. Push 2 M2 × 12 screws through the switch and the wall. Put the 2 M2 nuts into the hexagon pockets on the back of the wall.
-4. Lift the pen holder by hand. The switch must click at about 7 mm.
+4. Lift the pen holder by hand. The switch must click at about 6.5 mm.
 
 ## Motors closer to the wall
 
@@ -167,17 +167,20 @@ So this variant puts the belt at **28 mm**. The motors, with their pulleys, are 
 
 What changed in the parts:
 
-- **Motor carriers.** The plate is where it was, because the pen mechanism is under the right carrier. The 3 motor posts are 6 mm tall, not 19 mm. The belt tunnel and the exit wall on top of the plate are gone.
+- **Motor carriers.** The plate is where it was, because the pen mechanism is under the right carrier. The motor stands 6 mm above the plate, not 19 mm, on 3 loose spacer rings (`stl/motor_spacers.stl` has 6). The belt guides of the upstream carrier are now under the plate, where the belt is.
+- **Belt guides.** Each carrier has 4 guides under its plate. The strand to the wall hook runs in a closed channel from the top rim to the pulley. A curved wall goes around the pulley, 1 mm outside its flanges. An idler bearing presses the back of the belt on the pulley. The slack strand runs in a closed tunnel from the pulley to the side wall. The belt has only a quarter turn on the pulley, and the slack strand has no tension, so these guides keep the belt on the teeth. They are not tested yet.
+- **Idler bearing.** The 623ZZ bearing of the main guide sits on a boss under the plate, 0.76 mm from the pitch circle of the pulley. An M3 × 10 bolt goes in from below, through the bearing, and cuts its thread in the 2.6 mm hole of the boss and the plate.
 - **Belt path.** The pulley hangs through the opening of the carrier plate, and the belt runs under the plate, 19 to 25 mm above the bottom plate. The bottom part has 2 slots for each belt, 3.1 mm wide and 9 mm high, with round mouths. The strand to the wall hook leaves on the inner side of the pulley, through the slot in the top rim. The slack strand leaves below the pulley, through the slot in the side wall.
 - **Homing bolt ears.** Both ears are 13 mm lower, at the height of the belt. The bolts are the same M3 × 6. The belt loop now goes from the slot in the top rim around the corner of the bottom part to the bolt. That path is 77 mm from the pulley, not 40 mm, so `homedStepOffsetMM` is 77 in the `mks_dlc32` build. The value is calculated from the model: measure it on the printed parts before the first drawing.
-- **Switch mount wall.** Its top is 0.5 mm lower where a belt strand passes over it. The belt is 1.5 mm above the body of a fitted switch.
+- **Pen switch.** The channel of the right carrier passes over it. The switch is 0.5 mm closer to the plate than before, so it stands on the plate and closes at a lift of 6.5 mm, not 7 mm. The top of its mount wall is 0.6 mm lower under the channel. The floor of the channel is 0.5 mm above the body of a fitted switch.
 - **Motor bolts.** M3 × 12, not M3 × 25.
 
 What changed for the build:
 
-1. Put the belt around the pulley and through its 2 slots **before** you screw the carrier down. The belt is under the carrier after that.
-2. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
-3. Flash the firmware for this variant: `midPulleyToWall` is 28 mm and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
+1. Fit the motor with its pulley and the idler bearing to the carrier, then screw the carrier down.
+2. Feed the belt as on the upstream carrier. Push its end into the slot in the top rim, teeth toward the pulley, and turn the motor. The guides lead the end around the pulley and out through the slot in the side wall. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
+3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
+4. Flash the firmware for this variant: `midPulleyToWall` is 28 mm and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
 
 Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
 
@@ -398,14 +401,15 @@ Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for
 - cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - PD clamp, screen holder
 - left belt loop, right belt loop, pulley spacer
+- motor spacers: 6 rings, 3 for each motor (this variant)
 
-All parts print with filament slot 1 (Bambu PETG HF), as upstream. The plate was about 206 g and about 5 h 53 min before the pen mechanism changed. It is not sliced again yet. Every part lies on the same bed face as in the upstream plates. The pen holder stands on its wall end.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream. The plate was about 206 g and about 5 h 53 min before the pen mechanism changed. It is not sliced again yet. Every part lies on the same bed face as in the upstream plates, but not the motor carriers: they lie with the top of their plate on the bed, so the belt guides print upward and need no supports. The 3 screw holes of each carrier then have their head recess on the bed side, and the seat of the screw head prints as a 1.3 mm overhang. The pen holder stands on its wall end.
 
 The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The servo pilot holes were tested with exactly this material and these settings.
 
 PLA is not tested. The fits of the pen mechanism are loose on purpose, so the material does not change them. Two cautions apply to PLA. The servo screws go into printed posts along the print layers, and PLA splits more easily than PETG. The motor carriers hold warm motors under belt tension, and PLA softens at about 55 to 60 °C, so print the carriers in PETG.
 
-If you use another slicer, print the 5 STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
+If you use another slicer, print the 6 STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, `motor_spacers`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
 
 `make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
@@ -418,7 +422,7 @@ The STLs in `stl/` replace the upstream parts:
 - **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
 - **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
 - **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. It is 10 mm longer between the board and the servo, at the same plane as the bottom. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
-- **Motor carriers.** The plate is as upstream. The 3 motor posts are 6 mm tall, not 19 mm, and the belt tunnel and exit wall on top of the plate are gone, because the belt now runs under the plate. See [Motors closer to the wall](#motors-closer-to-the-wall).
+- **Motor carriers.** The plate is as upstream. Nothing is on top of it: the motor stands on 3 loose rings, 6 mm high. The belt guides and the boss for the idler bearing are under the plate, because the belt now runs there. `CARRIER_POSTS_LOOSE` in `enclosure.py` puts the posts back on the plate, for a print with supports. See [Motors closer to the wall](#motors-closer-to-the-wall).
 
 ![Cover from outside](check/preview_cover_top.png)
 

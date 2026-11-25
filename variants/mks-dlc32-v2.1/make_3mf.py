@@ -67,16 +67,22 @@ PARTS = [
     ("white parts.3mf", "pulley spacer.stl", None),
 ]
 ON_BED = {"pen.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
+# Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
+NEW_PARTS = [
+    ("motor spacers - DLC32 V2.1.stl", os.path.join(HERE, "stl", "motor_spacers.stl"), (201.00, 44.00)),
+]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
 # the part is on its upstream bed face. Found by a footprint search (2026-11-24) with the true
 # outlines of the parts, after the base became 10 mm longer: 3 mm between all parts, 2 mm from the
 # bed edge, 6 mm from the bed exclusion area (0..18 x 0..28). The parts use 247 of the 256 mm.
+# The motor carriers lie with the top of their plate on the bed (enclosure.CARRIER_POSTS_LOOSE), so
+# each has the mirrored outline and takes the place that the other carrier had (2026-11-25).
 LAYOUT = {
     "bottom.stl": (90.0, (9.50, 3.00)),
     "cover.stl": (0.0, (118.50, 125.50)),
-    "left motor carrier - bb.stl": (0.0, (41.00, 168.50)),
-    "right motor carrier - bb.stl": (0.0, (165.50, 3.00)),
+    "left motor carrier - bb.stl": (0.0, (165.50, 3.00)),
+    "right motor carrier - bb.stl": (0.0, (41.00, 168.50)),
     "pulley spacer.stl": (0.0, (71.00, 3.00)),
     "pen.stl": (0.0, (103.50, 3.00)),
     "pd clamp.stl": (0.0, (72.00, 147.50)),
@@ -199,6 +205,10 @@ def main():
                 name = name.replace(".stl", " - DLC32 V2.1.stl")
             path = os.path.join(tmp, name)
             write_stl(path, on_bed(tris, rot, degrees))
+            plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
+        for name, stl, corner in NEW_PARTS:
+            path = os.path.join(tmp, name)
+            write_stl(path, on_bed(read_stl(stl), turn_z(0.0), 0.0))
             plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
         project.save(out)
     write_settings(out, settings)

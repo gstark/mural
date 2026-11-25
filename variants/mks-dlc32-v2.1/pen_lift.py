@@ -81,7 +81,8 @@ SEAT_ZONE = 1.5                     # above this lift the tube end is out of the
 DOWN_HOLD = SEAT_ZONE + 0.3         # pen down: the servo holds the holder this far above the cone seat
 LIFT_LOAD = DOWN_HOLD + 0.5         # the user clamps the pen here, with its tip on the wall. Pen down
                                     # then presses the tip 0.5 mm further.
-SWITCH_LIFT = 7.0                   # the switch closes near this lift
+SWITCH_LIFT = 6.5                   # the switch closes near this lift. At 6.5 the body stands on the plate and its
+                                    # top is 0.5 mm below the belt guides of the right motor carrier.
 
 # --- MG90S horn, measured on the user's servo (2026-11-24) -----------------------------------------
 # The user has double-arm horns: 30.0 mm end to end. One arm must be cut off at the hub, because at
@@ -174,7 +175,7 @@ SW_X = (SW_HOLE_X - (SW_H - SW_HOLE_LINE), SW_HOLE_X + SW_HOLE_LINE)   # top fac
 # The flag has a flat face up to FLAG_FACE_Y (at pen down) and a 45 degree ramp above it. On the
 # ramp, the roller reaches the operating position SW_PRESS above the top of the flat face.
 FLAG_FACE_Y = 8.5
-SW_ROLLER_Y = FLAG_FACE_Y + SW_PRESS + SWITCH_LIFT       # 16.5
+SW_ROLLER_Y = FLAG_FACE_Y + SW_PRESS + SWITCH_LIFT       # 16.0
 SW_Y = (SW_ROLLER_Y + SW_ROLLER_FROM_END - SW_L, SW_ROLLER_Y + SW_ROLLER_FROM_END)
 SW_WALL_Z = (-117.5, SW_Z[0])
 SW_WALL = (SW_X[0] - 0.5, SW_X[1] + 0.5, STOP_Y, SW_Y[1] + 0.5)   # x0, x1, y0, y1
