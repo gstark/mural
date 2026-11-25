@@ -95,6 +95,7 @@ The rig tests on 2026-11-25 (blue rig, white PLA holder) gave these results:
 - That holder had flat faces on its roof and floor. Below that arm position the sharp end edge of the roof rode on the side of the arm, and above it the roof rode on the round end of the arm. The contact jumped 2.8 mm at the place where the holder stuck. The travel below that position passed 20 of 20 cycles.
 - The holder now has the round lips, so the contact has no jump. With this holder, pen up and pen down worked in 20 of 20 cycles with the rig flat on the desk (wall side down), and in 30 of 30 cycles with the rig upright in its stand, as on a wall. Upright, with the servo scale below, the travel from pen down to pen up was 10.8 mm. The design value is 10.7 mm.
 - Upright and with no pen, the pen-down position changed by up to 1.6 mm between cycles. The arm pushes the holder to pen down, and the holder can then slide on toward the wall through the play of the slot. With a pen and its tip on the back wall of the stand, pen down was within 0.2 mm in each run (135 cycles in 2 sessions, none stuck).
+- In that test the pen was clamped 1.2 mm too deep. At pen down the holder was 1.0 mm above its stop, and the arm pushes it only to 1.7 mm. So the arm did not press the tip on the wall. The load position was then on the floor lip, and the push on the pen moved the holder off the arm. The load position is now under the roof lip, 18° above the stop. This is not tested yet.
 - In a run of 68 cycles with no pause (4.5 minutes, pen fitted), pen down stayed within 0.2 mm. Pen up was 0.3 to 0.4 mm lower in the first 5 cycles after a rest, and then stayed within 0.2 mm.
 - The MG90S of the rig turns 1.29° for each degree of the default pulse range of the ESP32Servo library (544 to 2400 µs): 8.0 µs for each degree of the arm. The camera measured the lift of the holder at 26 servo angles, and the model gave the arm angle for each lift. The firmware now sends 780 to 2220 µs for 0° to 180°, so one degree in the firmware is one degree of the arm. A first value, 1.46, was wrong: the video frames are 18% more zoomed than the still pictures that gave the scale. With that value, pen up was 2 mm too low. A different servo type can have a different scale. After a servo change, measure the pen-up height.
 - The firmware now uses a 16-bit timer for the servo. With the default 10 bits, one step was 19.5 µs, which is 2.4° of the arm.
@@ -102,16 +103,16 @@ The rig tests on 2026-11-25 (blue rig, white PLA holder) gave these results:
 
 So the `mks_dlc32` firmware never pushes into the stop:
 
-- You find the **stop** one time: the servo angle where the holder does not go lower. The board saves it.
+- You find the **stop** one time: the servo angle where the arm holds the holder on its lowest position, so the holder has no play on the arm. The board saves it.
 - Every position is a fixed number of degrees above the stop. The numbers come from `pen_lift.py` (`check/report.txt`).
 
 | Position | Degrees above the stop | Holder above its cone seat |
 |---|---|---|
 | Pen down | 6 | 1.8 mm |
-| Load | 8 | 2.3 mm |
+| Load | 18 | 2.3 mm, with the roof lip on the arm |
 | Pen up | 72 | 12.5 mm |
 
-- After each move, the servo gets no pulses, so it does not hum or heat. The gears of the servo hold the position. The firmware sets the pulse width to 0 for this and keeps the servo attached. A detach and a new attach for each move made the servo go to a wrong angle on the rig.
+- After each move, the servo gets no pulses, so it does not hum or heat. The load position is the exception: there the servo holds, because you push the holder on the arm. The gears of the servo hold the position. The firmware sets the pulse width to 0 for this and keeps the servo attached. A detach and a new attach for each move made the servo go to a wrong angle on the rig.
 - The bottom part has a **stop pad** under the key of the holder. The key lands on it 0.3 mm above the cone seat, in line with the arm. So a command that goes too low pushes on the pad and cannot tilt the holder.
 
 The main build (`esp32dev`) keeps the angle slider of the gear and rack.
@@ -122,15 +123,19 @@ Do this one time, and again after you take the horn off the shaft. The spline ha
 
 1. Take the pen out of the holder.
 2. Open the **Pen** step of the web UI. It shows **Find the stop of the pen holder**.
-3. Press **Lower 5°** and then **Lower 1°** until the holder does not move toward the wall any more. The first step can make a larger move.
-4. Do not go lower after the holder stops. Press **The holder is at its stop**. The holder moves up to pen down.
+3. Move the pen holder along the pen by hand. It has a little play on the arm of the servo, and you feel 2 soft stops. If it has no play, press **Raise 1°** until it has. The first step can make a larger move.
+4. Press **Lower 1°**, and feel the play again. Do this until the play is gone. One degree changes the play by 0.2 mm.
+5. Do not go lower when the play is gone. Press **The holder has no play**. The arm moves up to pen down.
+
+The stop does not need to be exact, because you clamp the pen at the load position after it. An error of 2° moves all positions by 0.4 mm. This method is not tested by hand yet. On the rig, a camera fit gave the stop.
 
 ### Set the pen
 
-1. Press **Load position**.
-2. Put the pen in the holder. Push it until its tip touches the wall, and tighten the bolt.
-3. Press **Pen down** and **Pen up** to try it. Pen down must make a mark, and pen up must clear the wall. **Raise Mural** and **Lower Mural** move the Mural 100 mm for a test on another part of the wall.
-4. Press **The pen is set**.
+1. Press **Load position**. The servo holds this position with power.
+2. Push the pen holder toward the wall until it stops on the arm.
+3. Put the pen in the holder. Push it until its tip touches the wall, and tighten the bolt.
+4. Press **Pen down** and **Pen up** to try it. Pen down must make a mark, and pen up must clear the wall. **Raise Mural** and **Lower Mural** move the Mural 100 mm for a test on another part of the wall.
+5. Press **The pen is set**.
 
 After a restart, the pen step offers **The pen is set** at once, because the stop is saved.
 

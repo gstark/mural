@@ -80,7 +80,10 @@ KEY_STOP_LIFT = 0.3                 # the key rests on its stop pad at this lift
 SEAT_ZONE = 1.5                     # above this lift the tube end is out of the cone ring (side play 0.85 mm)
 DOWN_HOLD = SEAT_ZONE + 0.3         # pen down: the servo holds the holder this far above the cone seat
 LIFT_LOAD = DOWN_HOLD + 0.5         # the user clamps the pen here, with its tip on the wall. Pen down
-                                    # then presses the tip 0.5 mm further.
+                                    # then presses the tip 0.5 mm further. At load the arm is under the
+                                    # roof lip: the push on the pen then puts the holder on the arm. With
+                                    # the arm on the floor lip, the push moved the holder off the arm and
+                                    # the pen came out 1.2 mm too deep (rig test, 2026-11-25).
 SWITCH_LIFT = 6.5                   # the switch closes near this lift. At 6.5 the body stands on the plate and its
                                     # top is 0.5 mm below the belt guides of the right motor carrier.
 
@@ -489,7 +492,7 @@ class Scene:
 
 def cases():
     return [("pen up", LIFT_UP, theta_roof(LIFT_UP)), ("switch, going up", SWITCH_LIFT, theta_roof(SWITCH_LIFT)),
-            ("load", LIFT_LOAD, theta_floor(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
+            ("load", LIFT_LOAD, theta_roof(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
             ("pen down", DOWN_HOLD, theta_floor(DOWN_HOLD)), ("on the stop pad", KEY_STOP_LIFT, theta_floor(KEY_STOP_LIFT))]
 
 
@@ -519,7 +522,7 @@ def check(scene):
                  f"({DOWN_HOLD} mm) and at load ({LIFT_LOAD} mm): the tube end is out of the cone ring there")
     stop = theta_floor(KEY_STOP_LIFT)
     lines.append("firmware (src/pen.cpp), servo degrees above the stop: "
-                 f"pen down {theta_floor(DOWN_HOLD) - stop:.1f}, load {theta_floor(LIFT_LOAD) - stop:.1f}, "
+                 f"pen down {theta_floor(DOWN_HOLD) - stop:.1f}, load {theta_roof(LIFT_LOAD) - stop:.1f} (arm under the roof lip), "
                  f"pen up {theta_roof(LIFT_UP) - stop:.1f}, the arm leaves the slot at "
                  f"{next(a for a in range(30, 91) if lift_roof(a) > 90) - 1 - stop:.0f}")
     lines.append(f"switch: body x {SW_X[0]:.1f}..{SW_X[1]:.1f}, y {SW_Y[0]:.1f}..{SW_Y[1]:.1f}; roller at y {SW_ROLLER_Y:.1f}; "
@@ -564,7 +567,7 @@ def pictures(scene, out_dir, prefix, full=True):
     views = [("down", DOWN_HOLD, theta_floor(DOWN_HOLD),
               f"Pen down: the arm holds the floor, {DOWN_HOLD:.1f} mm above the cone seat. The pen is clamped at LOAD,\n"
               f"so pen down presses the tip {LIFT_LOAD - DOWN_HOLD:.1f} mm further toward the wall."),
-             ("load", LIFT_LOAD, theta_floor(LIFT_LOAD), "LOAD: the user pushes the pen to the wall and tightens the bolt."),
+             ("load", LIFT_LOAD, theta_roof(LIFT_LOAD), "LOAD: the roof lip rests on the arm. The user pushes the pen to the wall\nand tightens the bolt."),
              ("up", LIFT_UP, theta_roof(LIFT_UP), f"Pen up: the tip is {LIFT_UP - LIFT_LOAD:.1f} mm from the wall.")]
     for tag, lift, theta, note in views:
         if not full and tag not in ("down", "up"):

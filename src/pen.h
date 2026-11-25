@@ -43,6 +43,7 @@ class Pen {
     int stopAngle = -1;
     unsigned long lastWriteMs = 0;
     volatile bool pulsesOn = false;
+    volatile bool holdPulses = false;  // keep the pulses on after the move (load position)
     int angleOf(Position position);
 #endif
 };

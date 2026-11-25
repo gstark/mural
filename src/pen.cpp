@@ -12,7 +12,11 @@ namespace {
     // Pen down must stay above the cone seat of the pen guide: after the arm pushed the holder down
     // inside the cone ring, it could not lift it again (rig test, 2026-11-25).
     constexpr int STOP_TO_DOWN = 6;     // pen down: 1.8 mm above the cone seat (report: 6.3)
-    constexpr int STOP_TO_LOAD = 8;     // the user clamps the pen here, 0.5 mm above pen down (report: 8.3)
+    // The user clamps the pen at load, 0.5 mm above pen down, with its tip on the wall. The arm is
+    // under the roof lip there, so a push on the pen toward the wall puts the holder on the arm. With
+    // the arm on the floor lip, that push moved the holder off the arm, and the pen came out 1.2 mm
+    // too deep: pen down did not press the tip on the wall (rig test, 2026-11-25).
+    constexpr int STOP_TO_LOAD = 18;    // report: 18.4
     constexpr int STOP_TO_UP = 72;      // pen up: 12.5 mm above the cone seat (report: 72.2)
     constexpr int STOP_TO_SLOT_END = 88;  // above this the arm leaves the lips (report: 90)
     constexpr int SERVO_MAX = 180;
@@ -101,6 +105,7 @@ void Pen::setRawValue(int rawValue) {
     servo->write(rawValue);
     lastWriteMs = millis();
     pulsesOn = true;
+    holdPulses = false;
     xSemaphoreGive(servoLock);
     currentPosition = rawValue;
 }
@@ -108,7 +113,7 @@ void Pen::setRawValue(int rawValue) {
 // The servo stays attached. A detach and a new attach for each move gave wrong angles in about half
 // of the moves on the test rig (ESP32Servo 3.2.1, 2026-11-25). release() only sets the duty to 0.
 void Pen::idle() {
-    if (!pulsesOn || xSemaphoreTake(servoLock, 0) != pdTRUE) {
+    if (!pulsesOn || holdPulses || xSemaphoreTake(servoLock, 0) != pdTRUE) {
         return;
     }
     if (millis() - lastWriteMs > RELEASE_AFTER_MS) {
@@ -191,6 +196,8 @@ bool Pen::moveTo(Position position) {
     int target = angleOf(position);
     doSlowMove(this, currentPosition, target, slowSpeedDegPerSec);
     currentPosition = target;
+    // At load the user pushes the holder on the arm. The servo must hold against that push.
+    holdPulses = position == Load;
     return true;
 }
 

@@ -15,8 +15,9 @@ interface Props {
 
 // Pen setup for the horn-lift pen mechanism (MKS DLC32 variant).
 //
-// 1. Find the stop: the lowest position of the pen holder. One time for each fit of the servo horn.
-// 2. Set the pen: the holder goes to the load position, and the user pushes the pen to the wall.
+// 1. Find the stop: the arm angle where the pen holder has no play on the arm, because the arm holds it
+//    on its lowest position. One time for each fit of the servo horn.
+// 2. Set the pen: the arm goes to the load position, and the user pushes the holder and the pen to the wall.
 //
 // The firmware keeps every position above the stop. Only the jog buttons can go lower.
 export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }: Props) {
@@ -93,7 +94,7 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
       {showFindStop && (
         <Card
           title="Find the stop of the pen holder"
-          subtitle="Do this one time, and again after you take the servo horn off. Take the pen out. Lower the holder in small steps, and stop when it does not move toward the wall any more."
+          subtitle="Do this one time, and again after you take the servo horn off. Take the pen out."
         >
           <p className="text-sm text-muted">
             To put the horn on the servo: press this button, push the holder to the wall with the arm of the horn in
@@ -102,6 +103,11 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
           <Button variant="secondary" onClick={() => move('fit')} disabled={busy}>
             Horn fitting position
           </Button>
+          <p className="text-sm text-muted">
+            Move the pen holder along the pen by hand. It has a little play on the arm of the servo: you feel 2
+            soft stops. If it has no play, raise the arm until it has. Then lower the arm 1° at a time, and feel
+            the play after each step. Stop at the first step with no play.
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => jog(-5)} disabled={busy}>
               Lower 5°
@@ -118,10 +124,10 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
           </div>
           <p className="text-sm text-muted">
             {angle === null ? 'The first step can make a larger move.' : `Servo angle: ${angle}°`} Do not go lower
-            after the holder stops: the servo then pushes into the stop.
+            when the play is gone: the servo then pushes the holder into its stop.
           </p>
           <Button onClick={saveStop} disabled={busy || angle === null}>
-            The holder is at its stop
+            The holder has no play
           </Button>
           {hasStop && (
             <Button variant="quiet" onClick={() => setFindingStop(false)} disabled={busy}>
@@ -134,7 +140,7 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
       {showSetPen && (
         <Card
           title="Set the pen"
-          subtitle="Move the holder to the load position. Loosen the bolt, push the pen until its tip touches the wall, and tighten the bolt."
+          subtitle="Press Load position. Push the pen holder toward the wall until it stops on the arm of the servo. Loosen the bolt, push the pen in until its tip touches the wall, and tighten the bolt."
         >
           <Button variant="secondary" onClick={() => move('load')} disabled={busy}>
             Load position
