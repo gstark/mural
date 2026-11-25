@@ -21,11 +21,12 @@ namespace {
     // so the travel from the stop to the end of the lips (88 degrees) is around the servo centre (90).
     constexpr int FIT_ANGLE = 45;
     // Pulse widths for 0 and 180 degrees. With the range of ESP32Servo (544 to 2400 us) the MG90S of
-    // the test rig turned 1.46 degrees for each degree (camera measurement, 2026-11-25). This range
-    // is 1 / 1.46 of that, around the 1500 us centre, so one degree here is one degree of the arm.
-    constexpr int SERVO_US_MIN = 864;
-    constexpr int SERVO_US_MAX = 2136;
-    // 0.3 us for each timer step. The default, 10 bits, gives 19.5 us: 2.8 degrees of the arm.
+    // the test rig turned 1.29 degrees for each degree (camera measurement, 2026-11-25): 8.0 us for
+    // each degree of the arm. This range is 8.0 us for each degree around the 1500 us centre, so
+    // one degree here is one degree of the arm.
+    constexpr int SERVO_US_MIN = 780;
+    constexpr int SERVO_US_MAX = 2220;
+    // 0.3 us for each timer step. The default, 10 bits, gives 19.5 us: 2.4 degrees of the arm.
     constexpr int SERVO_TIMER_BITS = 16;
     constexpr unsigned long RELEASE_AFTER_MS = 600;   // no servo pulses this long after the last write
     // setRawValue() runs in the web server task and idle() runs in loop().

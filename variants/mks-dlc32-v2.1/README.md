@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place o
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig, with the rig flat on the desk. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig with the rig flat on the desk, and in 30 of 30 cycles with the rig upright. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
 
 ## V2.1 and V2.2
 
@@ -93,10 +93,12 @@ The rig tests on 2026-11-25 (blue rig, white PLA holder) gave these results:
 - The servo must not push the holder down inside the cone seat, which is the last 1.5 mm of the travel. After such a push, the arm cannot lift the holder again. The arm pushes 15 mm beside the tube, and that tilts and jams a holder that cannot go lower. A hand on the tube frees it at once.
 - With the first holder, pen up was not reliable. In 1 of 4 to 1 of 2 moves, the holder stopped about 6 mm above the seat, and the servo could not lift it further. The speed of the move made no difference. The arm then pointed straight at the pen.
 - That holder had flat faces on its roof and floor. Below that arm position the sharp end edge of the roof rode on the side of the arm, and above it the roof rode on the round end of the arm. The contact jumped 2.8 mm at the place where the holder stuck. The travel below that position passed 20 of 20 cycles.
-- The holder now has the round lips, so the contact has no jump. With this holder, pen up and pen down worked in 20 of 20 cycles (rig flat on the desk, wall side down). Pen up was 11.5 to 12.2 mm above the lowest position. The design value is 12.2 mm.
-- The MG90S of the rig turns 1.46° for each degree of the default pulse range of the ESP32Servo library (544 to 2400 µs). The camera measured the lift of the holder at 26 servo angles, and the model gave the arm angle for each lift. The firmware now sends 864 to 2136 µs for 0° to 180°, so one degree in the firmware is one degree of the arm. A different servo type can have a different scale. After a servo change, measure the pen-up height.
-- The firmware now uses a 16-bit timer for the servo. With the default 10 bits, one step was 19.5 µs, which is 2.8° of the arm.
-- The first holder was tested before the scale was known. Its pen-up move turned the arm about 100°, not 69°. So the cause of its fault is not certain.
+- The holder now has the round lips, so the contact has no jump. With this holder, pen up and pen down worked in 20 of 20 cycles with the rig flat on the desk (wall side down), and in 30 of 30 cycles with the rig upright in its stand, as on a wall. Upright, with the servo scale below, the travel from pen down to pen up was 10.8 mm. The design value is 10.7 mm.
+- Upright and with no pen, the pen-down position changed by up to 1.6 mm between cycles. The arm pushes the holder to pen down, and the holder can then slide on toward the wall through the play of the slot. With a pen and its tip on the back wall of the stand, pen down was within 0.2 mm in each run (135 cycles in 2 sessions, none stuck).
+- In a run of 68 cycles with no pause (4.5 minutes, pen fitted), pen down stayed within 0.2 mm. Pen up was 0.3 to 0.4 mm lower in the first 5 cycles after a rest, and then stayed within 0.2 mm.
+- The MG90S of the rig turns 1.29° for each degree of the default pulse range of the ESP32Servo library (544 to 2400 µs): 8.0 µs for each degree of the arm. The camera measured the lift of the holder at 26 servo angles, and the model gave the arm angle for each lift. The firmware now sends 780 to 2220 µs for 0° to 180°, so one degree in the firmware is one degree of the arm. A first value, 1.46, was wrong: the video frames are 18% more zoomed than the still pictures that gave the scale. With that value, pen up was 2 mm too low. A different servo type can have a different scale. After a servo change, measure the pen-up height.
+- The firmware now uses a 16-bit timer for the servo. With the default 10 bits, one step was 19.5 µs, which is 2.4° of the arm.
+- The first holder was tested before the scale was known. Its pen-up move turned the arm about 89°, not 69°. So the cause of its fault is not certain.
 
 So the `mks_dlc32` firmware never pushes into the stop:
 
@@ -146,7 +148,7 @@ curl -X POST -d position=load $B/penTo      # up, load or down
 curl -X POST -d angle=90 $B/setServo        # raw angle
 ```
 
-With the horn on the tooth of the model, the stop is at about 21° and pen up is at 90°. On the blue test rig the stop is at 17°. Above 88° over the stop, the arm leaves the lips.
+With the horn on the tooth of the model, the stop is at about 21° and pen up is at 90°. On the blue test rig the stop is at 26°. Above 88° over the stop, the arm leaves the lips.
 
 ### Optional switch
 
