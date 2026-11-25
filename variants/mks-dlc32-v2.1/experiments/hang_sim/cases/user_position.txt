@@ -1,0 +1,4 @@
+user EI0.03 hook0.003 bot_x=0.04475 EI_edge=0.03 hook_y=0.003 t_settle=14
+user EI0.03 hook0.020 bot_x=0.04475 EI_edge=0.03 hook_y=0.020 t_settle=14
+user EI0.10 hook0.003 bot_x=0.04475 EI_edge=0.10 hook_y=0.003 t_settle=14
+user EI0.10 hook0.020 bot_x=0.04475 EI_edge=0.10 hook_y=0.020 t_settle=14

@@ -1,0 +1,5 @@
+name	parameters	bottom_left	bottom_right	top_left	top_right	pen_gap	pitch_deg	roll_deg	wall_top_N	wall_bottom_N	speed    (gaps in mm, + pitch = bottom away from the wall)
+user EI0.03 hook0.003	bot_x=0.04475 EI_edge=0.03 hook_y=0.003 t_settle=14	7.065	9.800	-0.000	2.735	2.712	4.103	-50.149	0.614	0.000	0.00365
+user EI0.03 hook0.020	bot_x=0.04475 EI_edge=0.03 hook_y=0.02 t_settle=14	3.464	4.757	-0.000	1.294	1.306	2.024	-50.444	0.335	0.000	0.00418
+user EI0.10 hook0.003	bot_x=0.04475 EI_edge=0.1 hook_y=0.003 t_settle=14	9.295	15.118	-0.000	5.823	4.680	5.329	-49.471	0.645	0.000	0.00303
+user EI0.10 hook0.020	bot_x=0.04475 EI_edge=0.1 hook_y=0.02 t_settle=14	3.377	7.961	-0.000	4.584	2.935	2.032	-51.794	0.363	0.000	0.00514

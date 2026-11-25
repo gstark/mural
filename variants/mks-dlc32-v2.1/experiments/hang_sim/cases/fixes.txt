@@ -1,0 +1,18 @@
+base 0.03 bot_x=0.6095 EI_edge=0.03
+low_on_wall_1000 0.03 bot_x=0.6095 EI_edge=0.03 drop=1.0
+hook_spacer_20 0.03 bot_x=0.6095 EI_edge=0.03 hook_y=0.020
+hook_spacer_41 0.03 bot_x=0.6095 EI_edge=0.03 hook_y=0.041
+trim_com_44 0.03 bot_x=0.6095 EI_edge=0.03 com_y=0.044
+trim_com_47 0.03 bot_x=0.6095 EI_edge=0.03 com_y=0.047
+trim_com_50 0.03 bot_x=0.6095 EI_edge=0.03 com_y=0.050
+pulley_30_com_34.5 0.03 bot_x=0.6095 EI_edge=0.03 pulley_y=0.030 com_y=0.0345
+pulley_20_com_28.5 0.03 bot_x=0.6095 EI_edge=0.03 pulley_y=0.020 com_y=0.0285
+base 0.10 bot_x=0.6095 EI_edge=0.10
+low_on_wall_1000 0.10 bot_x=0.6095 EI_edge=0.10 drop=1.0
+hook_spacer_20 0.10 bot_x=0.6095 EI_edge=0.10 hook_y=0.020
+hook_spacer_41 0.10 bot_x=0.6095 EI_edge=0.10 hook_y=0.041
+trim_com_44 0.10 bot_x=0.6095 EI_edge=0.10 com_y=0.044
+trim_com_47 0.10 bot_x=0.6095 EI_edge=0.10 com_y=0.047
+trim_com_50 0.10 bot_x=0.6095 EI_edge=0.10 com_y=0.050
+pulley_30_com_34.5 0.10 bot_x=0.6095 EI_edge=0.10 pulley_y=0.030 com_y=0.0345
+pulley_20_com_28.5 0.10 bot_x=0.6095 EI_edge=0.10 pulley_y=0.020 com_y=0.0285

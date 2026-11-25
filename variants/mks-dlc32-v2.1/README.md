@@ -364,6 +364,37 @@ Test prints live in `experiments/`, one folder per test, apart from the parts of
 - `experiments/pen_lift/`: the test rig for the new [pen mechanism](#pen-mechanism) (below).
 - `experiments/belt_loop_test/`: a belt loop test array for M3 thumb screws (OpenSCAD).
 
+### Hang simulation
+
+`experiments/hang_sim/` holds a MuJoCo model of the Mural on the wall. It answers why the first print hung with its top edge on the wall and its bottom edge 8 to 11 mm away, and where the pulleys must be.
+
+- `hang_sim.py` is the model. The bot is one rigid body, the wall is a contact surface, and each belt is a chain of links that bends easily over its flat side and is stiff over its edge. Its header lists the measured and the estimated inputs.
+- `cases/` holds the case lists and `results/` the result tables. `uv run hang_sim.py cases/pulley_distance.txt` runs one list again.
+- `plots.py` makes the 2 charts from the tables.
+- `mass_model.py` prints the volume and the centre of each printed part, for the centre of mass.
+
+Results:
+
+- The weight is not the cause. The centre of mass is 39 to 42 mm from the wall, and the belt is at 41 mm. With the belt as a string, the model hangs flat.
+- The belt is the cause. It is stiff over its edge. It leaves the pulley 41 mm from the wall and reaches the hook at the wall, so it runs at an angle and turns the Mural. With an edge stiffness of 0.03 to 0.10 N·m², the model gives a gap of 6 to 12 mm at the bottom edge. The measurement was 8 and 11 mm.
+- With the belt 25 to 28 mm from the wall, the model hangs flat at 400 mm and at 1000 mm below the hooks. With the motors on the bottom plate (9 mm), the top edge falls away by 5 to 10 mm.
+
+![Gap at the bottom edge by centre of mass](experiments/hang_sim/gap_by_center_of_mass.png)
+
+![Gap at the pen by pulley distance](experiments/hang_sim/pen_gap_by_pulley_distance.png)
+
+Limits: the edge stiffness of the belt is an estimate, and the model is not checked on the wall with the new parts.
+
+The belt is a Zeelo GT2 belt, 6 mm wide, rubber with fiberglass cords. No data sheet gives its stiffness. Three sources bound the stretch stiffness, and the edge stiffness follows from it as stretch stiffness × width² / 12:
+
+| Source | Stretch stiffness | Edge stiffness |
+|---|---|---|
+| Generic GT2 data sheet (Handson Technology): breaking strength 56 kg, and glass cords break at 3 to 4.5% strain | 12 to 18 kN | 0.03 to 0.05 N·m² |
+| The firmware's `belt_elongation_coefficient`, 5e-5 per N | 20 kN | 0.04 to 0.06 N·m² |
+| Gates table for a 2 mm pitch belt, scaled to 6 mm | 24 kN | 0.05 to 0.07 N·m² |
+
+All 3 are inside the simulated range of 0.03 to 0.10 N·m². The pulleys have 16 teeth (10.2 mm pitch diameter).
+
 ### Pen mechanism test rig
 
 `experiments/pen_lift/pen_lift.3mf` holds the corner of the bottom part with the servo posts, the pen guide and the switch mount (72 × 70 × 36 mm), and the new pen holder. Print it to try the mechanism without printing the whole bottom. It uses `pen_lift.py`, the same code as the build.
