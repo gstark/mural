@@ -27,6 +27,7 @@ import pen_lift as P  # noqa: E402
 
 def main():
     bottom, _cover, others = E.load_sources()
+    others, _moved = E.lower_motors(others)
     print("Building the parts...")
     holder = P.make_holder(others[P.PEN_HOLDER])
     rig = P.one_solid(P.local_area(P.modify_bottom(E.modify_bottom(bottom))), "rig")

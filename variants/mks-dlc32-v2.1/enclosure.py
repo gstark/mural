@@ -29,8 +29,9 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     have room below the motor connectors of the board. The bottom and the cover are split at one
     plane and the gap is filled with their cross-section. The board bay and everything in it move
     up by the same amount; the servo, the pen and the motors stay where they are.
-  * Adds a belt output channel to both motor carriers (OUTPUT_CHANNEL), like the upstream input
-    tunnel, so the belt leaves the pulley in line.
+  * Moves both motors MOTOR_DROP toward the wall, so the belts leave the bot about 27 mm from the
+    wall: shorter motor posts on the carriers, no belt tunnel on top of them, and belt slots in the
+    bottom part. The reason is in experiments/hang_sim.
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).
@@ -173,21 +174,41 @@ SERVO_POSTS = [
 
 SERVO_AXIS_XY = (72.641, 9.5)       # the servo shaft, along z
 
-# Belt output channel on the motor carriers. The belt comes in through the upstream tunnel (2 walls
-# 1.9 mm thick, 3.1 mm gap, capped at the top), wraps the motor pulley and leaves along a single
-# wall, so it can wander off the pulley. OUTPUT_CHANNEL adds a second wall and a cap, with the same
-# gap and thickness as the input tunnel, from below the pulley to the plate edge. Values are for the
-# right carrier in STEP axes; the left carrier is its mirror about x = CARRIER_MIRROR_X.
+# Motors closer to the wall. The belt is stiff edgewise and the wall hooks hold it at the wall, so a
+# belt that leaves the bot far from the wall turns the bot: with the belt 41 mm from the wall, the
+# bottom edge hangs 8 to 11 mm off the wall (measured 2026-11-23, reproduced in experiments/hang_sim).
+# The simulation gives a flat bot with the belt 25 to 28 mm from the wall. So the motors, with
+# their pulleys, come MOTOR_DROP toward the wall: the belt centre goes from y 35 to y 22, which is
+# 28 mm from the wall face (y -6). One mm more would put the belt 0.5 mm above the pen switch.
+#   * The carrier plate stays where it is, because the pen mechanism is under the right carrier.
+#     The motor posts get shorter, and the pulley hangs through the opening that the plate has.
+#   * The belt now runs under the carrier plate, so the upstream belt tunnel and exit wall on top of
+#     the plate are removed, and the bottom part gets one slot for each belt strand: through the
+#     top rim for the strand on the inner side of the pulley, and through the side wall for the
+#     strand that leaves below the pulley. The slot height also cuts 0.5 mm off the top of the
+#     switch mount wall, where the first strand passes over it.
+#   * The homing bolt ears on both sides of the bottom part come down by the same amount, so the
+#     belt loop meets its homing bolt at the same place as before.
+# Values are for the right motor in STEP axes; the left side is the mirror about x = CARRIER_MIRROR_X.
 CARRIER_MIRROR_X = 45.0
-OUTPUT_CHANNEL = [
-    (80.3, 82.2, -129.5, -117.0),   # the existing exit wall (x 80.3-82.2, ends at z -117), continued
-    (85.3, 86.7, -126.0, -112.0),   # new outer wall, 3.1 mm from it; the plate corner rounds off below -126,
-                                    # and the bottom part is 0.6 mm outside x 86.7
-    (80.3, 86.7, -126.0, -112.0),   # cap over both walls (y range CHANNEL_CAP_Y)
-]
-CHANNEL_WALL_Y = (29.0, 38.2)       # from inside the plate (top at y 30.25) to the top of the exit wall
-CHANNEL_CAP_Y = (38.2, 40.3)        # as the input tunnel's cap
-
+MOTOR_DROP = 13.0
+BELT_CENTRE_Y0 = 35.0               # upstream belt centre: measured 41 mm from the wall face
+MOTOR_XZ = (89.75, -104.0)          # right motor axis
+CARRIER_PLATE_TOP_Y = 30.3
+CARRIER_POST_R = 6.5                # the upstream posts are 10 mm in diameter
+CARRIER_POSTS = [(74.25, -88.5), (105.25, -88.5), (74.25, -119.5)]   # (x, z); the fourth motor screw has no post
+MOTOR_SEAT_Y = 49.3                 # upstream: the motor face rests on the posts here
+BELT_PITCH_R = 5.09                 # GT2 16 tooth pulley: 32 mm pitch circumference (the firmware has 10.15 mm diameter)
+BELT_Y = (BELT_CENTRE_Y0 - MOTOR_DROP - 3.0, BELT_CENTRE_Y0 - MOTOR_DROP + 3.0)   # the 6 mm belt after the drop
+BELT_T = 1.5
+BELT_SLOT_W = 3.1                   # as the gap of the upstream belt tunnel
+BELT_SLOT_Y = (BELT_Y[0] - 1.5, BELT_Y[1] + 1.5)
+TOP_RIM_Z = (-134.0, -126.5)        # cut range through the top rim (wall z -133.25..-127.0 at the slot)
+SIDE_WALL_X = (118.5, 122.5)        # cut range through the right side wall (x 119.0..122.0)
+HOMING_EAR = (122.0, 131.0, -119.0, -99.0)   # x0, x1, z0, z1: the homing bolt ear outside the right side wall
+TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
+SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
+SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
 
 # Longer base: the plane and the added length. The plane is just below the cover's lower screw tubes
 # (centre z -64.3, radius 5) and at the top of the servo (z -69.3). Only the plate and the cover
@@ -583,24 +604,90 @@ def modify_bottom(b):
     return b
 
 
-def output_channel(mirror):
-    """The added walls and cap of the belt output channel, for the right carrier or (mirror) the left."""
-    pieces = []
-    for i, (x0, x1, z0, z1) in enumerate(OUTPUT_CHANNEL):
-        if mirror:
-            x0, x1 = 2 * CARRIER_MIRROR_X - x1, 2 * CARRIER_MIRROR_X - x0
-        y0, y1 = CHANNEL_CAP_Y if i == len(OUTPUT_CHANNEL) - 1 else CHANNEL_WALL_Y
-        pieces.append(box(x0, y0, z0, x1, y1, z1))
-    return fuse_many(pieces)
+def _side(x0, x1, mirror):
+    return (2 * CARRIER_MIRROR_X - x1, 2 * CARRIER_MIRROR_X - x0) if mirror else (x0, x1)
 
 
 def make_carrier(carrier, mirror):
-    """The upstream motor carrier with the belt output channel, in the upstream STEP axes."""
-    c = fuse_many([carrier, output_channel(mirror)])
-    parts = list(solids(c))
+    """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate as it is,
+    the three motor posts shorter by MOTOR_DROP, and nothing else above the plate."""
+    c = shorten(carrier, 1, CARRIER_PLATE_TOP_Y + 1.0, MOTOR_DROP)
+    posts = []
+    for x, z in CARRIER_POSTS:
+        x = 2 * CARRIER_MIRROR_X - x if mirror else x
+        posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
+    above = cut(box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG), fuse_many(posts))
+    c = cut(c, above)
+    parts = [p for p in solids(c) if volume(p) > 1.0]
     if len(parts) != 1:
-        raise SystemExit(f"motor carrier: {len(parts)} solids after adding the output channel")
+        raise SystemExit(f"motor carrier: {len(parts)} solids after the motor drop")
     return parts[0]
+
+
+def is_motor_part(s):
+    """True for the upstream solids of a motor unit (motor, shaft, pulley, screws), which move with MOTOR_DROP."""
+    x0, y0, z0, x1, y1, z1 = bbox(s)
+    if y0 < 23.5 or abs(y0 - 27.3) < 0.2:      # below the motor shaft, or a carrier (the STEP has 3 of them)
+        return False
+    xc, zc = (x0 + x1) / 2, (z0 + z1) / 2
+    mx, mz = MOTOR_XZ
+    return abs(zc - mz) < 28 and (abs(xc - mx) < 22 or abs(xc - (2 * CARRIER_MIRROR_X - mx)) < 22)
+
+
+def lower_motors(others):
+    """(solids, mask): the upstream solids with both motor units moved MOTOR_DROP toward the wall,
+    in the same order, and which of them moved."""
+    mask = [is_motor_part(s) for s in others]
+    return [translate(s, dy=-MOTOR_DROP) if m else s for s, m in zip(others, mask)], mask
+
+
+def lower_homing_ears(b):
+    """The bottom part with both homing bolt ears MOTOR_DROP closer to the wall."""
+    x0, x1, z0, z1 = HOMING_EAR
+    for mirror in (False, True):
+        a, c = _side(x0, x1, mirror)
+        zone = box(a, -BIG, z0, c, BIG, z1)
+        ear = common(b, zone)
+        if volume(ear) < 100.0:
+            raise SystemExit("homing ear not found")
+        b = fuse_many([cut(b, zone), translate(ear, dy=-MOTOR_DROP)])
+    return b
+
+
+def belt_paths(mirror, slot):
+    """The two belt strands at one motor, as boxes: the strand on the inner side of the pulley, up to
+    the top edge, and the strand below the pulley, out to the side. slot=True gives the slots to
+    cut through the top rim and the side wall of the bottom part."""
+    mx, mz = MOTOR_XZ
+    w = BELT_SLOT_W if slot else BELT_T
+    y0, y1 = BELT_SLOT_Y if slot else BELT_Y
+    xa, zb = mx - BELT_PITCH_R, mz + BELT_PITCH_R
+    if slot:
+        up = (xa - w / 2, xa + w / 2, TOP_RIM_Z[0], mz)       # the rim, and all that is in the way inside
+        side = (mx, SIDE_WALL_X[1], zb - w / 2, zb + w / 2)
+    else:
+        up = (xa - w / 2, xa + w / 2, TOP_RIM_Z[0], mz)
+        side = (mx, SIDE_WALL_X[1], zb - w / 2, zb + w / 2)
+    out = []
+    for x0, x1, z0, z1 in (up, side):
+        x0, x1 = _side(x0, x1, mirror)
+        out.append(box(x0, y0, z0, x1, y1, z1))
+    if slot:
+        # round mouths on the outer faces: a box over the mouth, less one cylinder on each side
+        r = SLOT_MOUTH_R
+        fx = lambda x: 2 * CARRIER_MIRROR_X - x if mirror else x
+        zf, xf = TOP_RIM_FACE_Z, SIDE_WALL_FACE_X
+        a0, a1 = _side(xa - w / 2 - r, xa + w / 2 + r, mirror)
+        mouth = box(a0, y0, zf - 1.0, a1, y1, zf + r)
+        for x in (xa - w / 2 - r, xa + w / 2 + r):
+            mouth = cut(mouth, ycyl(fx(x), zf + r, r, y0 - 1, y1 + 1))
+        out.append(mouth)
+        b0, b1 = _side(xf - r, xf + 1.0, mirror)
+        mouth = box(b0, y0, zb - w / 2 - r, b1, y1, zb + w / 2 + r)
+        for z in (zb - w / 2 - r, zb + w / 2 + r):
+            mouth = cut(mouth, ycyl(fx(xf - r), z, r, y0 - 1, y1 + 1))
+        out.append(mouth)
+    return out
 
 
 def find_carriers(others):
@@ -612,8 +699,8 @@ def find_carriers(others):
 
 
 def carrier_in_plate_axes(c):
-    """Move a carrier into the axes of the upstream plate mesh ("black parts.3mf"): the STEP axes,
-    moved so that the bounding box is centred on the origin. The channel stays inside the box."""
+    """Move a carrier so that its bounding box is centred on the origin, as the upstream plate mesh
+    ("black parts.3mf") has it."""
     x0, y0, z0, x1, y1, z1 = bbox(c)
     return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
 
@@ -787,12 +874,18 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(STL_OUT, exist_ok=True)
     bottom, cover, others = load_sources()
+    others, motor_mask = lower_motors(others)
     import pen_lift   # imports this module, so it cannot be imported at the top
 
     print("Loading the mks-dlc32 bottom + modifying it...")
     new_bottom = modify_bottom(load_upstream_bottom())
     print("Adding the horn-lift pen mechanism...")
     new_bottom = pen_lift.modify_bottom(new_bottom)
+    print("Cutting the belt slots...")
+    new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True)))
+    new_bottom = lower_homing_ears(new_bottom)
+    if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
+        raise SystemExit("the bottom part is not one solid after the motor drop")
     holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
     print("Widening + shortening the cover...")
     new_cover = modify_cover(cover)
@@ -817,22 +910,35 @@ def main():
     clashes = check(env, targets)
 
     left_carrier, right_carrier = find_carriers(others)
-    channels = {"left output channel": output_channel(True), "right output channel": output_channel(False)}
-    channel_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
-    for i, s in enumerate(others):
-        y0, y1 = bbox(s)[1], bbox(s)[4]
-        if abs(y0 - 27.3) < 0.2 and abs(y1 - 49.3) < 0.2:
-            continue  # a motor carrier; the STEP has a second version of the left one in the same place
-        channel_targets[f"upstream solid #{i}"] = s
-    print("Checking the belt output channels against the enclosure and the upstream parts...")
-    clashes += check(channels, channel_targets)
     new_carriers = {"left_motor_carrier": make_carrier(left_carrier, True),
                     "right_motor_carrier": make_carrier(right_carrier, False)}
+    motor_parts = [x for x, m in zip(others, motor_mask) if m]
+    moving = {"left belt strands": compound(belt_paths(True, False)), "right belt strands": compound(belt_paths(False, False)),
+              "motors, shafts and pulleys": compound(motor_parts)}
+    motor_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
+    for i, x in enumerate(others):
+        if motor_mask[i] or x is left_carrier or x is right_carrier or i == pen_lift.PEN_HOLDER:
+            continue
+        y0, y1 = bbox(x)[1], bbox(x)[4]
+        if abs(y0 - 27.3) < 0.2 and abs(y1 - 49.3) < 0.2:
+            continue  # the STEP has a second version of the left motor carrier in the same place
+        if i in pen_lift.NOT_OBSTACLES:
+            continue  # upstream parts that this variant does not use
+        motor_targets[f"upstream solid #{i}"] = x
+    print("Checking the lower motors and the belt strands against the enclosure and the upstream parts...")
+    clashes += check(moving, motor_targets)
+    for name, c in new_carriers.items():
+        # the motors rest on the posts, and the upstream model has screw markers 0.1 mm inside them
+        ov = volume(common(moving["motors, shafts and pulleys"], c))
+        if ov > 1.0:
+            clashes.append(Clash("motors, shafts and pulleys", name, ov, 0.0, "overlap with the carrier"))
     for name, c in new_carriers.items():
         write_stl(carrier_in_plate_axes(c), os.path.join(STL_OUT, f"{name}.stl"))
-    render([(new_carriers["right_motor_carrier"], (0.45, 0.6, 0.95), 1), (output_channel(False), (0.95, 0.35, 0.25), 1)],
-           os.path.join(OUT, "carrier_output_channel.png"), "iso",
-           "Right motor carrier: belt output channel (red) below the pulley")
+    red, blue_m = (0.95, 0.35, 0.25), (0.45, 0.6, 0.95)
+    render([(new_bottom, (0.85, 0.85, 0.85), 1), (new_carriers["left_motor_carrier"], blue_m, 1), (new_carriers["right_motor_carrier"], blue_m, 1),
+            (compound(motor_parts), (0.55, 0.55, 0.6), 0.5), (compound(belt_paths(True, False) + belt_paths(False, False)), red, 1)],
+           os.path.join(OUT, "motor_drop.png"), "iso",
+           f"Motors {MOTOR_DROP:.0f} mm closer to the wall: carriers (blue), belt strands (red)")
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
@@ -862,6 +968,7 @@ def main():
         "MKS DLC32 V2.1 enclosure report",
         f"bottom: upstream mks-dlc32; cover widened {COVER_WIDEN_D} mm each side, {COVER_SHORTEN_DZ} mm shorter",
         f"base: {BASE_STRETCH} mm longer at z {BASE_STRETCH_Z}; the board bay is {BASE_STRETCH} mm higher than the values below",
+        f"motors: {MOTOR_DROP} mm closer to the wall; belt centre at y {sum(BELT_Y) / 2:.1f}, {sum(BELT_Y) / 2 + 6.0:.1f} mm from the wall face",
         f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (STEP bottom {volume(bottom)/1000:.1f})",
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",

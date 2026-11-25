@@ -21,11 +21,23 @@ constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
 // Effective diameter of the pulley+belts. Settable from the UI (see Movement::setPulleyDiameter);
 // this is only the starting value. Use EStep calibration to refine it.
 constexpr double defaultDiameter = 10.14926;          // [mm]
+#if defined(BOARD_MKS_DLC32)
+// variants/mks-dlc32-v2.1: the motors are 13 mm closer to the wall (MOTOR_DROP in enclosure.py).
+constexpr double midPulleyToWall = 28.0;    // (Height) distance from mid of pulley to wall [mm].
+#else
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
+#endif
 constexpr float beltPulseMM = 5.0;          // One "pulse" on the Retract Belts screen.
+#if defined(BOARD_MKS_DLC32)
+// variants/mks-dlc32-v2.1: the belt leaves through a slot in the top rim and goes around the rim
+// corner to the homing bolt: 29 mm inside + 48 mm outside. Calculated from the model, not measured
+// on printed parts yet.
+constexpr float homedStepOffsetMM = 77.0;   // Length of fully retracted belt hitting stop screw. [mm]
+#else
 constexpr float homedStepOffsetMM = 40.0;   // Length of fully retracted belt hitting stop screw.
                                             // Measured from outer edge of screw to the point
                                             // of tangency between belt and pulley. [mm]
+#endif
 constexpr double mass_bot = 0.55;   // Mass of the mural bot [kg].
 constexpr double g_constant = 9.81; // Earth's gravitational acceleration constant [m/s^2]. Please adjust when running Mural on other planets!
 constexpr double pulleyAxisDistance = 89.50;  // [mm] Distance between the two pulley axes.
