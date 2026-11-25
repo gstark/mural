@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place o
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24: the model passes its interference check, but the new parts are not printed or tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed in PETG and tested on 2026-11-25: the pen holder reaches the full travel, but the servo does not move it reliably yet. The cause is not found, so do not print the full build for the pen mechanism yet.
 
 ## V2.1 and V2.2
 
@@ -76,6 +76,10 @@ Do these steps before you mount the motor carriers. The board must run, because 
 6. Hold the pen holder about 17 mm above its seat. The slot in the key is then level with the arm end. Turn the horn back toward the wall until the arm end is in the slot, between the roof and the floor.
 7. Let the pen holder down. It must slide freely and come to rest on the arm.
 8. Switch the power on and press **Park Servo**. The pen holder goes to pen up: the step on the tube, where it gets thicker, is then about 15 mm above the top of the pen guide.
+
+Do not take the horn off the shaft to get the pen holder in. If the key of the holder hits the arm in step 5, the arm is not far enough away: do step 4 again. A horn that goes back on with the arm end in the slot sits on the tooth for the height of the holder at that moment, not on the tooth for 90°. The holder then reaches its seat much too early, and the servo stalls against it. Use the check in step 8 to find this fault.
+
+With the power on, you can do step 4 and step 6 from a terminal: `curl -X POST -d angle=120 http://mural.local/setServo` moves the arm away, and `angle=90` turns it into the slot.
 
 Then mount the motor carriers, as in the main guide. The key of the holder is wider than the opening between the carriers, so the holder cannot come out after that. To take it out, remove a carrier.
 
@@ -257,7 +261,7 @@ The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_
 
 ### Pen servo
 
-In Tools, **Park Servo** moves the servo to 90°, the pen-up angle. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high. `/setServo` works only on the top distance and pen calibration screens.
+In Tools, **Park Servo** moves the servo to 90°, the pen-up angle. From a terminal: `curl -X POST -d angle=70 $B/setServo`. Use a JST-XH plug on the Probe connector. Dupont housings on JST-XH pins sit too high and lose contact: on 2026-11-24 they caused a servo that moved for some commands and not for others. `/setServo` works only on the top distance and pen calibration screens.
 
 A smaller angle moves the pen toward the wall. See [Pen mechanism](#pen-mechanism) for the angles and their limits.
 
@@ -363,8 +367,6 @@ Test prints live in `experiments/`, one folder per test, apart from the parts of
 ### Pen mechanism test rig
 
 `experiments/pen_lift/pen_lift.3mf` holds the corner of the bottom part with the servo posts, the pen guide and the switch mount (72 × 70 × 36 mm), and the new pen holder. Print it to try the mechanism without printing the whole bottom. It uses `pen_lift.py`, the same code as the build.
-
-The rig parts differ from the build in one point: they have a fin with 2 holes on the pen holder, and holes through the block behind the pen guide and the bottom plate. These are for a fallback test with a spring (0.4 mm wire, 5 mm outside diameter, 30 mm long, on 2 M2 × 10 screws), if the pen is not steady at pen down without one. The build does not have them.
 
 The test must show these points:
 

@@ -11,9 +11,6 @@
 Print it with the new pen holder to try the horn lift without printing the whole bottom. The rig
 and the holder come from pen_lift.py, the same code that enclosure.py uses for the build.
 
-The rig is built with spring=True: it has the fin on the holder and the holes for a spring, which
-the build does not have. Use them only if the pen is not steady at pen down without a spring.
-
 Run:  uv run variants/mks-dlc32-v2.1/experiments/pen_lift/pen_lift_rig.py
 Out:  pen_lift_rig.stl (floor on the bed), pen_holder.stl (upright, wall end on the bed),
       check_*.png and report.txt, in this folder. Then make_pen_lift_3mf.py builds pen_lift.3mf.
@@ -31,9 +28,9 @@ import pen_lift as P  # noqa: E402
 def main():
     bottom, _cover, others = E.load_sources()
     print("Building the parts...")
-    holder = P.make_holder(others[P.PEN_HOLDER], spring=True)
-    rig = P.one_solid(P.local_area(P.modify_bottom(E.modify_bottom(bottom), spring=True)), "rig")
-    scene = P.Scene(rig, holder, others, spring=True)
+    holder = P.make_holder(others[P.PEN_HOLDER])
+    rig = P.one_solid(P.local_area(P.modify_bottom(E.modify_bottom(bottom))), "rig")
+    scene = P.Scene(rig, holder, others)
     lines, worst = P.check(scene)
 
     E.write_stl(P.upright(holder), os.path.join(HERE, "pen_holder.stl"))

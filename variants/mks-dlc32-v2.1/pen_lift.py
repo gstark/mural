@@ -17,11 +17,6 @@ works (guide bore, gear bore on the servo spline, rack mesh). This design has no
   * Pen down is a cone seat: the end of the tube is a cone, and a matching cone ring at the bottom
     of the guide bore centres it. The loose tube is free in the bore when it is up, and centred
     when it is down.
-  * The build has no spring. The test rig still has the parts for one (spring=True: a fin on the
-    holder, holes through the block behind the pen guide and the plate, an anchor groove), as a
-    fallback test if the pen is not steady at pen down. The slot is SLOT_H high for the 4 mm arm
-    end, so with a spring the arm can float in the slot while the spring holds the holder in its
-    seat. Remove the spring code when the rig test shows that no spring is necessary.
   * The tube is 19.6 mm in the 21.3 mm guide bore, so a print error of 0.3 mm on both cannot bind it.
   * A KW12-3 roller lever switch closes when the holder is more than about SWITCH_LIFT up. The lever
     does not touch the holder at pen down, so it adds no friction there.
@@ -72,7 +67,7 @@ CARRIER_Y = 27.3                    # underside of the motor carrier plates
 LIFT_UP = 12.5                      # pen up
 LIFT_LOAD = 4.0                     # the user clamps the pen here
 SWITCH_LIFT = 7.0                   # the switch closes near this lift
-DOWN_HOLD = 0.5                     # without a spring, the servo holds pen down this far above the seat,
+DOWN_HOLD = 0.5                     # the servo holds pen down this far above the seat,
                                     # so it does not push against the seat and stall
 
 # --- MG90S horn, measured on the user's servo (2026-11-24) -----------------------------------------
@@ -133,21 +128,9 @@ FLAG_RAMP = 4.0                     # 45 degree ramp above the flat face, this l
 FLAG_LEAD_IN = 4.0                  # 45 degree chamfer at the wall end, so the flag pushes the roller of a
                                     # fitted switch aside when the holder is put in from above
 
-# Spring parts: only with spring=True (the test rig).
-SPRING_X, SPRING_Z = 53.2, -120.5   # spring axis, along y
-FIN_X = (52.0, 54.4)                # fin on the holder for the spring screw
-FIN_Z = (-125.0, -110.6)            # from inside the tube wall
-FIN_Y = (31.5, 49.0)                # lowest point (1.2 above the block roof at pen down) to the tube top
-FIN_SCREW_Y = (43.5, 46.5)          # two positions, to tune the spring force
 M2_CLEAR_R = 1.2
 
 # --- Bottom part -----------------------------------------------------------------------------------
-BLOCK_ROOF_Y = 30.3                 # top of the hollow block behind the guide
-SPRING_HOLE_R = 3.25                # through the block roof
-PLATE_HOLE_R = 2.5                  # through the plate
-PIN_GROOVE = (47.0, 59.4, 2.4, 2.2)  # x0, x1, width in z, depth: holds an M2 screw across the plate hole,
-                                     # 0.2 mm below the wall face. The plate is 3.5 mm thick here.
-
 # KW12-3 roller lever switch (HiLetgo listing drawing): body 20 x 10.2 x 6.4, two 2.5 mm holes 9.5
 # apart on a line 2.9 above the base, operating position 14.5 +/-0.5 above the hole line.
 SW_L, SW_H, SW_T = 20.0, 10.2, 6.4
@@ -192,10 +175,6 @@ def prism(points, axis, a0, a1):
     face = BRepBuilderAPI_MakeFace(poly.Wire()).Face()
     d = gp_Vec(0, 0, a1 - a0) if axis == "z" else gp_Vec(a1 - a0, 0, 0)
     return BRepPrimAPI_MakePrism(face, d).Shape()
-
-
-def xcyl(y, z, r, x0, x1):
-    return BRepPrimAPI_MakeCylinder(gp_Ax2(gp_Pnt(x0, y, z), gp_Dir(1, 0, 0)), r, x1 - x0).Shape()
 
 
 def one_solid(shape, name):
@@ -253,11 +232,6 @@ def theta_floor(lift):
     return solve(lift_floor, lift)
 
 
-def theta_float():
-    """With a spring: the angle that puts the arm end in the middle of the slot at pen down."""
-    return (theta_roof(0.0) + theta_floor(0.0)) / 2
-
-
 def horn(theta):
     hub = E.zcyl(SERVO_X, SERVO_Y, HORN_HUB_D / 2, HORN_HUB_Z1 - HORN_HUB_H, HORN_HUB_Z1)
     screw = E.zcyl(SERVO_X, SERVO_Y, HORN_SCREW[0] / 2, HORN_HUB_Z1 - HORN_HUB_H - HORN_SCREW[1],
@@ -282,7 +256,7 @@ def pen_outline(lift, centre):
                     + [(centre + PEN_NIB_R, tip)])
 
 
-def make_holder(upstream, spring=False):
+def make_holder(upstream):
     y0, y1 = SLIDE_Y
     body = E.cut(upstream, E.common(upstream, E.box(*KEY_BOX)))
     body = E.cut(body, E.box(AXIS_X - 30, STOP_Y - 5, AXIS_Z - 30, AXIS_X + 30, y0, AXIS_Z + 30))   # shorter by SEAT_GAP
@@ -310,16 +284,8 @@ def make_holder(upstream, spring=False):
                   (fx1 - FLAG_RAMP, FLAG_FACE_Y + FLAG_RAMP),
                   (fx0, FLAG_FACE_Y + FLAG_RAMP)], "z", *FLAG_Z)
 
-    pieces = [body, tube, flag] + key
-    if spring:
-        # spring fin: the underside rises at 45 degrees from the tube, so it prints without support
-        (fz0, fz1), (fy0, fy1) = FIN_Z, FIN_Y
-        pieces.append(prism([(fy0, fz1), (fy0 + (fz1 - fz0), fz0), (fy1, fz0), (fy1, fz1)], "x", *FIN_X))
-    h = E.fuse_many(pieces)
+    h = E.fuse_many([body, tube, flag] + key)
     h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, PEN_BORE_R, y0 - 1.0, 50.0))
-    if spring:
-        for y in FIN_SCREW_Y:
-            h = E.cut(h, xcyl(y, SPRING_Z, M2_CLEAR_R, FIN_X[0] - 1, FIN_X[1] + 1))
     a = math.radians(RIB_ANGLE)
     ribs = [E.ycyl(AXIS_X + s * RIB_AT_R * math.sin(a), AXIS_Z + RIB_AT_R * math.cos(a), RIB_R, y0, 49.0) for s in (-1, 1)]
     inside = E.ycyl(AXIS_X, AXIS_Z, SEAT_TIP_R - 0.05, y0, 49.0)      # the ribs must not come through the seat cone
@@ -342,7 +308,7 @@ def switch_holes():
     return [(SW_HOLE_X, y_mid - SW_HOLE_PITCH / 2), (SW_HOLE_X, y_mid + SW_HOLE_PITCH / 2)]
 
 
-def modify_bottom(b, spring=False):
+def modify_bottom(b):
     """The changes to the bottom part for the horn lift (after enclosure.modify_bottom)."""
     x0, x1, y0, y1 = SW_WALL
     wz0, wz1 = SW_WALL_Z
@@ -364,12 +330,6 @@ def modify_bottom(b, spring=False):
         hexagon = [(x + r_hex * math.cos(math.radians(60 * i + 30)), y + r_hex * math.sin(math.radians(60 * i + 30)))
                    for i in range(6)]
         b = E.cut(b, prism(hexagon, "z", wz0 - 1, wz0 + NUT_DEPTH))
-    if spring:
-        # spring path: block roof, plate, and the groove for the anchor screw on the wall side
-        b = E.cut(b, E.ycyl(SPRING_X, SPRING_Z, SPRING_HOLE_R, 8.0, BLOCK_ROOF_Y + 1))
-        b = E.cut(b, E.ycyl(SPRING_X, SPRING_Z, PLATE_HOLE_R, -7.0, 4.0))
-        gx0, gx1, gw, gd = PIN_GROOVE
-        b = E.cut(b, E.box(gx0, -7.0, SPRING_Z - gw / 2, gx1, -6.0 + gd, SPRING_Z + gw / 2))
     return b
 
 
@@ -449,8 +409,7 @@ def local_area(shape):
 class Scene:
     """The parts around the pen mechanism, for the check and the pictures."""
 
-    def __init__(self, bottom, holder, others, spring=False):
-        self.spring = spring
+    def __init__(self, bottom, holder, others):
         self.bottom = local_area(bottom)
         self.holder = holder
         self.carriers = [E.make_carrier(c, m) for c, m in zip(E.find_carriers(others), (True, False))]
@@ -460,18 +419,17 @@ class Scene:
                      and E.bbox(s)[5] > -140 and E.bbox(s)[2] < -70 and E.bbox(s)[3] > 15 and E.bbox(s)[0] < 100]
 
 
-def cases(spring=False):
-    c = [("pen up", LIFT_UP, theta_roof(LIFT_UP)), ("switch, going up", SWITCH_LIFT, theta_roof(SWITCH_LIFT)),
-         ("load", LIFT_LOAD, theta_roof(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
-         ("pen down", DOWN_HOLD, theta_floor(DOWN_HOLD)), ("in the seat", 0.0, theta_floor(0.0))]
-    return c + [("pen down, with a spring", 0.0, theta_float())] if spring else c
+def cases():
+    return [("pen up", LIFT_UP, theta_roof(LIFT_UP)), ("switch, going up", SWITCH_LIFT, theta_roof(SWITCH_LIFT)),
+            ("load", LIFT_LOAD, theta_roof(LIFT_LOAD)), ("lowering", 6.0, theta_floor(6.0)),
+            ("pen down", DOWN_HOLD, theta_floor(DOWN_HOLD)), ("in the seat", 0.0, theta_floor(0.0))]
 
 
 def check(scene):
     """(report lines, largest overlap in mm3). Up to 0.05 mm3 is contact, not a clash."""
     s = scene
     lines = ["Horn-lift pen mechanism: interference report (overlap volumes in mm3, 0.00 = clear)", ""]
-    lines.append("servo angle in degrees (0 = arm toward the pen): " + ", ".join(f"{n} {t:.1f}" for n, _l, t in cases(s.spring)))
+    lines.append("servo angle in degrees (0 = arm toward the pen): " + ", ".join(f"{n} {t:.1f}" for n, _l, t in cases()))
     lines.append(f"switch edge: {theta_roof(SWITCH_LIFT):.1f} going up, {theta_floor(SWITCH_LIFT):.1f} going down "
                  f"(the difference is the {SLOT_H - HORN_TIP_W:.1f} mm of play in the slot)")
     lines.append("lift on the roof (mm) by angle: " + ", ".join(f"{a}: {lift_roof(a):.1f}" for a in range(-40, 41, 10)))
@@ -486,7 +444,7 @@ def check(scene):
     lines.append("")
     worst = 0.0
     switch = E.fuse_many([s.sw_body, s.sw_zone])
-    for name, lift, theta in cases(s.spring):
+    for name, lift, theta in cases():
         h = E.translate(s.holder, dy=lift)
         arm = horn(theta)
         pairs = {"holder / bottom": (h, s.bottom), "holder / servo": (h, s.servo), "holder / switch body": (h, s.sw_body),
@@ -523,25 +481,20 @@ def pictures(scene, out_dir, prefix, full=True):
     views = [("down", DOWN_HOLD, theta_floor(DOWN_HOLD),
               f"Pen down: the arm holds the floor, {DOWN_HOLD} mm above the cone seat. The pen is clamped at LOAD,\n"
               f"so the tip is drawn {LIFT_LOAD - DOWN_HOLD:.1f} mm past the wall face. The real bot moves back by that amount."),
-             ("down_spring", 0.0, theta_float(),
-              "Pen down, with the spring: the holder is in its cone seat and the arm floats in the slot."),
              ("load", LIFT_LOAD, theta_roof(LIFT_LOAD), "LOAD: the user pushes the pen to the wall and tightens the bolt."),
              ("up", LIFT_UP, theta_roof(LIFT_UP), f"Pen up: the tip is {LIFT_UP - LIFT_LOAD:.1f} mm from the wall.")]
     for tag, lift, theta, note in views:
-        if (not full and tag not in ("down", "up")) or (tag == "down_spring" and not s.spring):
+        if not full and tag not in ("down", "up"):
             continue
         section_plot(parts(lift, theta), "z", arm_z, "x", "y", (25, 95), (-14, 55), path(f"arm_{tag}.png"),
-                     f"Horn arm plane, {tag.replace('_', ' with ')}, wall at the bottom", wall=True, note=note, pen_lift=lift)
+                     f"Horn arm plane, pen {tag}, wall at the bottom", wall=True, note=note, pen_lift=lift)
         if not full:
             continue
         section_plot(parts(lift, theta), "z", AXIS_Z, "x", "y", (25, 65), (-10, 16), path(f"seat_{tag}.png"),
-                     f"Cone seat on the pen axis, {tag.replace('_', ' with ')}", wall=True)
+                     f"Cone seat on the pen axis, pen {tag}", wall=True)
         if tag in ("down", "up"):
             section_plot(parts(lift, theta), "z", sw_z, "x", "y", (25, 95), (-14, 55), path(f"switch_{tag}.png"),
                          f"Switch plane, pen {tag}, wall at the bottom", wall=True, pen_lift=lift)
-            if s.spring:
-                section_plot(parts(lift, theta), "x", SPRING_X, "z", "y", (-135, -60), (-14, 65), path(f"spring_{tag}.png"),
-                             f"Spring plane, pen {tag}, wall at the bottom", wall=True, pen_lift=lift)
     if full:
         section_plot(parts(DOWN_HOLD, theta_floor(DOWN_HOLD)), "y", 3.0, "x", "z", (25, 95), (-135, -75), path("key.png"),
                      "Key through the slot, pen down, seen from the cover side")
