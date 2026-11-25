@@ -4,12 +4,12 @@
 #   "bambu3mf @ git+https://github.com/gstark/bambu3mf",
 # ]
 # ///
-"""Build servo_rig.3mf: the pen-lift test rig, ready to print in PETG.
+"""Build pen_lift.3mf: the horn-lift test rig and the new pen holder, ready to print in PETG.
 
-    uv run variants/mks-dlc32-v2.1/experiments/servo_rig/make_rig_3mf.py [output.3mf]
+    uv run variants/mks-dlc32-v2.1/experiments/pen_lift/make_pen_lift_3mf.py [output.3mf]
 
 Uses the same printer, filament and print settings as mural-dlc32-v2.1.3mf (make_3mf.py). Build
-servo_rig.stl first with servo_rig.py.
+the STLs first with pen_lift.py.
 """
 
 import json
@@ -24,8 +24,9 @@ from make_3mf import (APP_VERSION, FILAMENT_SLOT, REPO, SETTINGS, read_stl, writ
                       write_stl)
 from bambu3mf import BambuProject
 
-RIG_STL = os.path.join(HERE, "servo_rig.stl")
-OUT = os.path.join(HERE, "servo_rig.3mf")
+PARTS = [("pen lift rig", "pen_lift_rig.stl"), ("pen holder", "pen_holder.stl")]
+OUT = os.path.join(HERE, "pen_lift.3mf")
+GAP = 10.0
 
 
 def main():
@@ -37,13 +38,16 @@ def main():
         printer_settings_id=settings["printer_settings_id"], print_settings_id=settings["print_settings_id"],
         filaments=[{"settings_id": s, "colour": c, "type": t} for s, c, t in
                    zip(settings["filament_settings_id"], settings["filament_colour"], settings["filament_type"])])
-    plate = project.add_plate(name="Servo rig")
-    tris = read_stl(RIG_STL)
-    size = [max(v[i] for t in tris for v in t) for i in range(2)]
+    plate = project.add_plate(name="Pen lift rig")
+    meshes = [(name, read_stl(os.path.join(HERE, stl))) for name, stl in PARTS]
+    sizes = [[max(v[i] for t in tris for v in t) for i in range(2)] for _, tris in meshes]
+    x = (w - sum(s[0] for s in sizes) - GAP * (len(sizes) - 1)) / 2
     with tempfile.TemporaryDirectory() as tmp:
-        path = os.path.join(tmp, "servo rig.stl")
-        write_stl(path, tris)
-        plate.add_stl(path, position=((w - size[0]) / 2, (h - size[1]) / 2), extruder=FILAMENT_SLOT)
+        for (name, tris), size in zip(meshes, sizes):
+            path = os.path.join(tmp, f"{name}.stl")
+            write_stl(path, tris)
+            plate.add_stl(path, position=(x, (h - size[1]) / 2), extruder=FILAMENT_SLOT)
+            x += size[0] + GAP
         project.save(out)
     write_settings(out, settings)
     print("wrote", os.path.relpath(out, REPO))

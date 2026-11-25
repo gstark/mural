@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place o
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24: the model passes its interference check, but the new parts are not printed or tested yet.
 
 ## V2.1 and V2.2
 
@@ -16,7 +16,8 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `Spur Gear (20 teeth)` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/spur_gear.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
+| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl` and `stl/right_motor_carrier.stl` from this folder |
+| A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's (4.2 mm holes in the bottom's standoffs) |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
@@ -29,6 +30,85 @@ These points apply to the main guide's steps, and they were easy to get wrong.
 
 - **Motors to carriers (step 14).** The pulley side of the motor goes against the carrier, with the pulley through the large center hole. The label side faces away. The M3 × 25 bolts go in **from the pulley side**, with a washer under each head, and screw into the threaded holes in the motor's front face. The back of the motor has no threads: bolts put in from the label side only bite plastic, the motor floats loose, and the bolt heads strip. If a bolt stops hard while the motor still moves, it bottoms out in the shallow thread: add a washer or use M3 × 22.
 - **Homing bolts (step 21).** The 2 M3 × 6 homing bolts are on the Mural, not in the wall. See [Homing](#homing).
+
+## Pen mechanism
+
+This variant does not use the upstream gear and rack. Three printed fits decided if that drive worked: the pen guide bore, the gear bore on the servo spline, and the rack mesh. The new mechanism has none of them.
+
+> **Not tested yet.** These steps come from the model. The first print must confirm them.
+
+### How it works
+
+- The **stock horn** of the MG90S is on the servo spline. No printed part touches the spline.
+- The pen holder has a **slot with a roof and a floor**. The round end of the horn arm turns in the slot. It pushes the roof to lift the pen and the floor to lower it.
+- The end of the holder tube is a **cone**. At pen down it sits in a cone seat at the bottom of the pen guide, which centres the pen.
+- The tube is 19.6 mm in the 21.3 mm guide bore. A print error of 0.3 mm on both parts cannot bind it.
+- The slot is 6.5 mm high for the 4 mm arm end, so the holder follows the arm with 2.5 mm of play.
+- The mechanism has no spring.
+
+![Pen up](check/pen_lift_arm_up.png)
+
+![Pen down](check/pen_lift_arm_down.png)
+
+The pictures show a cut through the horn arm, seen along the wall from above. The wall is at the bottom.
+
+### Parts
+
+| Part | Notes |
+|---|---|
+| Horn of the MG90S, with its screw | From the servo bag. The model uses a horn that is 15.0 mm from the shaft centre to the arm end, 4.0 mm wide at the end and 2.15 mm thick. Measure yours. For another size, change the `HORN_*` values in `pen_lift.py` and build again. |
+| `stl/pen_holder.stl` | It replaces the upstream `pen` part. The upstream `Spur Gear (20 teeth)` is not used. |
+| Optional: KW12-3 roller lever switch, 2 M2 × 12 screws, 2 M2 nuts | The bottom has a mount wall for it beside the servo. The firmware does not read it yet, so you can leave it out. |
+
+### Prepare the horn
+
+A double-arm horn must lose one arm: at pen up, the second arm would hit the bottom plate. Cut it off flush with the round hub, with side cutters.
+
+### Fit the servo, the horn and the pen holder
+
+Do these steps before you mount the motor carriers. The board must run, because the servo must be at its pen-up angle when you push the horn on.
+
+1. Screw the servo to its 2 posts, as in the main guide. Use 2 mm self-tapping screws no longer than the servo ear plus 3.75 mm. Stop when the servo is snug: a screw that is too tight can split a post.
+2. Connect the servo (see [Wiring](#wiring)) and power the board. In the web UI, open **Tools** and press **Park Servo**. The servo goes to 90°, the pen-up angle.
+3. Push the horn onto the shaft. The arm must point toward the pen guide, with the arm end about 7 mm further from the wall than the shaft. That is about 35° from the bottom plate. The spline has 21 positions, 17° apart, so use the nearest one. Put in the horn screw.
+4. Switch the power off. Turn the horn by hand, away from the wall, until the arm is about 60° from the bottom plate. An MG90S turns by hand when you turn it slowly.
+5. Put the pen holder into the pen guide from above, with its key toward the servo. The key goes into the slot of the guide.
+6. Hold the pen holder about 17 mm above its seat. The slot in the key is then level with the arm end. Turn the horn back toward the wall until the arm end is in the slot, between the roof and the floor.
+7. Let the pen holder down. It must slide freely and come to rest on the arm.
+8. Switch the power on and press **Park Servo**. The pen holder goes to pen up: the step on the tube, where it gets thicker, is then about 15 mm above the top of the pen guide.
+
+Then mount the motor carriers, as in the main guide. The key of the holder is wider than the opening between the carriers, so the holder cannot come out after that. To take it out, remove a carrier.
+
+### Check the travel
+
+With the board on the top distance screen:
+
+```sh
+B=http://mural.local
+curl -X POST -d angle=90 $B/setServo    # pen up: 12.5 mm above the seat
+curl -X POST -d angle=56 $B/setServo    # arm level
+curl -X POST -d angle=24 $B/setServo    # pen down: just above the seat
+```
+
+The servo angle is the arm angle plus 56°. Do not send less than 22°: at about 19° the pen holder reaches its seat, and the servo then pushes against it and stalls. Do not send more than 105°: above 107° the arm leaves the slot.
+
+### Set the pen
+
+The firmware for this mechanism is not written yet, so the pen calibration screen still works with servo angles. Its slider goes from the servo at 70° (slider 0) to the servo at 0° (slider 70).
+
+1. On the pen calibration screen, leave the slider at 0. The pen holder is then about 10 mm above its seat.
+2. Put the pen in the holder, with its tip 2 to 3 mm from the wall, and tighten the bolt.
+3. Move the slider until the pen touches the wall. Stop there.
+4. If the slider passes 45 and the pen does not touch, the holder is at its seat. Move the slider back to 0 and push the pen closer to the wall.
+
+### Optional switch
+
+The switch closes when the pen holder is more than about 7 mm above its seat. A ramp on the key of the holder pushes its roller. The firmware does not read the switch yet.
+
+1. Fit the switch after the pen holder is in, with the holder down.
+2. Put the switch against the mount wall beside the servo, on the side of the wall toward the servo. Its lever points at the pen holder, and its roller is at the end away from the bottom plate.
+3. Push 2 M2 × 12 screws through the switch and the wall. Put the 2 M2 nuts into the hexagon pockets on the back of the wall.
+4. Lift the pen holder by hand. The switch must click at about 7 mm.
 
 ## Board setup
 
@@ -177,9 +257,9 @@ The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_
 
 ### Pen servo
 
-In Tools, **Park Servo** moves the servo to 0°. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high. `/setServo` works only on the top distance and pen calibration screens.
+In Tools, **Park Servo** moves the servo to 90°, the pen-up angle. From a terminal: `curl -X POST -d angle=70 $B/setServo`. If the servo does not move, push its plug fully onto the Probe connector: a Dupont housing on JST-XH pins can sit too high. `/setServo` works only on the top distance and pen calibration screens.
 
-90° is pen up, and a smaller angle moves the pen down. In the rig, 60° lowered the pen holder about 3 to 4 mm. Fit the gear with the servo at 90° and the pen holder at the top of its travel.
+A smaller angle moves the pen toward the wall. See [Pen mechanism](#pen-mechanism) for the angles and their limits.
 
 ## Homing
 
@@ -242,17 +322,19 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on one plate for a Bambu Lab P1S (256 x 256 mm bed):
 
-- cover, bottom, Spur Gear (20 teeth), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
-- PD clamp, pen, screen holder
+- cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
+- PD clamp, screen holder
 - left belt loop, right belt loop, pulley spacer
 
-All parts print with filament slot 1 (Bambu PETG HF), as upstream: about 206 g and about 5 h 53 min. Every part lies on the same bed face as in the upstream plates.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream. The plate was about 206 g and about 5 h 53 min before the pen mechanism changed. It is not sliced again yet. Every part lies on the same bed face as in the upstream plates. The pen holder stands on its wall end.
 
-The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The pen guide bore, the gear bore and the servo pilot holes were tested with exactly this material and these settings (see [Pen-lift test rig](#pen-lift-test-rig)). Do not print in PLA: PLA prints holes about 0.2 mm larger than PETG, so the gear can slip on the servo.
+The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The servo pilot holes were tested with exactly this material and these settings.
 
-If you use another slicer, print the 5 STLs in `stl/` (`cover`, `bottom`, `spur_gear`, `left_motor_carrier`, `right_motor_carrier`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`.
+PLA is not tested. The fits of the pen mechanism are loose on purpose, so the material does not change them. Two cautions apply to PLA. The servo screws go into printed posts along the print layers, and PLA splits more easily than PETG. The motor carriers hold warm motors under belt tension, and PLA softens at about 55 to 60 °C, so print the carriers in PETG.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, spur gear and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+If you use another slicer, print the 5 STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
+
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
@@ -260,9 +342,9 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 
 The STLs in `stl/` replace the upstream parts:
 
-- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Two of our changes are added to it. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider, so the pen holder slides freely. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep (see [Pen-lift test rig](#pen-lift-test-rig)).
-- **Spur gear.** The spline bore is 4.85 mm, so the servo spline cuts its own teeth into it and the gear does not slip. Push it onto the spline with your thumb, then put in the horn screw.
-- **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
+- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
+- **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters.
+- **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. It is 10 mm longer between the board and the servo, at the same plane as the bottom. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
 - **Motor carriers.** The belt comes in through a closed tunnel, wraps the pulley, and leaves along one wall only, so it can walk off the pulley. Each carrier has a second wall and a cap on the output side, from below the pulley to the edge of the plate. The output channel has the same 3.1 mm gap and the same cap height as the input tunnel (`OUTPUT_CHANNEL` in `enclosure.py`).
 
 ![Cover from outside](check/preview_cover_top.png)
@@ -275,29 +357,32 @@ The STLs in `stl/` replace the upstream parts:
 
 Test prints live in `experiments/`, one folder per test, apart from the parts of the build. Each folder holds its script, its STLs, its 3MF and its render. The scripts import `enclosure.py` and `make_3mf.py` from this folder, so a test part uses the same geometry and print settings as the build.
 
-- `experiments/servo_rig/`: the pen-lift test rig (below).
-- `experiments/pen_holder_test/`: 9 pen holders with different tube diameters (D/E/F) and rack offsets (1/2/3), to find the fit in the pen guide. Each is engraved with its label.
+- `experiments/pen_lift/`: the test rig for the new [pen mechanism](#pen-mechanism) (below).
 - `experiments/belt_loop_test/`: a belt loop test array for M3 thumb screws (OpenSCAD).
 
-### Pen-lift test rig
+### Pen mechanism test rig
 
-`experiments/servo_rig/servo_rig.3mf` (`servo_rig.stl` in the same folder) is the corner of the bottom part that holds the servo and the pen guide, 72 × 69 × 36 mm: 39 g and about 1 h 21 min. Print it to test the servo mounting, the gear mesh and the pen holder without printing the whole bottom. It is cut from `stl/bottom.stl`, with the same material and print settings, so a fix that works on the rig works on the case. Fit the servo, `stl/spur_gear.stl` and the pen holder.
+`experiments/pen_lift/pen_lift.3mf` holds the corner of the bottom part with the servo posts, the pen guide and the switch mount (72 × 70 × 36 mm), and the new pen holder. Print it to try the mechanism without printing the whole bottom. It uses `pen_lift.py`, the same code as the build.
 
-The rig tests of 2026-11-22 and 2026-11-23 (PETG HF on a P1S, an MG90S servo) set these values. All three are now in `enclosure.py` and in the full build.
+The rig parts differ from the build in one point: they have a fin with 2 holes on the pen holder, and holes through the block behind the pen guide and the bottom plate. These are for a fallback test with a spring (0.4 mm wire, 5 mm outside diameter, 30 mm long, on 2 M2 × 10 screws), if the pen is not steady at pen down without one. The build does not have them.
 
-- **Pen guide bore: 21.3 mm** (`PEN_GUIDE_GROW`). Upstream leaves 0.1 mm per side between the guide bore (21.0 mm) and the pen holder (20.8 mm). That is too little for a printer that prints holes small. Measured on our prints, both holders were 20.61 mm. The bore was 20.83 mm in PLA, where the holder slid, and 20.61 mm in PETG, where it stuck. With a 21.3 mm bore and a slot 0.3 mm wider, the PETG holder slides freely and drops under its own weight. You do not need to print the holder again.
-- **Servo pilot holes: 1.6 mm** (`SERVO_POSTS`). Upstream, the servo screws go into 1.0 mm pilot holes that run parallel to the print layers, so a 2 mm self-tapping screw wedges the layers apart and splits the post. The left hole also ends about 0.6 mm from the pen guide bore. Both holes are now 1.6 mm with a 0.3 mm lead-in chamfer. The left hole is 3.75 mm deep, which keeps at least 2 mm of plastic to the bore. Use a 2 mm self-tapping screw no longer than the servo ear plus 3.75 mm.
-- **Gear spline bore: 4.85 mm** (`GEAR_BORE_D`). The upstream gear has a round 4.9 mm bore and is held only by the horn screw. It slipped on the spline even with the screw in. The MG90S spline measured 4.75 mm across the teeth, and PETG bores print about 0.35 mm under the design size. Test gears with 4.5, 4.6 and 4.7 mm bores printed at 4.19 to 4.34 mm and were too tight to push on by hand. At 4.95 and 5.05 mm the gear slipped. At 4.85 mm the gear went on with thumb pressure, and the pen holder followed every 90° → 60° → 90° command.
+The test must show these points:
 
-If you make another set of test parts, mark them so that they are easy to tell apart. The 1.4 mm dots on the bed face of the test gears were too small to see against the infill.
+- The holder slides with no filing, in PETG and in PLA.
+- The holder follows 100 up and down cycles and travels at least 12 mm.
+- The servo is quiet at pen down, and the holder stays up for 10 minutes with the servo unplugged.
 
-To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/experiments/servo_rig/servo_rig.py`, then `uv run variants/mks-dlc32-v2.1/experiments/servo_rig/make_rig_3mf.py`.
+To build the rig again after a change, run `uv run variants/mks-dlc32-v2.1/experiments/pen_lift/pen_lift_rig.py`, then `uv run variants/mks-dlc32-v2.1/experiments/pen_lift/make_pen_lift_3mf.py`.
 
-![Servo rig with the servo, gear and pen parts](experiments/servo_rig/servo_rig_iso.png)
+![Pen mechanism rig](experiments/pen_lift/check_iso.png)
+
+### Removed experiments
+
+The test rig and the 9 test pen holders for the upstream gear and rack were removed on 2026-11-24, because the build has no gear now. They are in the git history, under `experiments/servo_rig/` and `experiments/pen_holder_test/`. Their results that still apply are the 21.3 mm pen guide bore and the 1.6 mm servo pilot holes.
 
 ## Enclosure generator
 
-`enclosure.py` generates the cover, the spur gear and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It sews the `mks-dlc32` bottom mesh into a solid and adds our changes to it. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
+`enclosure.py` generates the cover, the pen holder and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It sews the `mks-dlc32` bottom mesh into a solid and adds our changes to it. The pen mechanism is in `pen_lift.py`, which `enclosure.py` and the test rig both use. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
 
 ```sh
 uv run variants/mks-dlc32-v2.1/enclosure.py
@@ -306,7 +391,7 @@ uv run variants/mks-dlc32-v2.1/enclosure.py
 The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](https://github.com/makerbase-mks/MKS-DLC32) and parses the 40 MB upstream STEP. Both are cached in `.cache/`. A run takes about 4 minutes. It writes:
 
 - `stl/`: the parts to print.
-- `check/`: renders, `report.txt` with the PASS/FAIL result, and the envelope models used by the check. The envelope models are not committed.
+- `check/`: renders, `report.txt` with the PASS/FAIL results for the board bay and for the pen mechanism, and the envelope models used by the check. The envelope models are not committed.
 
 ### Board placement
 
@@ -327,5 +412,8 @@ Every dimension is a constant at the top of `enclosure.py`:
 - `BOARD_X0` and `BOARD_Z0` set the board position.
 - `COVER_WIDEN_*`, `COVER_SHORTEN_*` and `CORNER_SCREWS` make the cover fit the `mks-dlc32` bottom.
 - `POWER_USB_OPENING_*` and `TOP_WALL_Z` set the top-wall notch.
+- `BASE_STRETCH_Z` and `BASE_STRETCH` set the plane and the added length of the base. The board bay values above are for the base before the stretch: the build moves the bay up by `BASE_STRETCH` at the end.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
 - `OUTPUT_CHANNEL`, `CHANNEL_WALL_Y` and `CHANNEL_CAP_Y` set the belt output channel on the motor carriers.
+
+The pen mechanism has its own constants at the top of `pen_lift.py`: the horn sizes (`HORN_*`), the travel (`LIFT_*`), the slot (`ROOF_Y`, `SLOT_H`), the cone seat (`SEAT_*`) and the switch (`SW_*`). Its check moves the holder and the horn through 6 positions and tests them against the bottom, the servo, the switch and both motor carriers. `check/report.txt` also lists the pen lift for each servo angle.

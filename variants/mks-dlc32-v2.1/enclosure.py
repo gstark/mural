@@ -20,8 +20,15 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Cuts a top-wall notch for the DC barrel plug and USB (POWER_USB_OPENING_*).
   * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
-    (SERVO_POSTS). Makes the spur gear with a spline bore that grips (GEAR_BORE_D). These sizes
-    were tested in PETG HF with the servo rig (experiments/servo_rig/servo_rig.py).
+    (SERVO_POSTS). These sizes were tested in PETG HF with a servo rig for the upstream gear and
+    rack (2026-11-22/23). That rig is no longer in the repository.
+  * Adds the horn-lift pen mechanism from pen_lift.py: a new pen holder (stl/pen_holder.stl), and a
+    cone seat and a switch mount in the bottom. The stock servo horn drives the holder, so the
+    build has no spur gear and no spring.
+  * Makes the base BASE_STRETCH longer between the board and the servo, so the servo and its cable
+    have room below the motor connectors of the board. The bottom and the cover are split at one
+    plane and the gap is filled with their cross-section. The board bay and everything in it move
+    up by the same amount; the servo, the pen and the motors stay where they are.
   * Adds a belt output channel to both motor carriers (OUTPUT_CHANNEL), like the upstream input
     tunnel, so the belt leaves the pulley in line.
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
@@ -153,7 +160,7 @@ PEN_GUIDE_GROW = 0.3
 # left hole only about 0.6 mm of plastic separates it from the pen guide bore. These holes are
 # filled and cut again at 1.6 mm (the usual pilot for a 2 mm self-tapping screw in plastic) with a
 # lead-in chamfer. The left hole stops where 2 mm of wall remains to the opened pen guide bore.
-# Tested in the servo rig (experiments/servo_rig/servo_rig.py), PETG HF, 2026-11-23.
+# Tested in the servo rig for the upstream gear and rack, PETG HF, 2026-11-23.
 EAR_FACE_Z = -90.1                  # top of both posts: the servo ears rest here
 OLD_HOLE_R = 0.5
 PILOT_D = 1.6
@@ -164,17 +171,7 @@ SERVO_POSTS = [
     (81.1, 9.5, -95.9, -95.9),      # right post: through, as upstream
 ]
 
-# Spur gear on the MG90S spline. Upstream has a round 4.9 mm bore and holds the gear only with the
-# horn screw, so it slipped. The bore must be small enough that the spline cuts its own teeth when
-# the gear is pushed on by hand. Measured (2026-11-22/23, PETG HF on a P1S): spline 4.75 across the
-# teeth; bores print about 0.35 under the design. Test gears: 4.5/4.6/4.7 printed 4.19/4.22/4.34
-# and would not go on; 4.95 and 5.05 slipped; 4.85 gripped and drove the pen holder. In PLA, holes
-# print about 0.2 larger than in PETG, so this size is for PETG only.
-GEAR_AXIS_XY = (72.641, 9.5)
-GEAR_BORE_Z = (-101.1, -98.1)       # spline bore, 3 mm deep, open at the servo end (z -98.1)
-GEAR_BORE_R_UPSTREAM = 2.45
-GEAR_BORE_D = 4.85
-GEAR_BORE_CHAMFER = 0.3             # lead-in so the spline starts straight
+SERVO_AXIS_XY = (72.641, 9.5)       # the servo shaft, along z
 
 # Belt output channel on the motor carriers. The belt comes in through the upstream tunnel (2 walls
 # 1.9 mm thick, 3.1 mm gap, capped at the top), wraps the motor pulley and leaves along a single
@@ -191,6 +188,12 @@ OUTPUT_CHANNEL = [
 CHANNEL_WALL_Y = (29.0, 38.2)       # from inside the plate (top at y 30.25) to the top of the exit wall
 CHANNEL_CAP_Y = (38.2, 40.3)        # as the input tunnel's cap
 
+
+# Longer base: the plane and the added length. The plane is just below the cover's lower screw tubes
+# (centre z -64.3, radius 5) and at the top of the servo (z -69.3). Only the plate and the cover
+# walls cross it. Before this, the servo was 4.8 mm below the plug of the Z motor connector.
+BASE_STRETCH_Z = -69.3
+BASE_STRETCH = 10.0
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
 
@@ -580,16 +583,6 @@ def modify_bottom(b):
     return b
 
 
-def make_gear(gear):
-    """The upstream spur gear with its spline bore filled and cut again at GEAR_BORE_D, in the
-    upstream STEP axes."""
-    x, y = GEAR_AXIS_XY
-    z0, z1 = GEAR_BORE_Z
-    g = fuse_many([gear, zcyl(x, y, GEAR_BORE_R_UPSTREAM + 0.05, z0, z1)])
-    g = cut(g, zcyl(x, y, GEAR_BORE_D / 2, z0, z1 + 0.1))
-    return cut(g, zchamfer(x, y, GEAR_BORE_D / 2, z1, GEAR_BORE_CHAMFER))
-
-
 def output_channel(mirror):
     """The added walls and cap of the belt output channel, for the right carrier or (mirror) the left."""
     pieces = []
@@ -623,18 +616,6 @@ def carrier_in_plate_axes(c):
     moved so that the bounding box is centred on the origin. The channel stays inside the box."""
     x0, y0, z0, x1, y1, z1 = bbox(c)
     return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
-
-
-def gear_in_plate_axes(g):
-    """Move the gear into the axes of the upstream plate mesh ("white parts.3mf"): centred on the
-    origin, axis along y, bore end at -y. That is the STEP gear turned +90 degrees about x."""
-    x0, y0, z0, x1, y1, z1 = bbox(g)
-    t = gp_Trsf()
-    t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)
-    move = gp_Trsf()
-    move.SetTranslation(gp_Vec(-(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2))
-    t.Multiply(move)
-    return BRepBuilderAPI_Transform(g, t, True).Shape()
 
 
 def modify_cover(cover):
@@ -806,13 +787,27 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(STL_OUT, exist_ok=True)
     bottom, cover, others = load_sources()
+    import pen_lift   # imports this module, so it cannot be imported at the top
+
     print("Loading the mks-dlc32 bottom + modifying it...")
     new_bottom = modify_bottom(load_upstream_bottom())
+    print("Adding the horn-lift pen mechanism...")
+    new_bottom = pen_lift.modify_bottom(new_bottom)
+    holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
     print("Widening + shortening the cover...")
     new_cover = modify_cover(cover)
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
     env = make_envelope()
+
+    print("Making the base longer...")
+    new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
+    new_cover = stretch(new_cover, 2, BASE_STRETCH_Z, BASE_STRETCH)
+    for s in comps:
+        if bbox(s)[2] < BASE_STRETCH_Z - 0.01 < BASE_STRETCH_Z + 0.01 < bbox(s)[5]:
+            raise SystemExit(f"a component crosses the stretch plane: z {bbox(s)[2]:.1f}..{bbox(s)[5]:.1f}")
+    comps = [translate(s, dz=BASE_STRETCH) if bbox(s)[2] >= BASE_STRETCH_Z - 0.01 else s for s in comps]
+    env = {k: translate(v, dz=BASE_STRETCH) for k, v in env.items()}
 
     targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
     for i, s in enumerate(comps):
@@ -841,7 +836,11 @@ def main():
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
-    write_stl(gear_in_plate_axes(make_gear(others[0])), os.path.join(STL_OUT, "spur_gear.stl"))
+    write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
+    print("Checking the pen mechanism...")
+    scene = pen_lift.Scene(new_bottom, holder, others)
+    pen_lines, pen_worst = pen_lift.check(scene)
+    pen_lift.pictures(scene, OUT, "pen_lift_", full=False)
     env_all = compound(list(env.values()))
     write_stl(env_all, os.path.join(OUT, "dlc32v21_envelope.stl"), 0.2)
 
@@ -862,6 +861,7 @@ def main():
     lines = [
         "MKS DLC32 V2.1 enclosure report",
         f"bottom: upstream mks-dlc32; cover widened {COVER_WIDEN_D} mm each side, {COVER_SHORTEN_DZ} mm shorter",
+        f"base: {BASE_STRETCH} mm longer at z {BASE_STRETCH_Z}; the board bay is {BASE_STRETCH} mm higher than the values below",
         f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (STEP bottom {volume(bottom)/1000:.1f})",
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
@@ -876,11 +876,12 @@ def main():
                          f"gap={c.gap_mm:.2f} mm  {c.where}")
     else:
         lines.append("PASS: no interference, all clearances >= %.1f mm" % CLEARANCE_MIN)
+    lines += ["", ""] + pen_lines
     report = "\n".join(lines)
     with open(os.path.join(OUT, "report.txt"), "w", encoding="utf-8") as f:
         f.write(report + "\n")
     print(report)
-    return 1 if clashes else 0
+    return 1 if clashes or pen_worst > 0.05 else 0
 
 
 if __name__ == "__main__":

@@ -1,0 +1,24 @@
+Horn-lift pen mechanism: interference report (overlap volumes in mm3, 0.00 = clear)
+
+servo angle in degrees (0 = arm toward the pen): pen up 33.6, switch, going up 7.5, load -8.2, lowering -8.0, pen down -34.2, in the seat -36.9, pen down, with a spring -33.1
+switch edge: 7.5 going up, -3.5 going down (the difference is the 2.5 mm of play in the slot)
+lift on the roof (mm) by angle: -40: -2.6, -30: -0.1, -20: 1.9, -10: 3.7, 0: 5.5, 10: 7.6, 20: 9.7, 30: 11.8, 40: 13.6
+lift on the floor (mm) by angle: -40: -0.5, -30: 1.3, -20: 3.4, -10: 5.5, 0: 7.6, 10: 9.4, 20: 11.2, 30: 13.2, 40: 15.7
+the arm leaves the slot above 51 degrees
+roof top at pen up: y 20.7 (carrier plate at 27.3)
+cone seat: 30 degrees from the axis, 1.73 mm high on the tube. Side play of the tube end: 0 in the seat, 0.29 mm at 0.5 mm above it, 0.85 mm when lifted
+switch: body x 73.7..83.9, y -2.5..17.5; roller at y 16.5; flag flat face up to y 8.5 at pen down
+
+pen up (lift 12.5 mm, 33.6 degrees): clear
+switch, going up (lift 7.0 mm, 7.5 degrees): clear
+load (lift 4.0 mm, -8.2 degrees): clear
+lowering (lift 6.0 mm, -8.0 degrees): clear
+pen down (lift 0.5 mm, -34.2 degrees): clear
+in the seat (lift 0.0 mm, -36.9 degrees): clear
+pen down, with a spring (lift 0.0 mm, -33.1 degrees): clear
+fixed parts: clear
+
+PASS
+
+pen_lift_rig.stl: 72.2 x 69.7 x 36.3 mm, 41.7 cm3
+pen_holder.stl: 6.38 cm3

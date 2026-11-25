@@ -14,12 +14,13 @@ part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower.
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom, spur gear and motor carriers come from stl/. Every other part comes from the upstream plates in STLs/,
-which are only read. Each part is turned onto the same bed face as upstream: Bambu Studio stores
-each mesh in its own axes, and the plate item holds the rotation onto the bed. The new parts use
-the same axes as the upstream part they replace (the STEP axes for the bottom and the cover, the
-plate mesh axes for the spur gear; the carrier meshes use the STEP axes too), so they take its
-rotation.
+The new cover, bottom, pen holder and motor carriers come from stl/. Every other part comes from
+the upstream plates in STLs/, which are only read. Each part is turned onto the same bed face as
+upstream: Bambu Studio stores each mesh in its own axes, and the plate item holds the rotation
+onto the bed. The new parts use the same axes as the upstream part they replace (the STEP axes
+for the bottom, the cover and the carriers), so they take its rotation. The pen holder is the
+exception: its STL already stands on the bed (ON_BED). The build has no spur gear: the stock
+servo horn drives the pen holder.
 """
 
 import json
@@ -39,12 +40,12 @@ OUT = os.path.join(HERE, "mural-dlc32-v2.1.3mf")
 SETTINGS = os.path.join(HERE, "bambu_project_settings.config")
 APP_VERSION = "BambuStudio-02.09.01.70"   # the version that saved bambu_project_settings.config
 
-# Bambu PETG HF in bambu_project_settings.config, as upstream. The pen guide bore and the gear bore
-# were tested in PETG HF; PLA prints holes about 0.2 mm larger, so the gear can slip in PLA.
+# Bambu PETG HF in bambu_project_settings.config, as upstream. The servo pilot holes were tested
+# in PETG HF only.
 FILAMENT_SLOT = 1
 
-# Changes from bambu_project_settings.config. The servo rig and the test gears printed with these
-# (2026-11-22/23), so the tested hole sizes apply only with them.
+# Changes from bambu_project_settings.config. The servo rig printed with these (2026-11-22/23), so
+# the tested servo pilot holes apply only with them.
 PRINT_SETTINGS = {
     "wall_loops": "4",              # the small servo posts print almost solid
     "sparse_infill_density": "25%",
@@ -58,31 +59,30 @@ PARTS = [
     ("black parts.3mf", "left motor carrier - bb.stl", os.path.join(HERE, "stl", "left_motor_carrier.stl")),
     ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(HERE, "stl", "right_motor_carrier.stl")),
     ("black parts.3mf", "pd clamp.stl", None),
-    ("black parts.3mf", "pen.stl", None),
+    ("black parts.3mf", "pen.stl", os.path.join(HERE, "stl", "pen_holder.stl")),
     ("black parts.3mf", "screen holder.stl", None),
     ("white parts.3mf", "bottom.stl", os.path.join(HERE, "stl", "bottom.stl")),
     ("white parts.3mf", "left belt loop.stl", None),
     ("white parts.3mf", "right belt loop.stl", None),
     ("white parts.3mf", "pulley spacer.stl", None),
-    ("white parts.3mf", "Spur Gear (20 teeth).stl", os.path.join(HERE, "stl", "spur_gear.stl")),
 ]
+ON_BED = {"pen.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
-# the part is on its upstream bed face. Found by a footprint search (2026-11-24) for the mks-dlc32
-# bottom and the wider cover: the cover nests beside the bottom's bay, 3 mm between all parts,
-# 6 mm from the bed exclusion area (0..18 x 0..28).
+# the part is on its upstream bed face. Found by a footprint search (2026-11-24) with the true
+# outlines of the parts, after the base became 10 mm longer: 3 mm between all parts, 2 mm from the
+# bed edge, 6 mm from the bed exclusion area (0..18 x 0..28). The parts use 247 of the 256 mm.
 LAYOUT = {
-    "bottom.stl": (90.0, (110.06, 84.00)),
-    "cover.stl": (90.0, (2.00, 30.00)),
-    "left motor carrier - bb.stl": (0.0, (2.00, 150.00)),
-    "right motor carrier - bb.stl": (0.0, (94.00, 2.00)),
-    "pen.stl": (0.0, (2.00, 191.00)),
-    "pulley spacer.stl": (0.0, (2.00, 217.00)),
-    "Spur Gear (20 teeth).stl": (0.0, (24.00, 2.00)),
-    "screen holder.stl": (0.0, (35.00, 206.00)),
-    "left belt loop.stl": (0.0, (47.00, 8.00)),
-    "right belt loop.stl": (0.0, (50.00, 230.00)),
-    "pd clamp.stl": (0.0, (2.00, 242.00)),
+    "bottom.stl": (90.0, (9.50, 3.00)),
+    "cover.stl": (0.0, (118.50, 125.50)),
+    "left motor carrier - bb.stl": (0.0, (41.00, 168.50)),
+    "right motor carrier - bb.stl": (0.0, (165.50, 3.00)),
+    "pulley spacer.stl": (0.0, (71.00, 3.00)),
+    "pen.stl": (0.0, (103.50, 3.00)),
+    "pd clamp.stl": (0.0, (72.00, 147.50)),
+    "screen holder.stl": (0.0, (139.50, 3.00)),
+    "left belt loop.stl": (0.0, (3.00, 136.00)),
+    "right belt loop.stl": (0.0, (166.50, 58.50)),
 }
 
 
@@ -194,6 +194,8 @@ def main():
             degrees, corner = LAYOUT[name]
             if replacement:
                 tris = read_stl(replacement)
+                if name in ON_BED:
+                    rot = turn_z(0.0)
                 name = name.replace(".stl", " - DLC32 V2.1.stl")
             path = os.path.join(tmp, name)
             write_stl(path, on_bed(tris, rot, degrees))
