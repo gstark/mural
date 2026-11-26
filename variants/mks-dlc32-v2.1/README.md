@@ -207,7 +207,7 @@ The [hang simulation](#hang-simulation) has the case list `rollers.txt`. The for
 
 Before you print the bottom part, print the test piece `experiments/roller_pocket/roller_pocket_test.stl` (22 × 22 × 16 mm, face with the large hole on the bed) and try a roller in it. `roller_pocket_test.py` builds it from the same pocket.
 
-Tested: the first test piece (PLA, 2026-11-25) held a roller with a good fit. Not tested yet: the pocket with the cones, and the nylon rollers are not measured.
+Tested: 2 test pieces in PLA (2026-11-25). The first held a roller with a good fit, but its flat faces printed as strings. The second, with the cones, printed clean and holds the roller well. Not tested yet: the 4 pockets in a bottom part, and the Mural on its rollers on a wall.
 
 ## Board setup
 
@@ -453,14 +453,14 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 ## Printed parts
 
-Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on one plate for a Bambu Lab P1S (256 x 256 mm bed):
+Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts:
 
 - cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - PD clamp, screen holder
 - left belt loop, right belt loop, pulley spacer
 - motor spacers: 6 rings, 3 for each motor (this variant)
 
-All parts print with filament slot 1 (Bambu PETG HF), as upstream. The plate was about 206 g and about 5 h 53 min before the pen mechanism changed. It is not sliced again yet. Every part lies on the same bed face as in the upstream plates, but not the motor carriers: they lie with the top of their plate on the bed, so the belt guides print upward and need no supports. The 3 screw holes of each carrier then have their head recess on the bed side, and the seat of the screw head prints as a 1.3 mm overhang. The pen holder stands on its wall end.
+All parts print with filament slot 1 (Bambu PETG HF), as upstream. Bambu Studio slices plate 1 in 3 h 12 min with 114 g, and plate 2 in 3 h 16 min with 102 g (2026-11-25). No part needs supports. Every part lies on the same bed face as in the upstream plates, but not the motor carriers: they lie with the top of their plate on the bed, so the belt guides print upward and need no supports. The 3 screw holes of each carrier then have their head recess on the bed side, and the seat of the screw head prints as a 1.3 mm overhang. The pen holder stands on its wall end.
 
 The print settings differ from the upstream plates: 4 walls, 25% gyroid infill and 4 bottom layers (`PRINT_SETTINGS` in `make_3mf.py`). The servo pilot holes were tested with exactly this material and these settings.
 
