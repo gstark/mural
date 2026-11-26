@@ -221,6 +221,10 @@ SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it l
 # floor.
 GUIDE_Y0 = 17.5                     # lower end of the walls: 0.5 mm above the pen switch (pen_lift.SW_Y)
 GUIDE_WALL_T = 2.0
+# The guides go through the 3 mm plate. With 0.1 mm into the plate, the curved wall left a strip of
+# face 0.1 mm high on the wall of the pulley hole, which has the same radius. That strip got no
+# triangles, so the STL had open and non-manifold edges there.
+GUIDE_INTO_PLATE = 3.0
 PULLEY_WALL_R = 7.5                 # inner radius of the curved wall: the pulley hole of the plate (flange 6.5)
 INNER_WALL_Z0 = -129.7              # the inner wall starts 0.5 mm from the top rim
 HOOK_OUTER_FACE = 1.3               # pitch line of the strand to the outer wall. The tooth tips are at 1.0.
@@ -228,6 +232,16 @@ HOOK_OUTER_WALL = (0.7, -125.5)     # thickness, and where it starts: the rim is
 HOOK_FLOOR_T = 0.7                  # the lower flange of the pulley keeps the belt 0.1 mm above this floor
 FIN_Z = (-116.0, -111.0)            # the fin: below the corner of the rim, up to the pulley
 IDLER_XZ = (89.75, -93.15)          # 623ZZ bearing, 10 x 4 mm: 0.76 mm between it and the pitch circle
+# A second bearing, where the strand to the hook meets the pulley. With one bearing, the belt was
+# held in the teeth only at the slack end of its quarter turn: the walls leave the back of the belt
+# 2 mm of room, and the teeth are 0.75 mm high. So a belt without tension came off the teeth at the
+# hook end, and the pulley turned without it (left carrier, 2026-11-26). This bearing is at the same
+# distance from the motor axis, IDLER2_TURN degrees into the quarter turn from the hook strand. At
+# 0 degrees the head of its bolt is 0.4 mm inside the pen switch. At 10 degrees it is 1.5 mm away.
+IDLER2_TURN = 10.0
+IDLER_DIST = IDLER_XZ[1] - MOTOR_XZ[1]
+IDLER2_XZ = (MOTOR_XZ[0] - IDLER_DIST * np.cos(np.radians(IDLER2_TURN)), MOTOR_XZ[1] + IDLER_DIST * np.sin(np.radians(IDLER2_TURN)))
+IDLERS = (IDLER_XZ, IDLER2_XZ)
 IDLER_R = 5.0
 IDLER_Y = (sum(BELT_Y) / 2 - 2.0, sum(BELT_Y) / 2 + 2.0)   # centred on the belt
 IDLER_BOSS_R = 3.0                  # upstream
@@ -432,6 +446,17 @@ def write_stl(s, path, deflection=0.05):
     w.ASCIIMode = False
     if not w.Write(s, path):
         raise RuntimeError(f"STL write failed: {path}")
+
+
+def stl_edge_defects(path):
+    """(open, non-manifold): the number of edges of a binary STL that 1 triangle has, and that more
+    than 2 triangles have. A closed mesh has 0 and 0. A slicer reports the others as errors."""
+    t = np.frombuffer(open(path, "rb").read()[84:], dtype=np.dtype([("n", "<3f4"), ("v", "<9f4"), ("a", "<u2")]))["v"]
+    _, ids = np.unique(np.round(t.reshape(-1, 3), 4), axis=0, return_inverse=True)
+    ids = ids.reshape(-1, 3)
+    edges = np.sort(np.concatenate([ids[:, [0, 1]], ids[:, [1, 2]], ids[:, [2, 0]]]), axis=1)
+    _, counts = np.unique(edges, axis=0, return_counts=True)
+    return int((counts == 1).sum()), int((counts > 2).sum())
 
 
 def mesh_triangles(s, deflection=0.2):
@@ -674,21 +699,20 @@ def mirror_x(s):
     return BRepBuilderAPI_Transform(s, t, True).Shape()
 
 
-def idler(mirror):
-    """The idler bearing and the head of its bolt, as one solid for the checks."""
-    x, z = IDLER_XZ
+def idlers(mirror):
+    """The 2 idler bearings and the heads of their bolts, as one solid for the checks."""
     r, h = IDLER_BOLT_HEAD
-    s = fuse_many([ycyl(x, z, IDLER_R, *IDLER_Y), ycyl(x, z, r, IDLER_Y[0] - h, IDLER_Y[0])])
+    s = fuse_many([c for x, z in IDLERS
+                   for c in (ycyl(x, z, IDLER_R, *IDLER_Y), ycyl(x, z, r, IDLER_Y[0] - h, IDLER_Y[0]))])
     return mirror_x(s) if mirror else s
 
 
 def belt_guides(mirror):
     """The belt guides that hang under the plate of a motor carrier, as one solid."""
     mx, mz = MOTOR_XZ
-    ix, iz = IDLER_XZ
     xa, zb = mx - BELT_PITCH_R, mz + BELT_PITCH_R          # the 2 strands, as in belt_paths()
     w, t = BELT_SLOT_W, GUIDE_WALL_T
-    y0, y1 = GUIDE_Y0, CARRIER_PLATE_TOP_Y - 3.0 + 0.1     # 0.1 into the plate
+    y0, y1 = GUIDE_Y0, CARRIER_PLATE_TOP_Y - 3.0 + GUIDE_INTO_PLATE
     r0, r1 = PULLEY_WALL_R, PULLEY_WALL_R + t
     f0, f1 = TUNNEL_FLOOR_Y
     ring = cut(ycyl(mx, mz, r1, y0, y1), ycyl(mx, mz, r0, y0 - 1, y1 + 1))
@@ -704,10 +728,11 @@ def belt_guides(mirror):
         box(TUNNEL_X[0], f0, zb + w / 2, TUNNEL_X[1], y1, zb + w / 2 + t),
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
     ])
-    walls = cut(walls, fuse_many([ycyl(mx, mz, r0, f0 - 1, y1 + 1),                 # room for the pulley
-                                  ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1)]))   # and for the bearing
-    boss = cut(ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1], y1), ycyl(ix, iz, IDLER_HOLE_R, IDLER_Y[1] - 1, y1 + 1))
-    g = fuse_many([walls, boss])
+    walls = cut(walls, fuse_many([ycyl(mx, mz, r0, f0 - 1, y1 + 1)] +               # room for the pulley
+                                 [ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1) for ix, iz in IDLERS]))   # and for the bearings
+    bosses = [cut(ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1], y1), ycyl(ix, iz, IDLER_HOLE_R, IDLER_Y[1] - 1, y1 + 1))
+              for ix, iz in IDLERS]
+    g = fuse_many([walls] + bosses)
     return mirror_x(g) if mirror else g
 
 
@@ -803,7 +828,11 @@ def make_carrier(carrier, mirror):
             x = 2 * CARRIER_MIRROR_X - x if mirror else x
             posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
         above = cut(above, fuse_many(posts))
-    c = fuse_many([cut(c, above), belt_guides(mirror)])
+    # the bolt hole of the second bearing, through the plate: the upstream plate has only the hole of the first one
+    x2, z2 = IDLER2_XZ
+    hole = ycyl(2 * CARRIER_MIRROR_X - x2 if mirror else x2, z2, IDLER_HOLE_R, CARRIER_PLATE_TOP_Y - 4.0, CARRIER_PLATE_TOP_Y + 1.0)
+    plate = cut(cut(c, above), hole)
+    c = fuse_many([plate] + list(solids(belt_guides(mirror))))   # one tool for each guide: as one compound, the fuse can lose the plate
     parts = [p for p in solids(c) if volume(p) > 1.0]
     if len(parts) != 1:
         raise SystemExit(f"motor carrier: {len(parts)} solids after the motor drop")
@@ -1132,7 +1161,7 @@ def main():
     under = box(-BIG, -BIG, -BIG, BIG, CARRIER_PLATE_TOP_Y - 3.0 - 0.05, BIG)
     guides = {"left belt guides": common(new_carriers["left_motor_carrier"], under),
               "right belt guides": common(new_carriers["right_motor_carrier"], under)}
-    hanging = dict(guides, **{"left idler bearing": idler(True), "right idler bearing": idler(False)})
+    hanging = dict(guides, **{"left idler bearings": idlers(True), "right idler bearings": idlers(False)})
     clashes += check(hanging, dict(motor_targets, **{"pen switch": pen_lift.switch_parts()[0]}))
     clashes += check(guides, moving)
     for name, c in new_carriers.items():
@@ -1194,6 +1223,10 @@ def main():
                          f"gap={c.gap_mm:.2f} mm  {c.where}")
     else:
         lines.append("PASS: no interference, all clearances >= %.1f mm" % CLEARANCE_MIN)
+    lines += ["", "STL meshes (open edges, non-manifold edges; a closed mesh has 0 and 0):"]
+    for name in sorted(os.listdir(STL_OUT)):
+        if name.endswith(".stl"):
+            lines.append("  %-26s %3d %3d" % ((name,) + stl_edge_defects(os.path.join(STL_OUT, name))))
     lines += ["", ""] + pen_lines
     report = "\n".join(lines)
     with open(os.path.join(OUT, "report.txt"), "w", encoding="utf-8") as f:

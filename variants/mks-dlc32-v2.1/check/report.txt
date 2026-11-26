@@ -10,6 +10,14 @@ clearance required: 0.5 mm
 
 PASS: no interference, all clearances >= 0.5 mm
 
+STL meshes (open edges, non-manifold edges; a closed mesh has 0 and 0):
+  bottom.stl                   0  10
+  cover.stl                   24   0
+  left_motor_carrier.stl       0   0
+  motor_spacers.stl            0   0
+  pen_holder.stl               0   0
+  right_motor_carrier.stl      0   0
+
 
 Horn-lift pen mechanism: interference report (overlap volumes in mm3, 0.00 = clear)
 
