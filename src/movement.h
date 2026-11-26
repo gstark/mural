@@ -22,8 +22,9 @@ constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
 // this is only the starting value. Use EStep calibration to refine it.
 constexpr double defaultDiameter = 10.14926;          // [mm]
 #if defined(BOARD_MKS_DLC32)
-// variants/mks-dlc32-v2.1: the motors are 13 mm closer to the wall (MOTOR_DROP in enclosure.py).
-constexpr double midPulleyToWall = 28.0;    // (Height) distance from mid of pulley to wall [mm].
+// variants/mks-dlc32-v2.1: the motors are 13 mm closer to the wall (MOTOR_DROP in enclosure.py): 28 mm
+// from the plate. The bot stands on ball rollers, 1.5 mm from the wall (ROLLER_STANDOFF).
+constexpr double midPulleyToWall = 29.5;    // (Height) distance from mid of pulley to wall [mm].
 #else
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
 #endif

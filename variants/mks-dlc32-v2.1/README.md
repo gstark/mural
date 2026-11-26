@@ -17,7 +17,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
 | `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl` and `stl/motor_spacers.stl` from this folder |
-| The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the wall, so the Mural hangs flat. The motors sit 13 mm lower, on 6 mm spacer rings, with **M3 × 12** bolts. The belt guides and the idler bearing are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
+| The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors sit 13 mm lower, on 6 mm spacer rings, with **M3 × 12** bolts. The belt guides and the idler bearing are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's (4.2 mm holes in the bottom's standoffs) |
@@ -187,9 +187,27 @@ What changed for the build:
 1. Fit the motor with its pulley and the idler bearing to the carrier, then screw the carrier down.
 2. Feed the belt as on the upstream carrier. Push its end into the slot in the top rim, teeth toward the pulley, and turn the motor. The guides lead the end around the pulley and out through the slot in the side wall. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
 3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
-4. Flash the firmware for this variant: `midPulleyToWall` is 28 mm and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
+4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
 
 Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
+
+## Ball rollers
+
+The Mural rolls on 4 nylon balls, and its bottom plate does not touch the wall or the fresh ink. The balls stand 1.5 mm out of the wall face of the plate.
+
+The rollers are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H57, 20 in a pack). The sizes in `enclosure.py` come from the drawing in the listing: body 12.7 mm, flange 14.7 mm × 1.1 mm, 6.9 mm of body behind the flange, and the ball 2.5 mm above the flange.
+
+- **Pockets.** Each roller goes into a pocket from the wall side, and the wall pushes it onto the seat of its flange. The pocket is 13.1 mm wide and has 3 crush ribs that leave 12.4 mm, so the fit does not depend on the exact size of the print. A 3 mm hole at the end of each pocket lets you push the roller out from inside.
+- **No supports.** The pocket prints with its opening on the bed. Its seat and its end are 45° cones, so nothing prints in the air. The first test piece had a flat seat ring and a flat end, and both came out as loose strings.
+- **Places.** A pocket needs a boss 13 mm high inside the case, and there are only 3 mm under the board. So 2 rollers are under the motors, and 2 are on a strip of plate below the cover.
+- **Longer base.** That strip makes the bottom part 18 mm longer at its lower end: 172 mm, not 154 mm. The cover is the same. The power and USB plugs come out over the strip.
+- **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `midPulleyToWall` is 29.5 in the `mks_dlc32` build.
+
+The [hang simulation](#hang-simulation) has the case list `rollers.txt`. The force on the wall is only 0.15 to 0.4 N, so the rollers do not change the drag much. They need a pair near the lower edge: with all rollers in the upper half, the Mural rocks on the lower pair and the pen distance changes by 0.6 mm. With the 4 rollers as built, the pen distance stays within 0.02 mm in the 6 cases, and the Mural is flat in 5 of them.
+
+Before you print the bottom part, print the test piece `experiments/roller_pocket/roller_pocket_test.stl` (22 × 22 × 16 mm, face with the large hole on the bed) and try a roller in it. `roller_pocket_test.py` builds it from the same pocket.
+
+Tested: the first test piece (PLA, 2026-11-25) held a roller with a good fit. Not tested yet: the pocket with the cones, and the nylon rollers are not measured.
 
 ## Board setup
 
@@ -356,6 +374,38 @@ Do the homing **next to the wall** where the Mural will draw, with the power cab
 4. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
 5. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
 6. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
+
+## First drawing: the test card
+
+`experiments/test_card/test_card.svg` is a drawing that shows how clean the Mural draws. It is 240 × 180 mm, has 6.4 m of line and 256 pen lifts, and takes about 18 minutes. It fits on an A4 sheet in landscape.
+
+![Test card](experiments/test_card/test_card.png)
+
+The card is true to size only for one hook distance, because the web UI makes every SVG as wide as the drawing area (60% of the hook distance). The file in the repository is for hooks 1219 mm apart. For another distance, build it again:
+
+```
+uv run variants/mks-dlc32-v2.1/experiments/test_card/make_test_card.py 1500
+```
+
+The card is at the top of the drawing area, in the middle: its top edge is 10 mm below the top of the area. Upload it with the **Path Tracing** renderer, infill density 0.
+
+| Part of the card | What it shows | A fault looks like this |
+|---|---|---|
+| Frame, 240 × 180 mm | Scale and squareness. Measure both sides and both diagonals (300 mm). | A side of the wrong length: pulley diameter or hook distance. Different diagonals: the frame is a parallelogram. |
+| Rulers, a tick each 10 mm | Scale along each axis, and even steps | Ticks that are not evenly spaced |
+| Square with circles | The 100 mm circle must touch all 4 sides. The circles must close and be round. | An oval, a gap or a step where a circle closes |
+| Star | 8 lines through one point | The lines miss the centre |
+| Square spiral | Sharp corners, even gaps of 3 mm | Round or overshot corners, uneven gaps |
+| Dashes and dots | Pen down and pen up. Dashes of 20, 10, 5, 2 and 1 mm. | A missing dash, a dash that starts late, a thin line between dashes, blobs |
+| Combs | Backlash. One stroke goes back and forth, and each row has a tooth. | The teeth do not stand in one straight column |
+| Wave | A smooth curve | Flat spots or wobble |
+| Numbers of 8, 5 and 3 mm | Small detail | Numbers that you cannot read |
+| Hatch, lines 1.5 mm apart | Even line spacing and ink flow | Lines that touch, or gaps of different width |
+| Small circles, 16 to 3 mm | The smallest round shape | Circles that do not close |
+
+The file has only stroked lines, because the converter of the UI ignores text and does not fill at density 0. Each curve is a polyline with points at most 0.05 mm from the true curve, so the 0.5 mm flattening of the converter changes nothing. A dry run of the converter (`worker/src/toCommands.ts`) on this file gave 2102 commands with no line between 2 strokes.
+
+Not tested yet: no Mural has drawn the card.
 
 ## Debugging
 

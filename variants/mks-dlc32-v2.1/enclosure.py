@@ -246,6 +246,35 @@ CARRIER_POSTS_LOOSE = True
 BASE_STRETCH_Z = -69.3
 BASE_STRETCH = 10.0
 
+# Ball rollers: the bot rolls on 4 nylon balls, and the plate does not touch the wall or the fresh ink.
+# The parts are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H57). Sizes from the drawing
+# in the listing, in inches: body 0.500, flange 0.580 x 0.045, 0.315 from the top of the flange to the
+# end of the body, ball 0.100 above the flange. The drawing shows a steel unit, so the pocket has
+# 3 crush ribs and spare depth.
+# A roller goes in from the wall side, and the wall pushes it onto the seat of its flange. Its body
+# needs a boss inside the case, and there are only 3 mm under the board. So 2 rollers are under the
+# motors, and 2 are on a strip of plate below the cover, BASE_EXTENSION long. The hang simulation
+# (experiments/hang_sim, cases/rollers.txt) needs rollers near the lower edge: with all of them in
+# the upper half the bot rocks, and the pen distance changes by 0.6 mm.
+WALL_FACE_Y = -6.0                  # the wall side of the bottom plate
+ROLLER_BODY_D, ROLLER_FLANGE_D, ROLLER_FLANGE_T = 12.7, 14.73, 1.14
+ROLLER_BODY_L = 8.0 - ROLLER_FLANGE_T   # the body behind the flange
+ROLLER_BALL = 2.54                  # the ball above the flange
+ROLLER_STANDOFF = 1.5               # the balls stand this far out of the wall face
+ROLLER_FIT = 0.4                    # pocket diameter over the body diameter. The ribs take up the play.
+ROLLER_RIB_H, ROLLER_RIB_W = 0.35, 0.8
+ROLLER_DEEP = 0.6                   # spare depth behind the body
+# The pocket prints with its opening on the bed and must need no supports. The first test piece had a
+# flat seat ring and a flat end, and both printed as loose strings (2026-11-25). So the seat is a
+# 45 degree cone that the edge of the flange rests on, and the end is a 45 degree cone up to the
+# push-out hole.
+ROLLER_BOSS_WALL, ROLLER_BOSS_ROOF = 2.0, 1.2
+ROLLER_PUSH_HOLE_R = 1.5            # to push a roller out from inside
+BASE_EXTENSION = 18.0
+BASE_CORNER_R = 5.0
+# (x, z) of the 2 rollers on the right, after the base stretch. The other 2 are mirrored about x 45.
+ROLLER_XZ = [(107.5, -105.0), (90.0, 29.7)]
+
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
 
 # Driver sockets in the board STEP frame: xs span of the two header rows, ys span of the rows.
@@ -691,6 +720,71 @@ def guide_room(mirror):
     return box(x0, GUIDE_Y0 - m, INNER_WALL_Z0, x1, GUIDE_Y0 + 1.0, mz)
 
 
+def rotate_y(s, x, z, degrees):
+    t = gp_Trsf()
+    t.SetRotation(gp_Ax1(gp_Pnt(x, 0, z), gp_Dir(0, 1, 0)), np.radians(degrees))
+    return BRepBuilderAPI_Transform(s, t, True).Shape()
+
+
+def roller_positions():
+    return [(x, z) for x, z in ROLLER_XZ] + [(2 * CARRIER_MIRROR_X - x, z) for x, z in ROLLER_XZ]
+
+
+def roller_seat_y():
+    """Where the back face of the flange of a roller is: the ball then stands ROLLER_STANDOFF out of the
+    wall face."""
+    return WALL_FACE_Y - ROLLER_STANDOFF + ROLLER_BALL + ROLLER_FLANGE_T
+
+
+def roller_pocket_end():
+    """(end of the straight pocket, top of its cone)"""
+    end = roller_seat_y() + ROLLER_BODY_L + ROLLER_DEEP
+    return end, end + (ROLLER_BODY_D + ROLLER_FIT) / 2 - ROLLER_PUSH_HOLE_R
+
+
+def roller_boss(x, z):
+    r = (ROLLER_BODY_D + ROLLER_FIT) / 2 + ROLLER_BOSS_WALL
+    return ycyl(x, z, r, WALL_FACE_Y + 0.5, roller_pocket_end()[1] + ROLLER_BOSS_ROOF)
+
+
+def roller_pocket(x, z):
+    """The hole for one roller: a recess for the flange with a cone seat, the pocket for the body with
+    3 crush ribs, a cone at its end, and a hole to push the roller out."""
+    seat, r = roller_seat_y(), (ROLLER_BODY_D + ROLLER_FIT) / 2
+    rf = (ROLLER_FLANGE_D + 0.7) / 2
+    end, top = roller_pocket_end()
+    # the back edge of the flange (ROLLER_FLANGE_D) rests on the cone, at the height of the seat
+    c0 = seat - (rf - ROLLER_FLANGE_D / 2)
+    c1 = c0 + rf - r
+    body = ycyl(x, z, r, c1 - 0.01, end)
+    # the ribs start 1 mm behind the seat, as a lead-in
+    ribs = [rotate_y(box(x + r - ROLLER_RIB_H, seat + 1.0, z - ROLLER_RIB_W / 2, x + r + 0.5, end + 0.1, z + ROLLER_RIB_W / 2), x, z, a)
+            for a in (30, 150, 270)]
+    return fuse_many([ycyl(x, z, rf, WALL_FACE_Y - 1, c0 + 0.01), ycone(x, z, rf, r, c0, c1),
+                      cut(body, fuse_many(ribs)), ycone(x, z, r, ROLLER_PUSH_HOLE_R, end - 0.01, top),
+                      ycyl(x, z, ROLLER_PUSH_HOLE_R, top - 0.1, top + ROLLER_BOSS_ROOF + 1)])
+
+
+def roller_unit(x, z):
+    """One roller in its pocket, for the pictures."""
+    seat = roller_seat_y()
+    ball_r = 8.47 / 2
+    return fuse_many([ycyl(x, z, ROLLER_BODY_D / 2, seat, seat + ROLLER_BODY_L),
+                      ycyl(x, z, ROLLER_FLANGE_D / 2, seat - ROLLER_FLANGE_T, seat),
+                      ycyl(x, z, ball_r * 0.8, WALL_FACE_Y - ROLLER_STANDOFF, seat - ROLLER_FLANGE_T)])
+
+
+def add_rollers(b):
+    """The bottom part with the base extension below the cover and the 4 roller pockets."""
+    x0, _, _, x1, _, z1 = bbox(common(b, box(-BIG, WALL_FACE_Y + 1.0, 0.0, BIG, PLATE_TOP_Y - 0.5, BIG)))   # the plate at the lower end
+    r, e = BASE_CORNER_R, z1 + BASE_EXTENSION
+    y0, y1 = WALL_FACE_Y, PLATE_TOP_Y
+    strip = [box(x0, y0, z1 - r - 1.0, x1, y1, e - r), box(x0 + r, y0, z1, x1 - r, y1, e),
+             ycyl(x0 + r, e - r, r, y0, y1), ycyl(x1 - r, e - r, r, y0, y1)]
+    b = fuse_many([b] + strip + [roller_boss(x, z) for x, z in roller_positions()])
+    return cut(b, fuse_many([roller_pocket(x, z) for x, z in roller_positions()]))
+
+
 def motor_spacer():
     """One of the 3 rings between a carrier plate and its motor (CARRIER_POSTS_LOOSE), on the bed."""
     h = MOTOR_SEAT_Y - MOTOR_DROP - CARRIER_PLATE_TOP_Y
@@ -998,6 +1092,11 @@ def main():
             raise SystemExit(f"a component crosses the stretch plane: z {bbox(s)[2]:.1f}..{bbox(s)[5]:.1f}")
     comps = [translate(s, dz=BASE_STRETCH) if bbox(s)[2] >= BASE_STRETCH_Z - 0.01 else s for s in comps]
     env = {k: translate(v, dz=BASE_STRETCH) for k, v in env.items()}
+
+    print("Adding the base extension and the roller pockets...")
+    new_bottom = add_rollers(new_bottom)
+    if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
+        raise SystemExit("the bottom part is not one solid with the rollers")
 
     targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
     for i, s in enumerate(comps):

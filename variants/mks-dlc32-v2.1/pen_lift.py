@@ -185,7 +185,7 @@ SW_WALL = (SW_X[0] - 0.5, SW_X[1] + 0.5, STOP_Y, SW_Y[1] + 0.5)   # x0, x1, y0, 
 NUT_AF, NUT_DEPTH = 4.3, 1.8        # M2 nut trap in the back of the wall
 
 # Pen for the pictures: a Crayola broad line marker (BOM.md). Approximate sizes, not measured.
-WALL_Y = -6.0                       # the wall side of the bottom plate (no rollers)
+WALL_Y = E.WALL_FACE_Y - E.ROLLER_STANDOFF   # the wall: the bot stands on its ball rollers, 1.5 mm from the plate
 PEN_BODY_R, PEN_NOSE_R, PEN_NIB_R = 6.75, 3.5, 0.8
 PEN_NOSE_L, PEN_NIB_L, PEN_L = 12.0, 6.0, 120.0
 

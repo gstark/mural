@@ -8,9 +8,10 @@
 
     uv run variants/mks-dlc32-v2.1/make_3mf.py [output.3mf]
 
-All parts go on one plate for a Bambu Lab P1S, in the layout from LAYOUT (arranged by hand in
-Bambu Studio; the parts nest, so an automatic arrange does not fit them on one plate). Every
-part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower. The complete
+The project has 2 plates for a Bambu Lab P1S: the bottom alone on plate 1, and all other parts on
+plate 2, in the layout from LAYOUT (arranged by hand in Bambu Studio; the parts nest). The bottom
+has its own plate since it got 18 mm longer for the ball rollers: with it, the parts do not fit
+on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate needs no prime tower. The complete
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
@@ -73,13 +74,13 @@ NEW_PARTS = [
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
-# the part is on its upstream bed face. Found by a footprint search (2026-11-24) with the true
+# the part is on its upstream bed face. The positions are for plate 2. Found by a footprint search (2026-11-24) with the true
 # outlines of the parts, after the base became 10 mm longer: 3 mm between all parts, 2 mm from the
 # bed edge, 6 mm from the bed exclusion area (0..18 x 0..28). The parts use 247 of the 256 mm.
 # The motor carriers lie with the top of their plate on the bed (enclosure.CARRIER_POSTS_LOOSE), so
 # each has the mirrored outline and takes the place that the other carrier had (2026-11-25).
 LAYOUT = {
-    "bottom.stl": (90.0, (9.50, 3.00)),
+    "bottom.stl": (90.0, None),         # alone on plate 1, in the middle
     "cover.stl": (0.0, (118.50, 125.50)),
     "left motor carrier - bb.stl": (0.0, (165.50, 3.00)),
     "right motor carrier - bb.stl": (0.0, (41.00, 168.50)),
@@ -192,7 +193,8 @@ def main():
         printer_settings_id=settings["printer_settings_id"], print_settings_id=settings["print_settings_id"],
         filaments=[{"settings_id": s, "colour": c, "type": t} for s, c, t in
                    zip(settings["filament_settings_id"], settings["filament_colour"], settings["filament_type"])])
-    plate = project.add_plate(name="Mural DLC32 V2.1")
+    bottom_plate = project.add_plate(name="Bottom")
+    other_plate = project.add_plate(name="Other parts")
     upstream = {p: upstream_parts(p) for p in {p for p, *_ in PARTS}}
     with tempfile.TemporaryDirectory() as tmp:
         for source, name, replacement in PARTS:
@@ -205,11 +207,12 @@ def main():
                 name = name.replace(".stl", " - DLC32 V2.1.stl")
             path = os.path.join(tmp, name)
             write_stl(path, on_bed(tris, rot, degrees))
+            plate = other_plate if corner else bottom_plate
             plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
         for name, stl, corner in NEW_PARTS:
             path = os.path.join(tmp, name)
             write_stl(path, on_bed(read_stl(stl), turn_z(0.0), 0.0))
-            plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
+            other_plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
         project.save(out)
     write_settings(out, settings)
     print("wrote", os.path.relpath(out, REPO))

@@ -1,0 +1,24 @@
+# Ball rollers in the bottom plate (2026-11-25). The balls stand 1.5 mm out of the wall face. Belt 28 mm and
+# centre of mass 34.5 mm from the plate, as in design_28mm.txt. Gaps are from the plate to the wall: 1.5 = flat.
+# A: 4 rollers, as built. Top pair under the motors, low pair on the base extension below the cover
+# (the default positions in hang_sim.py).
+A4 centre drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015
+A4 centre drop0.4 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.10 roller_h=0.0015
+A4 centre drop1.0 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.03 roller_h=0.0015
+A4 centre drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.10 roller_h=0.0015
+A4 side drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.03 roller_h=0.0015
+A4 side drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.10 roller_h=0.0015
+# B: 4 rollers, all in the upper half. Low pair between the motors and the board (40 mm below the pulleys).
+B4 centre drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+B4 centre drop0.4 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.10 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+B4 centre drop1.0 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+B4 centre drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.10 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+B4 side drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+B4 side drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.10 roller_h=0.0015 roller_low_x=0.040 roller_low_z=-0.038
+# C: 3 rollers. Top pair, and one on the pen axis at the old lower edge.
+C3 centre drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118
+C3 centre drop0.4 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.10 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118
+C3 centre drop1.0 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118
+C3 centre drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1.0 EI_edge=0.10 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118
+C3 side drop0.4 EI0.03 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118
+C3 side drop1.0 EI0.10 pulley_y=0.028 com_y=0.0345 bot_x=0.30 drop=1.0 EI_edge=0.10 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118

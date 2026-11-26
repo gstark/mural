@@ -1,0 +1,19 @@
+name	parameters	bottom_left	bottom_right	top_left	top_right	pen_gap	pitch_deg	roll_deg	wall_top_N	wall_bottom_N	speed    (gaps in mm, + pitch = bottom away from the wall)
+A4 centre drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015	1.500	1.500	1.500	1.500	1.500	0.000	-0.000	0.312	0.082	3.71e-08
+A4 centre drop0.4 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.1 roller_h=0.0015	3.297	3.297	1.096	1.096	1.515	0.819	-0.000	0.424	0.000	2.2e-05
+A4 centre drop1.0 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.03 roller_h=0.0015	1.500	1.500	1.500	1.500	1.500	-0.000	-0.000	0.015	0.136	1.49e-06
+A4 centre drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.1 roller_h=0.0015	1.500	1.500	1.500	1.500	1.500	0.000	-0.000	0.144	0.026	5.47e-05
+A4 side drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=0.4 EI_edge=0.03 roller_h=0.0015	1.500	1.500	1.500	1.500	1.500	0.000	-18.704	0.372	0.043	8.15e-07
+A4 side drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=1 EI_edge=0.1 roller_h=0.0015	1.500	1.500	1.500	1.500	1.500	0.000	-26.985	0.154	0.000	0.000249
+B4 centre drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	1.500	1.500	1.500	1.500	1.500	-0.000	0.000	0.393	0.000	8.88e-09
+B4 centre drop0.4 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.1 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	3.306	3.306	1.094	1.094	1.515	0.823	0.000	0.424	0.000	2.28e-05
+B4 centre drop1.0 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	0.144	0.144	2.553	2.553	2.095	-0.897	-0.000	0.164	0.000	0.00627
+B4 centre drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.1 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	1.500	1.500	1.500	1.500	1.500	-0.000	-0.000	0.165	0.000	9.4e-09
+B4 side drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	1.500	1.500	1.500	1.500	1.500	0.000	-18.739	0.415	0.000	7.3e-07
+B4 side drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=1 EI_edge=0.1 roller_h=0.0015 roller_low_x=0.04 roller_low_z=-0.038	1.500	1.500	1.500	1.500	1.500	0.000	-27.697	0.166	0.000	1.57e-06
+C3 centre drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	1.500	1.500	1.500	1.500	1.500	0.000	-0.000	0.299	0.094	5.29e-09
+C3 centre drop0.4 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=0.4 EI_edge=0.1 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	3.297	3.297	1.096	1.096	1.515	0.819	-0.000	0.424	0.000	2.19e-05
+C3 centre drop1.0 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	1.502	1.498	1.503	1.500	1.501	-0.001	0.001	0.004	0.149	0.000162
+C3 centre drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.6095 drop=1 EI_edge=0.1 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	1.500	1.500	1.500	1.500	1.500	0.000	0.000	0.131	0.034	3.84e-09
+C3 side drop0.4 EI0.03	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=0.4 EI_edge=0.03 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	1.500	1.500	1.500	1.500	1.500	0.000	-18.315	0.374	0.042	2.11e-05
+C3 side drop1.0 EI0.10	pulley_y=0.028 com_y=0.0345 bot_x=0.3 drop=1 EI_edge=0.1 roller_h=0.0015 roller_low_x=0 roller_low_z=-0.118	1.500	1.500	1.500	1.500	1.500	0.000	-26.957	0.146	0.020	1.43e-05

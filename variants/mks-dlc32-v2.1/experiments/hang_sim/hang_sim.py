@@ -41,12 +41,13 @@ PLATE_X = 0.085                    # half width of the bottom plate
 PLATE_Z = (-0.1247, 0.0293)        # bottom edge and top edge, from the pulley height: the body hangs BELOW the pulleys
 PULLEY_X = 0.04475                 # pulleys at +- this from the pen axis
 BELT_W, BELT_T, BELT_KGM = 0.006, 0.00138, 0.0085
+ROLLER_R = 0.004235                # 1/3 inch nylon ball of the ball transfer units
 
 
 def build(p):
     d, hy = p["pulley_y"], p["hook_y"]
     hooks = [(0.0, hy, 0.0), (p["hook_span"], hy, 0.0)]
-    bot0 = np.array([p["bot_x"], 0.0003, -p["drop"]])
+    bot0 = np.array([p["bot_x"], 0.0003 + p["roller_h"], -p["drop"]])
     alpha = math.radians(p.get("init_pitch", 0.0))      # start with the bottom away from the wall
     # mass and centre of mass, with an optional hanging cable
     m_bot, com = p["mass"], np.array([0.0, p["com_y"], p["com_z"]])
@@ -82,6 +83,15 @@ def build(p):
         eqs += f'<connect site1="tip{side}" site2="hook{side}" solref="0.003 1" solimp="0.99 0.999 0.0001"/>'
         info.append((length, n, ds))
     zc, zh = sum(PLATE_Z) / 2, (PLATE_Z[1] - PLATE_Z[0]) / 2
+    # ball rollers in the plate: the balls stand roller_h out of the wall face. A pair at +-x for each row,
+    # one roller on the pen axis when x is 0. Rolling is a contact with low friction.
+    rollers = ""
+    if p["roller_h"] > 0:
+        rows = [(p["roller_top_x"], p["roller_top_z"]), (p["roller_low_x"], p["roller_low_z"])]
+        for i, (rx, rz) in enumerate(rows):
+            for j, x in enumerate((0.0,) if rx == 0 else (-rx, rx)):
+                rollers += (f'<geom name="roller{i}{j}" type="sphere" size="{ROLLER_R}" pos="{x} {ROLLER_R - p["roller_h"]} {rz}" '
+                            f'mass="0" friction="{p["roller_mu"]} 0.005 0.0001"/>')
     xml = f"""
 <mujoco>
   <option timestep="{p['dt']}" integrator="implicitfast" gravity="0 0 -{G}"/>
@@ -93,6 +103,7 @@ def build(p):
       <freejoint/>
       <inertial pos="{com[0]} {com[1]} {com[2]}" mass="{m}" diaginertia="0.00113 0.00218 0.00135"/>
       <geom name="plate" type="box" size="{PLATE_X} 0.0015 {zh}" pos="0 0.0015 {zc}" friction="{p['mu']} 0.005 0.0001"/>
+      {rollers}
       {belts}
     </body>
   </worldbody>
@@ -144,7 +155,10 @@ def run(p, verbose=False):
 
 BASE = dict(pulley_y=0.041, hook_y=0.003, hook_span=1.219, drop=0.400, bot_x=0.0, mass=0.498, com_y=0.041,
             cable_mass=0.0, EI_edge=0.03, EI_flat=5e-5, GJ=2e-4, ds=0.02, arm=2e-6, mu=0.3, dt=2e-4,
-            t_ramp=3.0, t_settle=6.0, init_pitch=0.0, com_z=-0.021, loop_mass=0.02)
+            t_ramp=3.0, t_settle=6.0, init_pitch=0.0, com_z=-0.021, loop_mass=0.02,
+            # rollers: off with roller_h 0. With rollers, pulley_y and com_y stay distances from the plate.
+            roller_h=0.0, roller_top_x=0.0625, roller_top_z=0.001, roller_low_x=0.045, roller_low_z=-0.1337,
+            roller_mu=0.03)
 
 COLUMNS = ["bottom_left", "bottom_right", "top_left", "top_right", "pen_gap", "pitch_deg", "roll_deg",
            "wall_top_N", "wall_bottom_N", "speed"]
