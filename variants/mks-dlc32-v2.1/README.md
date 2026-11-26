@@ -22,7 +22,8 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's |
-| 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 19 inserts (15 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
+| 2 M3 × 6 homing bolts, each in a plain hole of an ear | 2 **M3 thumb screws** as the homing stops, each in an M3 heat-set insert. The ears are new and 5 mm longer. See [Homing](#homing). |
+| 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 21 inserts (17 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
@@ -32,7 +33,7 @@ Print all the other parts from the upstream 3MF files in `STLs/`.
 These points apply to the main guide's steps, and they were easy to get wrong.
 
 - **Motors to carriers (step 14).** The pulley side of the motor goes against the carrier, with the pulley through the large center hole. The label side faces away. The bolts are **M3 × 12** in this variant, not M3 × 25, because the motor stands on 6 mm spacer rings, not on 19 mm posts. Put one ring on each of the 3 bolts, between the carrier plate and the motor. The bolts go in **from the pulley side**, with a washer under each head, and screw into the threaded holes in the motor's front face. The back of the motor has no threads: bolts put in from the label side only bite plastic, the motor floats loose, and the bolt heads strip. If a bolt stops hard while the motor still moves, it bottoms out in the shallow thread: add a washer or use M3 × 10.
-- **Homing bolts (step 21).** The 2 M3 × 6 homing bolts are on the Mural, not in the wall. See [Homing](#homing).
+- **Homing stops (step 21).** The homing stops are on the Mural, not in the wall. In this variant they are 2 M3 thumb screws, not M3 × 6 bolts. See [Homing](#homing).
 
 ## Pen mechanism
 
@@ -182,7 +183,7 @@ What changed in the parts:
 - **Why 2 bearings.** A carrier with only the first bearing was tested on 2026-11-26 (left motor). A belt under tension moved correctly. A belt without tension did not always move with the pulley. The walls leave the back of the belt 2 mm of room, so a slack belt came off the teeth at the hook end of the quarter turn. The carriers with 2 bearings were printed on 2026-11-26.
 - **Belt feed.** On the carriers of 2026-11-26, the end of a new belt did not turn around the pulley: it stopped between the 2 bearings. The curved wall was 2 mm from the back of the belt there, and the bearings left only a short piece of it. The carriers now have 3 changes. A **shoe** between the bearings is 1.1 mm from the back of the belt (radius 6.6 mm). It is only as high as the gap between the flanges of the pulley (flange radius 6.5 mm), so the pulley still goes in from above. The walls come to 0.4 mm from the bearings, not 0.8 mm. The tunnel wall at the back of the belt goes on to the first bearing, with a **funnel** mouth. The [belt feed simulation](#belt-feed-simulation) gave these shapes. They are not printed or tested yet.
 - **Belt path.** The pulley hangs through the opening of the carrier plate, and the belt runs under the plate, 19 to 25 mm above the bottom plate. The bottom part has 2 slots for each belt, 3.1 mm wide and 9 mm high, with round mouths. The strand to the wall hook leaves on the inner side of the pulley, through the slot in the top rim. The slack strand leaves below the pulley, through the slot in the side wall.
-- **Homing bolt ears.** Both ears are 13 mm lower, at the height of the belt. The bolts are the same M3 × 6. The belt loop now goes from the slot in the top rim around the corner of the bottom part to the bolt. That path is 77 mm from the pulley, not 40 mm, so `homedStepOffsetMM` is 77 in the `mks_dlc32` build. The value is calculated from the model: measure it on the printed parts before the first drawing.
+- **Homing ears.** Both ears are 13 mm lower than upstream, at the height of the belt. They are new parts of the bottom, not the upstream ears: each holds an M3 heat-set insert for a thumb screw, 8.5 mm from the side wall (see [Homing](#homing)). The belt loop now goes from the slot in the top rim around the corner of the bottom part to the thumb screw. That path is 86.2 mm from the pulley to the far side of the screw head, not 40 mm, so `homedStepOffsetMM` is 86.2 in the `mks_dlc32` build. The value is calculated from the model: measure it on the printed parts before the first drawing.
 - **Pen switch.** The channel of the right carrier passes over it. The switch is 0.5 mm closer to the plate than before, so it stands on the plate and closes at a lift of 6.5 mm, not 7 mm. The top of its mount wall is 0.6 mm lower under the channel. The floor of the channel is 0.5 mm above the body of a fitted switch.
 - **Motor bolts.** M3 × 12, not M3 × 25.
 
@@ -191,7 +192,7 @@ What changed for the build:
 1. Set the 2 heat-set inserts in the bearing bosses of each carrier, flush with the face of the boss (see [Heat-set inserts](#heat-set-inserts)). Then fit the motor with its pulley and the 2 idler bearings to the carrier, and screw the carrier down.
 2. Feed the belt from either side: into the slot in the top rim, as on the upstream carrier, or into the slot in the side wall. Cut the end square. Keep the teeth toward the pulley. If the end of the belt curls away from the teeth, bend it straight first, or a little toward the teeth. Push the end in until the pulley catches it, then turn the motor. The guides lead the end around the pulley and out through the other slot. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
 3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
-4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
+4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 86.2 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
 
 Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
 
@@ -372,15 +373,24 @@ A smaller angle moves the pen toward the wall. See [Pen mechanism](#pen-mechanis
 
 ## Homing
 
-The homing bolts are on the 2 ears at the sides of the bottom part. In this variant the ears are 13 mm lower than upstream, at the height of the belt (see [Motors closer to the wall](#motors-closer-to-the-wall)).
+The homing stops are on the 2 ears at the sides of the bottom part. In this variant the ears are 13 mm lower than upstream, at the height of the belt (see [Motors closer to the wall](#motors-closer-to-the-wall)).
 
-The firmware learns the belt lengths by pulling each belt loop against a **homing bolt on the Mural**, then letting out the belt for the home position. The position only exists while the board has power and the motors hold the belts. A power cut or a reset loses it, and the firmware starts again at the top distance screen.
+Each homing stop is an **M3 thumb screw** in a heat-set insert. The belt loop goes over the head of the screw (11.1 mm on our screws), so the loop cannot come off while the motor pulls. The upstream ear has a plain M3 hole 3.8 mm from the side wall, and a thumb screw head does not fit there. The new ears:
+
+- The screw is 8.5 mm from the side wall. The 15 mm ring of the belt loop then has 0.5 mm to the wall.
+- The pad is 13 mm long from the wall (upstream 8 mm), 5 mm thick at its outer end, on a 45° rib. It prints with no supports.
+- The insert goes in from the top of the pad (see [Heat-set inserts](#heat-set-inserts)). Below it, a 3.4 mm hole goes through the rib, so a thumb screw of any length fits.
+- The belt loop must have a hole for the screw head. The upstream loop has an 11.0 mm hole, which is too small for an 11.1 mm head. `experiments/belt_loop_test/` has loops with holes from 11.4 to 12.4 mm.
+
+The new ears are not printed or tested yet.
+
+The firmware learns the belt lengths by pulling each belt loop against a **homing stop on the Mural**, then letting out the belt for the home position. The position only exists while the board has power and the motors hold the belts. A power cut or a reset loses it, and the firmware starts again at the top distance screen.
 
 Do the homing **next to the wall** where the Mural will draw, with the power cable connected, and keep the power on until the drawing is finished:
 
 1. Enter the **top distance** (between the two wall tacks).
 2. On "What are you drawing?", press **Retract and home now**. You can also choose the image first: then the Mural homes after the upload.
-3. **Retract Belts:** put the belt loops on the homing bolts. Pick a speed (**Slow** 650, **Medium** 1200 or **Fast** 2000 steps/s, about 13, 24 and 40 mm/s) and run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the bolt, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
+3. **Retract Belts:** put the belt loops on the homing stops. Pick a speed (**Slow** 650, **Medium** 1200 or **Fast** 2000 steps/s, about 13, 24 and 40 mm/s) and run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the stop, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
 4. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
 5. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
 6. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
@@ -508,9 +518,10 @@ All insert holes of this variant are tapered pockets, hole **D4** of the test pr
 | Bottom | 7 | the posts for the carrier screws |
 | Bottom | 4 | the corner pads for the cover screws |
 | Bottom | 4 | the standoffs for the board |
+| Bottom | 2 | the homing ears, for the thumb screws |
 | Motor carriers | 2 each | the bosses for the idler bearings |
 
-`enclosure.py` fills each upstream hole of the bottom and cuts the pocket (`insert_holes`). The 2 corner pads at the top end stand half on the base extension for the ball rollers. Before this change, the extension closed half of each of those 2 holes below 3 mm. The pockets are now cut after the extension, so they have their full depth.
+`enclosure.py` fills each upstream hole of the bottom and cuts the pocket (`insert_holes`). The 2 homing ears are new shapes with their own pockets (`homing_ear`). The 2 corner pads at the top end stand half on the base extension for the ball rollers. Before this change, the extension closed half of each of those 2 holes below 3 mm. The pockets are now cut after the extension, so they have their full depth.
 
 Set each insert **flush** with the face around it. This matters most on the bearing bosses: the inner ring of the bearing must rest on the insert. An insert below the face lets the ring go into the mouth of the pocket, and then the boss can touch the shield of the bearing. Press a hot insert flush with a flat piece of metal.
 
@@ -638,8 +649,8 @@ Every dimension is a constant at the top of `enclosure.py`:
 - `POWER_USB_OPENING_*` and `TOP_WALL_Z` set the top-wall notch.
 - `BASE_STRETCH_Z` and `BASE_STRETCH` set the plane and the added length of the base. The board bay values above are for the base before the stretch: the build moves the bay up by `BASE_STRETCH` at the end.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
-- `MOTOR_DROP` sets how far the motors come toward the wall. `BELT_SLOT_W`, `BELT_SLOT_Y`, `TOP_RIM_Z` and `SIDE_WALL_X` set the belt slots in the bottom part, and `HOMING_EAR` finds the homing bolt ears.
+- `MOTOR_DROP` sets how far the motors come toward the wall. `BELT_SLOT_W`, `BELT_SLOT_Y`, `TOP_RIM_Z` and `SIDE_WALL_X` set the belt slots in the bottom part, and `HOMING_EAR` finds the upstream homing ears, which `homing_ears` replaces (`HOMING_STOP_XZ`, `HOMING_EAR_*`).
 
-`MOTOR_DROP` moves the motors toward the wall. The belt slots (`BELT_SLOT_*`, `TOP_RIM_Z`, `SIDE_WALL_X`) and the homing bolt ears (`HOMING_EAR`) follow it. The check tests the lowered motors, shafts and pulleys and both belt strands against the bottom, the cover and the other upstream parts.
+`MOTOR_DROP` moves the motors toward the wall. The belt slots (`BELT_SLOT_*`, `TOP_RIM_Z`, `SIDE_WALL_X`) and the homing ears (`HOMING_EAR_TOP_Y`) follow it. The check tests the lowered motors, shafts and pulleys and both belt strands against the bottom, the cover and the other upstream parts.
 
 The pen mechanism has its own constants at the top of `pen_lift.py`: the horn sizes (`HORN_*`), the travel (`LIFT_*`), the slot (`ROOF_Y`, `SLOT_H`), the cone seat (`SEAT_*`) and the switch (`SW_*`). Its check moves the holder and the horn through 6 positions and tests them against the bottom, the servo, the switch and both motor carriers. `check/report.txt` also lists the pen lift for each servo angle.

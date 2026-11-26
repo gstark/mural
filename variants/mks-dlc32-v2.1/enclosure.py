@@ -125,6 +125,11 @@ COVER_SHORTEN_DZ = 1.8
 # with a 3.6 mm hole from y 0.25. The lower pair moves 6.2 mm up from where the widening puts it.
 CORNER_SCREWS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
 COVER_TUBE_R, COVER_TUBE_Y = 5.0, (0.25, 27.3)   # tube below the cover plate (inner face y 27.3)
+# The hole for the screw head in the plate above a moved tube. The bore of the tube is 3.0, and its
+# axis in the STEP is 0.018 mm from the screw position that the move uses. A hole of 3.0 left a
+# crescent of face 0.004 mm wide between the 2 circles. That face got no triangles, so the STL had
+# 24 open edges. With 3.1 the hole is clear of the bore.
+COVER_HEAD_HOLE_R = 3.1
 COVER_PLATE_Y = (27.3, 30.3)
 PCB_CLEARANCE = 0.5                 # cover material is cleared around the PCB up to 0.5 above it
 # The STEP cover has a window in its left wall (x -2..1, z -64..-30, up to y 10) for the old
@@ -215,7 +220,27 @@ BELT_SLOT_W = 3.1                   # as the gap of the upstream belt tunnel
 BELT_SLOT_Y = (BELT_Y[0] - 1.5, BELT_Y[1] + 1.5)
 TOP_RIM_Z = (-134.0, -126.5)        # cut range through the top rim (wall z -133.25..-127.0 at the slot)
 SIDE_WALL_X = (118.5, 122.5)        # cut range through the right side wall (x 119.0..122.0)
-HOMING_EAR = (122.0, 131.0, -119.0, -99.0)   # x0, x1, z0, z1: the homing bolt ear outside the right side wall
+HOMING_EAR = (122.0, 131.0, -119.0, -99.0)   # x0, x1, z0, z1: the upstream homing bolt ear outside the right side wall
+# The homing stop is an M3 thumb screw in a heat-set insert. The belt loop goes over the head of the
+# screw (11.1 mm, measured). The upstream ear has an M3 hole 3.8 mm from the side wall, so the head
+# does not fit there. New ears replace the upstream ears:
+#   * The screw is 8.5 mm from the wall: the 15 mm ring of the belt loop, with 0.5 mm of play on the
+#     head, has 0.5 mm to the wall. z is the z of the upstream hole.
+#   * The pad is at the height of the belt, as the lowered upstream ear was: its top is MOTOR_DROP
+#     below the upstream top (30.3). It is 5 mm thick at its outer end and stands on a 45 degree
+#     rib, so the bottom part prints with no supports.
+#   * The ear starts 1 mm inside the side wall. The wall is rounded at its top end: its face is up
+#     to 0.26 mm inside x 122 there. An ear that starts at x 122 touches the wall only along a line
+#     in that area, and the STL then has non-manifold edges (the lowered upstream ear had 10).
+HOMING_STOP_XZ = (130.5, -108.87)   # axis of the thumb screw
+HOMING_EAR_TOP_Y = 30.3 - MOTOR_DROP
+HOMING_EAR_Z = (-113.1, -103.2)     # as the upstream ear
+HOMING_EAR_X1 = 135.0               # outer end: 4.5 mm from the screw axis (the mouth of the pocket has r 2.67)
+HOMING_EAR_T = 5.0
+HOMING_EAR_ROOT = 1.0
+HOMING_EAR_CORNER_R = 2.0
+HOMING_EAR_CHAMFER = 1.0
+HOMING_SCREW_HOLE_R = 1.7           # below the insert
 TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
 SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
 SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
@@ -918,16 +943,41 @@ def lower_motors(others):
     return [translate(s, dy=-MOTOR_DROP) if m else s for s, m in zip(others, mask)], mask
 
 
-def lower_homing_ears(b):
-    """The bottom part with both homing bolt ears MOTOR_DROP closer to the wall."""
+def zprism(points, z0, z1):
+    """A polygon of (x, y) points, extruded along z."""
+    poly = BRepBuilderAPI_MakePolygon()
+    for x, y in points:
+        poly.Add(gp_Pnt(x, y, z0))
+    poly.Close()
+    return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, 0, z1 - z0)).Shape()
+
+
+def homing_ear():
+    """The right homing ear: a pad with a heat-set insert for the thumb screw, on a 45 degree rib."""
+    sx, sz = HOMING_STOP_XZ
+    z0, z1 = HOMING_EAR_Z
+    top, t, xe, r, c = HOMING_EAR_TOP_Y, HOMING_EAR_T, HOMING_EAR_X1, HOMING_EAR_CORNER_R, HOMING_EAR_CHAMFER
+    xr = SIDE_WALL_FACE_X - HOMING_EAR_ROOT
+    ear = zprism([(xr, top), (xe - c, top), (xe, top - c), (xe, top - t), (xr, top - t - (xe - xr))], z0, z1)
+    ya, yb = top - t - (xe - xr) - 1.0, top + 1.0
+    plan = fuse_many([box(xr - 1.0, ya, z0, xe - r, yb, z1), box(xr - 1.0, ya, z0 + r, xe, yb, z1 - r),
+                      ycyl(xe - r, z0 + r, r, ya, yb), ycyl(xe - r, z1 - r, r, ya, yb)])   # round outer corners
+    ear = common(ear, plan)
+    # the end of a long thumb screw goes through the hole below the insert and out of the rib
+    hole = ycyl(sx, sz, HOMING_SCREW_HOLE_R, top - t - (xe - sx) - 3.0, top - INSERT_DEPTH + 0.01)
+    return cut(ear, fuse_many([insert_pocket(sx, sz, top, -1), hole]))
+
+
+def homing_ears(b):
+    """The bottom part with new homing ears in place of the upstream ears."""
     x0, x1, z0, z1 = HOMING_EAR
     for mirror in (False, True):
         a, c = _side(x0, x1, mirror)
         zone = box(a, -BIG, z0, c, BIG, z1)
-        ear = common(b, zone)
-        if volume(ear) < 100.0:
+        if volume(common(b, zone)) < 100.0:
             raise SystemExit("homing ear not found")
-        b = fuse_many([cut(b, zone), translate(ear, dy=-MOTOR_DROP)])
+        ear = homing_ear()
+        b = fuse_many([cut(b, zone), mirror_x(ear) if mirror else ear])
     return b
 
 
@@ -1017,7 +1067,7 @@ def modify_cover(cover):
         c = cut(c, ycyl(x, z_old, r, ty0 - 0.1, ty1))
         c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
         c = fuse_many([c, translate(tube, dz=z - z_old)])
-        c = cut(c, ycyl(x, z, 3.0, py0 - 0.5, py1 + 0.1))                # the new hole for the head
+        c = cut(c, ycyl(x, z, COVER_HEAD_HOLE_R, py0 - 0.5, py1 + 0.1))  # the new hole for the head
     # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
     # lets the cover drop over plugged cables).
     x0, x1 = (BOARD_X0 + BOARD_L + xs for xs in POWER_USB_OPENING_XS)
@@ -1165,7 +1215,7 @@ def main():
     new_bottom = pen_lift.modify_bottom(new_bottom)
     print("Cutting the belt slots...")
     new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True) + [guide_room(False), guide_room(True)]))
-    new_bottom = lower_homing_ears(new_bottom)
+    new_bottom = homing_ears(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid after the motor drop")
     holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
