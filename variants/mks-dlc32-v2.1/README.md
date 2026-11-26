@@ -4,7 +4,7 @@ This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place o
 
 The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig with the rig flat on the desk, and in 30 of 30 cycles with the rig upright. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. On 2026-11-26 the A4988 drivers were replaced with BIGTREETECH TMC2209 V1.3 drivers. With the motors on the desk, both make 1/8 steps and turn the correct way. Homing and drawing are not tested with them yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig with the rig flat on the desk, and in 30 of 30 cycles with the rig upright. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
 
 ## V2.1 and V2.2
 
@@ -18,10 +18,11 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
 | `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl` and `stl/motor_spacers.stl` from this folder |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors sit 13 mm lower, on 6 mm spacer rings, with **M3 × 12** bolts. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
-| 2 623ZZ ball bearings, one for each motor carrier | **4** 623ZZ ball bearings, two for each motor carrier, and 2 more M3 × 10 bolts for them |
+| 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
-| — | 4 more M3 heat-set inserts for the board, the same as the main build's (4.2 mm holes in the bottom's standoffs) |
+| — | 4 more M3 heat-set inserts for the board, the same as the main build's |
+| 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 19 inserts (15 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
@@ -176,9 +177,10 @@ So this variant puts the belt at **28 mm**. The motors, with their pulleys, are 
 What changed in the parts:
 
 - **Motor carriers.** The plate is where it was, because the pen mechanism is under the right carrier. The motor stands 6 mm above the plate, not 19 mm, on 3 loose spacer rings (`stl/motor_spacers.stl` has 6). The belt guides of the upstream carrier are now under the plate, where the belt is.
-- **Belt guides.** Each carrier has these guides under its plate. The strand to the wall hook runs in a closed channel from the top rim to the pulley. A curved wall goes around the pulley, 1 mm outside its flanges. Two idler bearings hold the back of the belt near the pulley, one at each end of the quarter turn. The slack strand runs in a closed tunnel from the pulley to the side wall. The belt has only a quarter turn on the pulley, and the slack strand has no tension, so these guides keep the belt on the teeth.
-- **Idler bearings.** Each 623ZZ bearing sits on a boss under the plate, 0.76 mm from the pitch circle of the pulley. That leaves 0.4 mm between the bearing and the back of the belt, and the teeth are 0.75 mm high. An M3 × 10 bolt goes in from below, through the bearing, and cuts its thread in the 2.6 mm hole of the boss and the plate. The first bearing is where the slack strand leaves the pulley, as upstream. The second bearing is where the strand to the wall hook meets the pulley, 10° into the quarter turn, so the head of its bolt is 1.5 mm from the pen switch.
-- **Why 2 bearings.** A carrier with only the first bearing was tested on 2026-11-26 (left motor). A belt under tension moved correctly. A belt without tension did not always move with the pulley. The walls leave the back of the belt 2 mm of room, so a slack belt came off the teeth at the hook end of the quarter turn. The carriers with 2 bearings are not tested yet.
+- **Belt guides.** Each carrier has these guides under its plate. The strand to the wall hook runs in a closed channel from the top rim to the pulley. A curved wall goes around the pulley, 1 mm outside its flanges. Two idler bearings hold the back of the belt near the pulley, one at each end of the quarter turn. Between the bearings, a shoe leads the end of a new belt around the pulley (see **Belt feed** below). The slack strand runs in a closed tunnel from the pulley to the side wall. The belt has only a quarter turn on the pulley, and the slack strand has no tension, so these guides keep the belt on the teeth.
+- **Idler bearings.** Each 623ZZ bearing sits on a boss under the plate, 0.76 mm from the pitch circle of the pulley. That leaves 0.4 mm between the bearing and the back of the belt, and the teeth are 0.75 mm high. The boss is 7 mm wide and holds an M3 heat-set insert, set from the bearing side (see [Heat-set inserts](#heat-set-inserts)). An M3 × 10 bolt goes in from below, through the bearing, into the insert. Behind the insert, a 3.4 mm hole goes through the plate for the end of the bolt. The first bearing is where the slack strand leaves the pulley, as upstream. The second bearing is where the strand to the wall hook meets the pulley, 10° into the quarter turn, so the head of its bolt is 1.5 mm from the pen switch.
+- **Why 2 bearings.** A carrier with only the first bearing was tested on 2026-11-26 (left motor). A belt under tension moved correctly. A belt without tension did not always move with the pulley. The walls leave the back of the belt 2 mm of room, so a slack belt came off the teeth at the hook end of the quarter turn. The carriers with 2 bearings were printed on 2026-11-26.
+- **Belt feed.** On the carriers of 2026-11-26, the end of a new belt did not turn around the pulley: it stopped between the 2 bearings. The curved wall was 2 mm from the back of the belt there, and the bearings left only a short piece of it. The carriers now have 3 changes. A **shoe** between the bearings is 1.1 mm from the back of the belt (radius 6.6 mm). It is only as high as the gap between the flanges of the pulley (flange radius 6.5 mm), so the pulley still goes in from above. The walls come to 0.4 mm from the bearings, not 0.8 mm. The tunnel wall at the back of the belt goes on to the first bearing, with a **funnel** mouth. The [belt feed simulation](#belt-feed-simulation) gave these shapes. They are not printed or tested yet.
 - **Belt path.** The pulley hangs through the opening of the carrier plate, and the belt runs under the plate, 19 to 25 mm above the bottom plate. The bottom part has 2 slots for each belt, 3.1 mm wide and 9 mm high, with round mouths. The strand to the wall hook leaves on the inner side of the pulley, through the slot in the top rim. The slack strand leaves below the pulley, through the slot in the side wall.
 - **Homing bolt ears.** Both ears are 13 mm lower, at the height of the belt. The bolts are the same M3 × 6. The belt loop now goes from the slot in the top rim around the corner of the bottom part to the bolt. That path is 77 mm from the pulley, not 40 mm, so `homedStepOffsetMM` is 77 in the `mks_dlc32` build. The value is calculated from the model: measure it on the printed parts before the first drawing.
 - **Pen switch.** The channel of the right carrier passes over it. The switch is 0.5 mm closer to the plate than before, so it stands on the plate and closes at a lift of 6.5 mm, not 7 mm. The top of its mount wall is 0.6 mm lower under the channel. The floor of the channel is 0.5 mm above the body of a fitted switch.
@@ -186,8 +188,8 @@ What changed in the parts:
 
 What changed for the build:
 
-1. Fit the motor with its pulley and the 2 idler bearings to the carrier, then screw the carrier down.
-2. Feed the belt as on the upstream carrier. Push its end into the slot in the top rim, teeth toward the pulley, and turn the motor. The guides lead the end around the pulley and out through the slot in the side wall. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
+1. Set the 2 heat-set inserts in the bearing bosses of each carrier, flush with the face of the boss (see [Heat-set inserts](#heat-set-inserts)). Then fit the motor with its pulley and the 2 idler bearings to the carrier, and screw the carrier down.
+2. Feed the belt from either side: into the slot in the top rim, as on the upstream carrier, or into the slot in the side wall. Cut the end square. Keep the teeth toward the pulley. If the end of the belt curls away from the teeth, bend it straight first, or a little toward the teeth. Push the end in until the pulley catches it, then turn the motor. The guides lead the end around the pulley and out through the other slot. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
 3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
 4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 77 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
 
@@ -221,11 +223,11 @@ Put the drivers in the **X** and **Z** sockets, as upstream's `mks-dlc32` guide 
 
 Each socket is a black pin row and a green pin row. The driver sits over the capacitor and the red DIP switch. Turn each driver so that:
 
-- its chip and potentiometer face up,
+- its potentiometer faces up,
 - its **EN** pin goes in the **green** row, at the end nearest the motor connectors,
 - its **VMOT** pin goes in the **black** row, at the same end.
 
-The potentiometer then ends up at the DIP switch end.
+Use the **EN** label to turn the driver, not the potentiometer. On an A4988, the potentiometer then ends up at the DIP switch end. On a BIGTREETECH TMC2209 V1.3, the potentiometer is beside the EN pin, so it ends up at the end nearest the motor connectors. The chip of that TMC2209 is on the underside, and the heatsink goes on the top.
 
 ### Microstepping
 
@@ -264,6 +266,12 @@ To measure Vref:
 4. Turn the potentiometer a little at a time with a plastic or ceramic screwdriver. Do not let the probe slip onto the chip pins.
 
 The A4988 drivers we used read 0.58 V from the factory (about 0.73 A peak). That is enough to test the motors. Without heatsinks, stay at about 0.6 V. With heatsinks, set 0.80 V.
+
+The BIGTREETECH TMC2209 V1.3 drivers we used read 1.25 V and 1.28 V from the factory (about 0.9 A RMS). We set them to 0.90 V and 0.96 V. On this driver:
+
+- Clockwise lowers Vref. The full range of 0.2 V to 2.2 V is about three quarters of a turn, so 30° changes Vref by about 0.3 V.
+- The potentiometer has no end stops. A turn that is too large goes through the lowest value into a dead zone, where Vref reads almost 0 V.
+- The potentiometer is beside the VM pin, which has the motor supply. Disconnect the power before you turn the potentiometer, then connect it again to measure. One of our drivers read 0 V at every position after an adjustment with the power on, and we replaced it.
 
 ## Wiring
 
@@ -489,12 +497,31 @@ The STLs in `stl/` replace the upstream parts:
 
 ![Top end with the DC/USB notch](check/preview_top_end.png)
 
+### Heat-set inserts
+
+The inserts are M3 tapered brass inserts: 5.0 mm at the wide end, 4.2 mm at the narrow end and 4.0 mm long. The upstream hole is 4.2 mm with a 0.6 mm chamfer. A cold insert goes only 0.5 mm into it, rests on a cone and can lean while the iron pushes it in.
+
+All insert holes of this variant are tapered pockets, hole **D4** of the test print in `experiments/insert_pocket_test/`. The pocket has the taper of the insert along its 4 mm, 0.2 mm smaller on the diameter, with a 0.3 mm chamfer at the mouth. It is 5.4 mm deep, so the displaced plastic has room below the insert. A cold insert goes in about 2 mm and stands upright.
+
+| Part | Inserts | Where |
+|---|---|---|
+| Bottom | 7 | the posts for the carrier screws |
+| Bottom | 4 | the corner pads for the cover screws |
+| Bottom | 4 | the standoffs for the board |
+| Motor carriers | 2 each | the bosses for the idler bearings |
+
+`enclosure.py` fills each upstream hole of the bottom and cuts the pocket (`insert_holes`). The 2 corner pads at the top end stand half on the base extension for the ball rollers. Before this change, the extension closed half of each of those 2 holes below 3 mm. The pockets are now cut after the extension, so they have their full depth.
+
+Set each insert **flush** with the face around it. This matters most on the bearing bosses: the inner ring of the bearing must rest on the insert. An insert below the face lets the ring go into the mouth of the pocket, and then the boss can touch the shield of the bearing. Press a hot insert flush with a flat piece of metal.
+
 ### Experiments
 
 Test prints live in `experiments/`, one folder per test, apart from the parts of the build. Each folder holds its script, its STLs, its 3MF and its render. The scripts import `enclosure.py` and `make_3mf.py` from this folder, so a test part uses the same geometry and print settings as the build.
 
 - `experiments/pen_lift/`: the test rig for the new [pen mechanism](#pen-mechanism) (below).
 - `experiments/belt_loop_test/`: a belt loop test array for M3 thumb screws (OpenSCAD).
+- `experiments/belt_feed_sim/`: the [belt feed simulation](#belt-feed-simulation) (below).
+- `experiments/insert_pocket_test/`: 16 bosses with different holes for the M3 heat-set inserts (OpenSCAD), to find the hole that holds an insert upright while the iron pushes it in. `profiles.png` shows the 16 sections. Printed on 2026-11-26: hole D4 worked best, and the build now uses it (see [Heat-set inserts](#heat-set-inserts)).
 
 ### Hang simulation
 
@@ -530,6 +557,32 @@ The belt is a Zeelo GT2 belt, 6 mm wide, rubber with fiberglass cords. No data s
 | Gates table for a 2 mm pitch belt, scaled to 6 mm | 24 kN | 0.05 to 0.07 N·m² |
 
 All 3 are inside the simulated range of 0.03 to 0.10 N·m². The pulleys have 16 teeth (10.2 mm pitch diameter).
+
+### Belt feed simulation
+
+`experiments/belt_feed_sim/` holds a MuJoCo model of a new belt that is fed through the guides of a motor carrier. It answers why the end of the belt stopped between the 2 idler bearings on the carriers of 2026-11-26, and which guide shape leads it around the pulley.
+
+- `belt_feed_sim.py` is the model: the section of the guides at the belt. The belt is a chain of links with a bending stiffness, with teeth and a square end. The pulley and the bearings turn freely, and the walls have friction. Its header lists the estimated inputs.
+- `cases/both_ways.txt` is the case list and `results/both_ways.txt` the result table. `uv run belt_feed_sim.py cases/both_ways.txt` runs the list again (about 15 minutes). `uv run belt_feed_sim.py NAME key=value ...` runs one case and writes its picture.
+
+Each design gets 160 cases: 2 feed directions (from the slack tunnel, from the slot in the top rim), 2 ways to move the belt (pushed from behind, pulled in by the pulley), friction 0.4 and 1.2, bending stiffness 10 and 40 N·mm², 5 values of curl, and an end cut on a tooth or between 2 teeth. A case passes when the end comes out through the other guide with a push of less than 10 N.
+
+| Design | Cases that pass | Mean push in those cases |
+|---|---|---|
+| Carriers of 2026-11-26 | 41 of 160 | 9.0 N |
+| Shoe at 6.6 mm, 0.4 mm to the bearings, funnel | 154 of 160 | 5.7 N |
+
+![Belt feed before and after](experiments/belt_feed_sim/feed_before_after.png)
+
+The pictures show the right carrier from the plate side, with the default belt. The slack tunnel is at the top right and the hook channel at the bottom left. The thin lines are the belt during the feed, and the thick line is the belt at the end.
+
+Results:
+
+- On the carriers of 2026-11-26, the end of the belt leaves the first bearing on a straight line, because nothing bends it. It meets the short piece of curved wall, then the side of the second bearing, and stops there. This is the same place as in the video of 2026-11-26. It happens in both feed directions.
+- The radius of the shoe has a best value. At 6.0 to 6.4 mm, a belt end that rides on a bearing meets the edge of the shoe. At 6.8 mm and more, the belt end meets the next bearing too steeply. A shoe that is wider at its ends was worse than a shoe with one radius.
+- The 6 cases that still fail all have the stiffest belt with a curl away from its teeth. With no curl, or a curl toward the teeth, 96 of 96 cases pass. So bend the end of the belt straight, or toward the teeth, before the feed.
+
+Limits: the bending stiffness, the friction and the curl of the belt are estimates. The model has 2 dimensions, so it does not show a belt that moves between the flanges. The new carriers are not printed or tested.
 
 ### Pen mechanism test rig
 

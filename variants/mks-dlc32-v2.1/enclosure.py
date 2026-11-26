@@ -68,7 +68,8 @@ from OCP.BRep import BRep_Builder
 from OCP.BRepAdaptor import BRepAdaptor_Surface
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Common, BRepAlgoAPI_Cut, BRepAlgoAPI_Fuse
 from OCP.BRepBndLib import BRepBndLib
-from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeSolid, BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform
+from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon, BRepBuilderAPI_MakeSolid,
+                                BRepBuilderAPI_Sewing, BRepBuilderAPI_Transform)
 from OCP.BRepCheck import BRepCheck_Analyzer
 from OCP.BRepExtrema import BRepExtrema_DistShapeShape
 from OCP.BRepGProp import BRepGProp
@@ -137,12 +138,21 @@ POWER_USB_OPENING_XS = (-77.0, -46.0)   # board STEP xs: DC jack (-75..-64.6) + 
 POWER_USB_OPENING_TOP = 17.0        # y of the notch top (connectors reach y 12.7; PD clamp from y 19.4)
 
 # M3 tapered heat-set inserts, measured: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long.
-# The pocket has the same taper, INSERT_GRIP smaller on the diameter. The insert drops in about
-# 1.5 mm, held upright along its full length, before the iron pushes it home.
+# The pocket has the same taper, INSERT_GRIP smaller on the diameter, so the cold insert goes in
+# about 2 mm and stands upright before the iron pushes it home. This is hole D4 of
+# experiments/insert_pocket_test, the best of the 16 holes of that test print (2026-11-26).
+# The upstream hole is 4.2 mm with a 0.6 mm chamfer: the insert goes in 0.5 mm, rests on a cone
+# and can lean.
 INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
-INSERT_GRIP = 0.3                   # pocket diameter less than the insert diameter
-INSERT_EXTRA = 1.0                  # pocket depth below the insert, for displaced plastic
-INSERT_CHAMFER = 0.4                # 45 degree lead-in at the opening
+INSERT_GRIP = 0.2                   # pocket diameter less than the insert diameter
+INSERT_DEPTH = 5.4                  # as the upstream hole: 1.4 mm below the insert, for displaced plastic
+INSERT_CHAMFER = 0.3                # 45 degree lead-in at the opening
+# The insert holes of the upstream bottom, before the base stretch. insert_holes() fills each and cuts it again.
+UPSTREAM_INSERT_R = 2.7             # the mouth of the upstream hole, with its chamfer
+CARRIER_SCREWS = [(-24.607, -82.146), (28.107, -125.860), (28.400, -92.853), (45.000, -86.853),
+                  (61.600, -92.853), (61.893, -125.860), (114.607, -82.146)]   # (x, z), measured on the mesh
+CARRIER_SCREW_HOLE = (27.3, 6.0)    # y of the mouth (the underside of the carrier plate) and depth of the upstream hole
+PLATE_INSERT_HOLE = (0.0, 5.4)      # the same for the cover corner screws and the board standoffs
 
 # Pen guide: the bore the pen holder slides in, along y, and the slot for the holder's rack key.
 # Upstream leaves 0.1 mm per side (bore 21.0, holder 20.8; slot 8.0, key 7.8). Measured on prints
@@ -244,12 +254,29 @@ IDLER2_XZ = (MOTOR_XZ[0] - IDLER_DIST * np.cos(np.radians(IDLER2_TURN)), MOTOR_X
 IDLERS = (IDLER_XZ, IDLER2_XZ)
 IDLER_R = 5.0
 IDLER_Y = (sum(BELT_Y) / 2 - 2.0, sum(BELT_Y) / 2 + 2.0)   # centred on the belt
-IDLER_BOSS_R = 3.0                  # upstream
-IDLER_HOLE_R = 1.3                  # upstream: the M3 bolt cuts its own thread
-IDLER_GAP = 0.8                     # the walls stay this far from the bearing
+IDLER_BOSS_R = 3.5                  # as the boss of the insert test. Upstream: 3.0, and the M3 bolt cuts its own thread in a 2.6 mm hole.
+IDLER_BOSS_CHAMFER = 0.3            # the flat face is 6.4 mm, so the boss cannot touch the shield or the outer ring of the bearing
+IDLER_BOLT_R = 1.7                  # behind the insert, through the plate: the end of the M3 x 10 bolt is 0.1 mm past the pocket
+IDLER_GAP = 0.4                     # the walls stay this far from the bearing. With 0.8, the end of a new belt caught in the gap.
 IDLER_BOLT_HEAD = (3.5, 3.5)        # radius and height of the bolt head with a washer, below the bearing
 TUNNEL_X = (95.5, 118.4)            # from the pulley to 0.5 mm before the side wall
 TUNNEL_FLOOR_Y = (16.5, 17.5)       # the floor closes the tunnel: 1.5 mm below the belt
+# The shoe: a wall between the 2 bearings, and between the 2 flanges of the pulley, near the back of
+# the belt. It turns the end of a new belt around the pulley, from one bearing to the other.
+# The carrier of 2026-11-26 had only the curved wall there, at r 7.5: that is 2 mm from the back of
+# the belt (r 5.47), and the bearings cut it down to a nub of 20 degrees. The end of a new belt left
+# the first bearing on a straight line, met the nub at 42 degrees, and then stopped on the side of
+# the second bearing (video of 2026-11-26). experiments/belt_feed_sim shows this, and it gave the
+# radius. Closer to the belt, a belt end that rides on a bearing meets the edge of the shoe. Farther
+# away, the belt end meets the next bearing too steeply. The flanges of the pulley have r 6.5, so
+# the pulley goes in past the shoe.
+SHOE_R = 6.6
+SHOE_Y = (18.9, 24.6)               # the pulley has its flange below y 18.3 and its hub above y 25.3: 0.5 mm clear of both.
+                                    # Above SHOE_Y[1] the shoe goes back to the curved wall at 45 degrees, so it prints without supports.
+# The funnel: the tunnel wall at the back of the belt goes on toward the first bearing, with a wider
+# mouth. Without it, a belt end that comes from the hook channel and curls away from the pulley
+# went between the bearing and the end of that wall.
+FUNNEL = (4.0, 1.0, 10.0)           # from the motor axis: the wall starts here, this much wider, and is at its normal place from here
 # The guides hang under the plate, so the carrier prints with the top of its plate on the bed and
 # needs no supports. The 3 motor posts are then separate rings on the motor bolts.
 CARRIER_POSTS_LOOSE = True
@@ -352,20 +379,20 @@ def zchamfer(x, y, r, z_face, c) -> TopoDS_Shape:
 
 def insert_pocket(x, z, y_face, direction):
     """Tapered heat-set insert pocket that opens at y_face and goes in `direction` (+1 or -1)."""
-    top, bottom = (INSERT_D_TOP - INSERT_GRIP) / 2, (INSERT_D_BOTTOM - INSERT_GRIP) / 2
-    def span(d0, d1):
-        a, b = y_face + direction * d0, y_face + direction * d1
-        return (a, b) if a < b else (b, a)
-    def taper(r_face, r_deep, d0, d1):
-        y0, y1 = span(d0, d1)
-        # the radius at the face end goes to whichever y the face end is
-        return ycone(x, z, r_face, r_deep, y0, y1) if direction > 0 else ycone(x, z, r_deep, r_face, y0, y1)
-    pieces = [
-        taper(top + INSERT_CHAMFER, top, -0.01, INSERT_CHAMFER),
-        taper(top, bottom, 0, INSERT_L),
-        ycyl(x, z, bottom, *span(INSERT_L - 0.01, INSERT_L + INSERT_EXTRA)),
-    ]
-    return fuse_many(pieces)
+    def r(depth):
+        return (INSERT_D_TOP - INSERT_GRIP - (INSERT_D_TOP - INSERT_D_BOTTOM) * depth / INSERT_L) / 2
+
+    def cone(ra, rb, a, b):
+        """Radius ra at depth a, rb at depth b."""
+        ya, yb = y_face + direction * a, y_face + direction * b
+        return ycone(x, z, ra, rb, ya, yb) if ya < yb else ycone(x, z, rb, ra, yb, ya)
+    c, e = INSERT_CHAMFER, 0.01                                # e: the pieces go this far into each other, and past the face
+    y0, y1 = sorted((y_face + direction * (INSERT_L - e), y_face + direction * INSERT_DEPTH))
+    return fuse_many([
+        cone(r(c) + c + e, r(c), -e, c),
+        cone(r(c - e), r(INSERT_L), c - e, INSERT_L),
+        ycyl(x, z, r(INSERT_L), y0, y1),
+    ])
 
 
 def translate(s, dx=0.0, dy=0.0, dz=0.0) -> TopoDS_Shape:
@@ -688,6 +715,17 @@ def modify_bottom(b):
     return b
 
 
+def insert_holes(b):
+    """The finished bottom with tapered pockets for its 15 heat-set inserts: the upstream holes are
+    filled and cut again. This comes after the base extension, because the extension is under
+    half of each upper corner hole: before, those 2 holes were only 3 mm deep on that side."""
+    holes = [(x, z) + CARRIER_SCREW_HOLE for x, z in CARRIER_SCREWS]
+    holes += [(x, z) + PLATE_INSERT_HOLE for x, z in CORNER_SCREWS + board_holes()]
+    holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, depth) for x, z, y, depth in holes]
+    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - depth - 0.05, y) for x, z, y, depth in holes])
+    return cut(b, fuse_many([insert_pocket(x, z, y, -1) for x, z, y, depth in holes]))
+
+
 def _side(x0, x1, mirror):
     return (2 * CARRIER_MIRROR_X - x1, 2 * CARRIER_MIRROR_X - x0) if mirror else (x0, x1)
 
@@ -705,6 +743,25 @@ def idlers(mirror):
     s = fuse_many([c for x, z in IDLERS
                    for c in (ycyl(x, z, IDLER_R, *IDLER_Y), ycyl(x, z, r, IDLER_Y[0] - h, IDLER_Y[0]))])
     return mirror_x(s) if mirror else s
+
+
+def yprism(points, y0, y1):
+    """A polygon of (x, z) points, extruded along y."""
+    poly = BRepBuilderAPI_MakePolygon()
+    for x, z in points:
+        poly.Add(gp_Pnt(x, y0, z))
+    poly.Close()
+    return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, y1 - y0, 0)).Shape()
+
+
+def belt_shoe():
+    """The shoe of the right carrier, before the room for the bearings is cut."""
+    mx, mz = MOTOR_XZ
+    ro = PULLEY_WALL_R + 0.3                               # 0.3 mm into the curved wall
+    h = ro - SHOE_R
+    s = cut(ycyl(mx, mz, ro, SHOE_Y[0], SHOE_Y[1] + h), ycyl(mx, mz, SHOE_R, SHOE_Y[0] - 1, SHOE_Y[1] + h + 1))
+    s = common(s, box(mx - ro - 1, SHOE_Y[0] - 1, mz, mx, SHOE_Y[1] + h + 1, mz + ro + 1))
+    return cut(s, ycone(mx, mz, SHOE_R, ro + 0.1, SHOE_Y[1], SHOE_Y[1] + h + 0.1))
 
 
 def belt_guides(mirror):
@@ -725,13 +782,16 @@ def belt_guides(mirror):
         box(xo, y0, FIN_Z[0], xa + w / 2 + t, y1, FIN_Z[1]),                        # then the fin
         box(mx - r0, y0, oz, xo, y0 + HOOK_FLOOR_T, mz),                            # floor, up to the pulley
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], y1, zb - w / 2),          # tunnel for the slack strand
-        box(TUNNEL_X[0], f0, zb + w / 2, TUNNEL_X[1], y1, zb + w / 2 + t),
+        yprism([(TUNNEL_X[1], zb + w / 2), (mx + FUNNEL[2], zb + w / 2), (mx + FUNNEL[0], zb + w / 2 + FUNNEL[1]),
+                (mx + FUNNEL[0], zb + w / 2 + t), (TUNNEL_X[1], zb + w / 2 + t)], f0, y1),   # with the funnel toward the bearing
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
     ])
-    walls = cut(walls, fuse_many([ycyl(mx, mz, r0, f0 - 1, y1 + 1)] +               # room for the pulley
-                                 [ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1) for ix, iz in IDLERS]))   # and for the bearings
-    bosses = [cut(ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1], y1), ycyl(ix, iz, IDLER_HOLE_R, IDLER_Y[1] - 1, y1 + 1))
-              for ix, iz in IDLERS]
+    walls = cut(walls, ycyl(mx, mz, r0, f0 - 1, y1 + 1))                            # room for the pulley
+    walls = fuse_many([walls, belt_shoe()])
+    walls = cut(walls, fuse_many([ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1) for ix, iz in IDLERS]))   # room for the bearings
+    c = IDLER_BOSS_CHAMFER                                                          # make_carrier() cuts the insert pockets
+    bosses = [b for ix, iz in IDLERS for b in (ycone(ix, iz, IDLER_BOSS_R - c, IDLER_BOSS_R, IDLER_Y[1], IDLER_Y[1] + c),
+                                               ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1] + c - 0.01, y1))]
     g = fuse_many([walls] + bosses)
     return mirror_x(g) if mirror else g
 
@@ -828,11 +888,13 @@ def make_carrier(carrier, mirror):
             x = 2 * CARRIER_MIRROR_X - x if mirror else x
             posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
         above = cut(above, fuse_many(posts))
-    # the bolt hole of the second bearing, through the plate: the upstream plate has only the hole of the first one
-    x2, z2 = IDLER2_XZ
-    hole = ycyl(2 * CARRIER_MIRROR_X - x2 if mirror else x2, z2, IDLER_HOLE_R, CARRIER_PLATE_TOP_Y - 4.0, CARRIER_PLATE_TOP_Y + 1.0)
-    plate = cut(cut(c, above), hole)
+    plate = cut(c, above)
     c = fuse_many([plate] + list(solids(belt_guides(mirror))))   # one tool for each guide: as one compound, the fuse can lose the plate
+    # A heat-set insert for the bolt of each bearing, set from the bearing side, and a bolt hole through the rest of the plate
+    for x, z in IDLERS:
+        x = 2 * CARRIER_MIRROR_X - x if mirror else x
+        c = cut(c, fuse_many([insert_pocket(x, z, IDLER_Y[1], 1),
+                              ycyl(x, z, IDLER_BOLT_R, IDLER_Y[1] + INSERT_DEPTH - 0.01, CARRIER_PLATE_TOP_Y + 1.0)]))
     parts = [p for p in solids(c) if volume(p) > 1.0]
     if len(parts) != 1:
         raise SystemExit(f"motor carrier: {len(parts)} solids after the motor drop")
@@ -1124,6 +1186,8 @@ def main():
 
     print("Adding the base extension and the roller pockets...")
     new_bottom = add_rollers(new_bottom)
+    print("Cutting the heat-set insert pockets...")
+    new_bottom = insert_holes(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid with the rollers")
 

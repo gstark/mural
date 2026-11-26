@@ -1,0 +1,323 @@
+# The carrier of 2026-11-26 (now) and the carrier with the shoe and the funnel (new).
+# Each: 2 feed directions, pushed (s0) or pulled in by the pulley (s1), and 40 belts: friction on the walls,
+# bending stiffness, curl (c0 = away from the teeth, radius 33 mm; c2 = none; c4 = toward the teeth) and the cut of the end.
+now_r0_s0_m0.4_e10_c0_t0  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s0_m0.4_e10_c0_t1  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s0_m0.4_e10_c1_t0  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s0_m0.4_e10_c1_t1  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s0_m0.4_e10_c2_t0  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r0_s0_m0.4_e10_c2_t1  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r0_s0_m0.4_e10_c3_t0  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r0_s0_m0.4_e10_c3_t1  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r0_s0_m0.4_e10_c4_t0  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r0_s0_m0.4_e10_c4_t1  reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r0_s0_m0.4_e40_c0_t0  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s0_m0.4_e40_c0_t1  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s0_m0.4_e40_c1_t0  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s0_m0.4_e40_c1_t1  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s0_m0.4_e40_c2_t0  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r0_s0_m0.4_e40_c2_t1  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r0_s0_m0.4_e40_c3_t0  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r0_s0_m0.4_e40_c3_t1  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r0_s0_m0.4_e40_c4_t0  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r0_s0_m0.4_e40_c4_t1  reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r0_s0_m1.2_e10_c0_t0  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s0_m1.2_e10_c0_t1  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s0_m1.2_e10_c1_t0  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s0_m1.2_e10_c1_t1  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s0_m1.2_e10_c2_t0  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r0_s0_m1.2_e10_c2_t1  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r0_s0_m1.2_e10_c3_t0  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r0_s0_m1.2_e10_c3_t1  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r0_s0_m1.2_e10_c4_t0  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r0_s0_m1.2_e10_c4_t1  reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r0_s0_m1.2_e40_c0_t0  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s0_m1.2_e40_c0_t1  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s0_m1.2_e40_c1_t0  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s0_m1.2_e40_c1_t1  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s0_m1.2_e40_c2_t0  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r0_s0_m1.2_e40_c2_t1  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r0_s0_m1.2_e40_c3_t0  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r0_s0_m1.2_e40_c3_t1  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r0_s0_m1.2_e40_c4_t0  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r0_s0_m1.2_e40_c4_t1  reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r0_s1_m0.4_e10_c0_t0  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s1_m0.4_e10_c0_t1  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s1_m0.4_e10_c1_t0  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s1_m0.4_e10_c1_t1  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s1_m0.4_e10_c2_t0  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r0_s1_m0.4_e10_c2_t1  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r0_s1_m0.4_e10_c3_t0  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r0_s1_m0.4_e10_c3_t1  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r0_s1_m0.4_e10_c4_t0  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r0_s1_m0.4_e10_c4_t1  reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r0_s1_m0.4_e40_c0_t0  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s1_m0.4_e40_c0_t1  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s1_m0.4_e40_c1_t0  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s1_m0.4_e40_c1_t1  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s1_m0.4_e40_c2_t0  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r0_s1_m0.4_e40_c2_t1  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r0_s1_m0.4_e40_c3_t0  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r0_s1_m0.4_e40_c3_t1  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r0_s1_m0.4_e40_c4_t0  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r0_s1_m0.4_e40_c4_t1  reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r0_s1_m1.2_e10_c0_t0  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s1_m1.2_e10_c0_t1  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s1_m1.2_e10_c1_t0  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s1_m1.2_e10_c1_t1  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s1_m1.2_e10_c2_t0  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r0_s1_m1.2_e10_c2_t1  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r0_s1_m1.2_e10_c3_t0  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r0_s1_m1.2_e10_c3_t1  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r0_s1_m1.2_e10_c4_t0  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r0_s1_m1.2_e10_c4_t1  reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r0_s1_m1.2_e40_c0_t0  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s1_m1.2_e40_c0_t1  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s1_m1.2_e40_c1_t0  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s1_m1.2_e40_c1_t1  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s1_m1.2_e40_c2_t0  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r0_s1_m1.2_e40_c2_t1  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r0_s1_m1.2_e40_c3_t0  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r0_s1_m1.2_e40_c3_t1  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r0_s1_m1.2_e40_c4_t0  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r0_s1_m1.2_e40_c4_t1  reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r1_s0_m0.4_e10_c0_t0  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s0_m0.4_e10_c0_t1  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s0_m0.4_e10_c1_t0  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s0_m0.4_e10_c1_t1  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s0_m0.4_e10_c2_t0  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r1_s0_m0.4_e10_c2_t1  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r1_s0_m0.4_e10_c3_t0  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r1_s0_m0.4_e10_c3_t1  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r1_s0_m0.4_e10_c4_t0  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r1_s0_m0.4_e10_c4_t1  reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r1_s0_m0.4_e40_c0_t0  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s0_m0.4_e40_c0_t1  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s0_m0.4_e40_c1_t0  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s0_m0.4_e40_c1_t1  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s0_m0.4_e40_c2_t0  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r1_s0_m0.4_e40_c2_t1  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r1_s0_m0.4_e40_c3_t0  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r1_s0_m0.4_e40_c3_t1  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r1_s0_m0.4_e40_c4_t0  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r1_s0_m0.4_e40_c4_t1  reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r1_s0_m1.2_e10_c0_t0  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s0_m1.2_e10_c0_t1  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s0_m1.2_e10_c1_t0  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s0_m1.2_e10_c1_t1  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s0_m1.2_e10_c2_t0  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r1_s0_m1.2_e10_c2_t1  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r1_s0_m1.2_e10_c3_t0  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r1_s0_m1.2_e10_c3_t1  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r1_s0_m1.2_e10_c4_t0  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r1_s0_m1.2_e10_c4_t1  reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r1_s0_m1.2_e40_c0_t0  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s0_m1.2_e40_c0_t1  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s0_m1.2_e40_c1_t0  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s0_m1.2_e40_c1_t1  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s0_m1.2_e40_c2_t0  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r1_s0_m1.2_e40_c2_t1  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r1_s0_m1.2_e40_c3_t0  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r1_s0_m1.2_e40_c3_t1  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r1_s0_m1.2_e40_c4_t0  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r1_s0_m1.2_e40_c4_t1  reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r1_s1_m0.4_e10_c0_t0  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s1_m0.4_e10_c0_t1  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s1_m0.4_e10_c1_t0  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s1_m0.4_e10_c1_t1  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s1_m0.4_e10_c2_t0  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r1_s1_m0.4_e10_c2_t1  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r1_s1_m0.4_e10_c3_t0  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r1_s1_m0.4_e10_c3_t1  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r1_s1_m0.4_e10_c4_t0  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r1_s1_m0.4_e10_c4_t1  reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r1_s1_m0.4_e40_c0_t0  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s1_m0.4_e40_c0_t1  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s1_m0.4_e40_c1_t0  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s1_m0.4_e40_c1_t1  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s1_m0.4_e40_c2_t0  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r1_s1_m0.4_e40_c2_t1  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r1_s1_m0.4_e40_c3_t0  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r1_s1_m0.4_e40_c3_t1  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r1_s1_m0.4_e40_c4_t0  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r1_s1_m0.4_e40_c4_t1  reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r1_s1_m1.2_e10_c0_t0  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s1_m1.2_e10_c0_t1  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s1_m1.2_e10_c1_t0  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s1_m1.2_e10_c1_t1  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s1_m1.2_e10_c2_t0  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r1_s1_m1.2_e10_c2_t1  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r1_s1_m1.2_e10_c3_t0  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r1_s1_m1.2_e10_c3_t1  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r1_s1_m1.2_e10_c4_t0  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r1_s1_m1.2_e10_c4_t1  reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r1_s1_m1.2_e40_c0_t0  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s1_m1.2_e40_c0_t1  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s1_m1.2_e40_c1_t0  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s1_m1.2_e40_c1_t1  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s1_m1.2_e40_c2_t0  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r1_s1_m1.2_e40_c2_t1  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r1_s1_m1.2_e40_c3_t0  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r1_s1_m1.2_e40_c3_t1  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r1_s1_m1.2_e40_c4_t0  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r1_s1_m1.2_e40_c4_t1  reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r0_s0_m0.4_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s0_m0.4_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s0_m0.4_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s0_m0.4_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s0_m0.4_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r0_s0_m0.4_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r0_s0_m0.4_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r0_s0_m0.4_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r0_s0_m0.4_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r0_s0_m0.4_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r0_s0_m0.4_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s0_m0.4_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s0_m0.4_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s0_m0.4_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s0_m0.4_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r0_s0_m0.4_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r0_s0_m0.4_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r0_s0_m0.4_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r0_s0_m0.4_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r0_s0_m0.4_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r0_s0_m1.2_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s0_m1.2_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s0_m1.2_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s0_m1.2_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s0_m1.2_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r0_s0_m1.2_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r0_s0_m1.2_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r0_s0_m1.2_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r0_s0_m1.2_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r0_s0_m1.2_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r0_s0_m1.2_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s0_m1.2_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s0_m1.2_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s0_m1.2_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s0_m1.2_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r0_s0_m1.2_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r0_s0_m1.2_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r0_s0_m1.2_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r0_s0_m1.2_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r0_s0_m1.2_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r0_s1_m0.4_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s1_m0.4_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s1_m0.4_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s1_m0.4_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s1_m0.4_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r0_s1_m0.4_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r0_s1_m0.4_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r0_s1_m0.4_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r0_s1_m0.4_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r0_s1_m0.4_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r0_s1_m0.4_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s1_m0.4_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s1_m0.4_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s1_m0.4_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s1_m0.4_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r0_s1_m0.4_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r0_s1_m0.4_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r0_s1_m0.4_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r0_s1_m0.4_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r0_s1_m0.4_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r0_s1_m1.2_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s1_m1.2_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s1_m1.2_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s1_m1.2_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s1_m1.2_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r0_s1_m1.2_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r0_s1_m1.2_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r0_s1_m1.2_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r0_s1_m1.2_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r0_s1_m1.2_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r0_s1_m1.2_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s1_m1.2_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s1_m1.2_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s1_m1.2_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s1_m1.2_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r0_s1_m1.2_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r0_s1_m1.2_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r0_s1_m1.2_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r0_s1_m1.2_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r0_s1_m1.2_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r1_s0_m0.4_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s0_m0.4_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s0_m0.4_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s0_m0.4_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s0_m0.4_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r1_s0_m0.4_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r1_s0_m0.4_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r1_s0_m0.4_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r1_s0_m0.4_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r1_s0_m0.4_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r1_s0_m0.4_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s0_m0.4_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s0_m0.4_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s0_m0.4_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s0_m0.4_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r1_s0_m0.4_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r1_s0_m0.4_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r1_s0_m0.4_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r1_s0_m0.4_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r1_s0_m0.4_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r1_s0_m1.2_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s0_m1.2_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s0_m1.2_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s0_m1.2_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s0_m1.2_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r1_s0_m1.2_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r1_s0_m1.2_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r1_s0_m1.2_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r1_s0_m1.2_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r1_s0_m1.2_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r1_s0_m1.2_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s0_m1.2_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s0_m1.2_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s0_m1.2_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s0_m1.2_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r1_s0_m1.2_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r1_s0_m1.2_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r1_s0_m1.2_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r1_s0_m1.2_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r1_s0_m1.2_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r1_s1_m0.4_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s1_m0.4_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s1_m0.4_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s1_m0.4_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s1_m0.4_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r1_s1_m0.4_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r1_s1_m0.4_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r1_s1_m0.4_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r1_s1_m0.4_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r1_s1_m0.4_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r1_s1_m0.4_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s1_m0.4_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s1_m0.4_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s1_m0.4_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s1_m0.4_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r1_s1_m0.4_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r1_s1_m0.4_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r1_s1_m0.4_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r1_s1_m0.4_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r1_s1_m0.4_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r1_s1_m1.2_e10_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s1_m1.2_e10_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s1_m1.2_e10_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s1_m1.2_e10_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s1_m1.2_e10_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r1_s1_m1.2_e10_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r1_s1_m1.2_e10_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r1_s1_m1.2_e10_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r1_s1_m1.2_e10_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r1_s1_m1.2_e10_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r1_s1_m1.2_e40_c0_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s1_m1.2_e40_c0_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s1_m1.2_e40_c1_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s1_m1.2_e40_c1_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s1_m1.2_e40_c2_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r1_s1_m1.2_e40_c2_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r1_s1_m1.2_e40_c3_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r1_s1_m1.2_e40_c3_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r1_s1_m1.2_e40_c4_t0 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r1_s1_m1.2_e40_c4_t1 shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1

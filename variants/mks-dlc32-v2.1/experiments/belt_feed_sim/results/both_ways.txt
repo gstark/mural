@@ -1,0 +1,320 @@
+now_r0_s0_m0.4_e10_c0_t0     jam   end at theta   39.0  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s0_m0.4_e10_c0_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s0_m0.4_e10_c1_t0     jam   end at theta   39.0  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s0_m0.4_e10_c1_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s0_m0.4_e10_c2_t0     jam   end at theta   39.0  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r0_s0_m0.4_e10_c2_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r0_s0_m0.4_e10_c3_t0     jam   end at theta   34.0  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r0_s0_m0.4_e10_c3_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r0_s0_m0.4_e10_c4_t0     pass  end at theta  -71.8  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r0_s0_m0.4_e10_c4_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r0_s0_m0.4_e40_c0_t0     jam   end at theta   36.0  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s0_m0.4_e40_c0_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s0_m0.4_e40_c1_t0     jam   end at theta   35.9  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s0_m0.4_e40_c1_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s0_m0.4_e40_c2_t0     jam   end at theta   35.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r0_s0_m0.4_e40_c2_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r0_s0_m0.4_e40_c3_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r0_s0_m0.4_e40_c3_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r0_s0_m0.4_e40_c4_t0     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r0_s0_m0.4_e40_c4_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r0_s0_m1.2_e10_c0_t0     jam   end at theta   39.0  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s0_m1.2_e10_c0_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s0_m1.2_e10_c1_t0     jam   end at theta   37.0  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s0_m1.2_e10_c1_t1     jam   end at theta   34.0  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s0_m1.2_e10_c2_t0     jam   end at theta   39.0  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r0_s0_m1.2_e10_c2_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r0_s0_m1.2_e10_c3_t0     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r0_s0_m1.2_e10_c3_t1     pass  end at theta  -70.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r0_s0_m1.2_e10_c4_t0     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r0_s0_m1.2_e10_c4_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r0_s0_m1.2_e40_c0_t0     jam   end at theta   36.0  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s0_m1.2_e40_c0_t1     jam   end at theta   34.6  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s0_m1.2_e40_c1_t0     jam   end at theta   35.9  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s0_m1.2_e40_c1_t1     jam   end at theta   33.9  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s0_m1.2_e40_c2_t0     jam   end at theta   35.3  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r0_s0_m1.2_e40_c2_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r0_s0_m1.2_e40_c3_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r0_s0_m1.2_e40_c3_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r0_s0_m1.2_e40_c4_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r0_s0_m1.2_e40_c4_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r0_s1_m0.4_e10_c0_t0     pass  end at theta  -81.9  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s1_m0.4_e10_c0_t1     pass  end at theta  -81.8  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s1_m0.4_e10_c1_t0     pass  end at theta  -68.4  peak  7.43 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s1_m0.4_e10_c1_t1     pass  end at theta  -82.1  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s1_m0.4_e10_c2_t0     pass  end at theta  -68.6  peak  6.68 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r0_s1_m0.4_e10_c2_t1     pass  end at theta  -82.5  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r0_s1_m0.4_e10_c3_t0     pass  end at theta  -69.5  peak  7.17 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r0_s1_m0.4_e10_c3_t1     pass  end at theta  -82.6  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r0_s1_m0.4_e10_c4_t0     pass  end at theta  -71.6  peak  6.44 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r0_s1_m0.4_e10_c4_t1     pass  end at theta  -72.1  peak  7.69 N   reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r0_s1_m0.4_e40_c0_t0     jam   end at theta   35.8  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s1_m0.4_e40_c0_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s1_m0.4_e40_c1_t0     jam   end at theta   35.0  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s1_m0.4_e40_c1_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s1_m0.4_e40_c2_t0     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r0_s1_m0.4_e40_c2_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r0_s1_m0.4_e40_c3_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r0_s1_m0.4_e40_c3_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r0_s1_m0.4_e40_c4_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r0_s1_m0.4_e40_c4_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r0_s1_m1.2_e10_c0_t0     jam   end at theta   38.7  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r0_s1_m1.2_e10_c0_t1     pass  end at theta  -82.1  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r0_s1_m1.2_e10_c1_t0     pass  end at theta  -68.4  peak  7.17 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r0_s1_m1.2_e10_c1_t1     pass  end at theta  -82.0  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r0_s1_m1.2_e10_c2_t0     pass  end at theta  -68.7  peak  7.45 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r0_s1_m1.2_e10_c2_t1     pass  end at theta  -82.9  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r0_s1_m1.2_e10_c3_t0     pass  end at theta  -69.3  peak  6.81 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r0_s1_m1.2_e10_c3_t1     pass  end at theta  -69.5  peak  8.52 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r0_s1_m1.2_e10_c4_t0     pass  end at theta  -71.7  peak  5.79 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r0_s1_m1.2_e10_c4_t1     pass  end at theta  -72.2  peak  7.75 N   reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r0_s1_m1.2_e40_c0_t0     jam   end at theta   35.8  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r0_s1_m1.2_e40_c0_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r0_s1_m1.2_e40_c1_t0     jam   end at theta   35.0  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r0_s1_m1.2_e40_c1_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r0_s1_m1.2_e40_c2_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r0_s1_m1.2_e40_c2_t1     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r0_s1_m1.2_e40_c3_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r0_s1_m1.2_e40_c3_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r0_s1_m1.2_e40_c4_t0     jam   end at theta   34.2  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r0_s1_m1.2_e40_c4_t1     jam   end at theta   34.1  peak 10.00 N   reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r1_s0_m0.4_e10_c0_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s0_m0.4_e10_c0_t1     pass  end at theta  155.8  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s0_m0.4_e10_c1_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s0_m0.4_e10_c1_t1     pass  end at theta  155.9  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s0_m0.4_e10_c2_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r1_s0_m0.4_e10_c2_t1     pass  end at theta  155.9  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r1_s0_m0.4_e10_c3_t0     pass  end at theta  156.2  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r1_s0_m0.4_e10_c3_t1     pass  end at theta  156.4  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r1_s0_m0.4_e10_c4_t0     pass  end at theta  160.4  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r1_s0_m0.4_e10_c4_t1     pass  end at theta  160.8  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r1_s0_m0.4_e40_c0_t0     jam   end at theta   64.0  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s0_m0.4_e40_c0_t1     jam   end at theta   65.7  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s0_m0.4_e40_c1_t0     jam   end at theta   64.1  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s0_m0.4_e40_c1_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s0_m0.4_e40_c2_t0     jam   end at theta   64.2  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r1_s0_m0.4_e40_c2_t1     jam   end at theta   65.6  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r1_s0_m0.4_e40_c3_t0     jam   end at theta   65.3  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r1_s0_m0.4_e40_c3_t1     jam   end at theta   65.6  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r1_s0_m0.4_e40_c4_t0     jam   end at theta   64.9  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r1_s0_m0.4_e40_c4_t1     jam   end at theta   65.7  peak 10.00 N   reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r1_s0_m1.2_e10_c0_t0     jam   end at theta   62.9  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s0_m1.2_e10_c0_t1     jam   end at theta   66.9  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s0_m1.2_e10_c1_t0     jam   end at theta   62.9  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s0_m1.2_e10_c1_t1     jam   end at theta   66.3  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s0_m1.2_e10_c2_t0     jam   end at theta   63.2  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r1_s0_m1.2_e10_c2_t1     jam   end at theta   66.3  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r1_s0_m1.2_e10_c3_t0     jam   end at theta   66.1  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r1_s0_m1.2_e10_c3_t1     jam   end at theta   66.4  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r1_s0_m1.2_e10_c4_t0     jam   end at theta   96.8  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r1_s0_m1.2_e10_c4_t1     jam   end at theta   66.7  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r1_s0_m1.2_e40_c0_t0     jam   end at theta   64.0  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s0_m1.2_e40_c0_t1     jam   end at theta   65.4  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s0_m1.2_e40_c1_t0     jam   end at theta   64.1  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s0_m1.2_e40_c1_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s0_m1.2_e40_c2_t0     jam   end at theta   64.2  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r1_s0_m1.2_e40_c2_t1     jam   end at theta   66.1  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r1_s0_m1.2_e40_c3_t0     jam   end at theta   65.3  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r1_s0_m1.2_e40_c3_t1     jam   end at theta   65.8  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r1_s0_m1.2_e40_c4_t0     jam   end at theta   65.7  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r1_s0_m1.2_e40_c4_t1     jam   end at theta   65.7  peak 10.00 N   reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+now_r1_s1_m0.4_e10_c0_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s1_m0.4_e10_c0_t1     pass  end at theta  155.8  peak  9.07 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s1_m0.4_e10_c1_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s1_m0.4_e10_c1_t1     pass  end at theta  155.9  peak  9.44 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s1_m0.4_e10_c2_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+now_r1_s1_m0.4_e10_c2_t1     pass  end at theta  156.1  peak  9.05 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+now_r1_s1_m0.4_e10_c3_t0     pass  end at theta  156.2  peak  8.74 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+now_r1_s1_m0.4_e10_c3_t1     pass  end at theta  156.6  peak  8.89 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+now_r1_s1_m0.4_e10_c4_t0     pass  end at theta  160.7  peak  7.94 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+now_r1_s1_m0.4_e10_c4_t1     pass  end at theta  159.6  peak  8.54 N   reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+now_r1_s1_m0.4_e40_c0_t0     jam   end at theta   64.0  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s1_m0.4_e40_c0_t1     jam   end at theta   65.4  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s1_m0.4_e40_c1_t0     jam   end at theta   64.2  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s1_m0.4_e40_c1_t1     jam   end at theta   65.4  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s1_m0.4_e40_c2_t0     jam   end at theta   64.3  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+now_r1_s1_m0.4_e40_c2_t1     jam   end at theta   65.4  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+now_r1_s1_m0.4_e40_c3_t0     jam   end at theta   64.5  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+now_r1_s1_m0.4_e40_c3_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+now_r1_s1_m0.4_e40_c4_t0     jam   end at theta   64.8  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+now_r1_s1_m0.4_e40_c4_t1     jam   end at theta   65.6  peak 10.00 N   reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+now_r1_s1_m1.2_e10_c0_t0     jam   end at theta   60.9  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+now_r1_s1_m1.2_e10_c0_t1     short end at theta  -56.3  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+now_r1_s1_m1.2_e10_c1_t0     jam   end at theta   60.9  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+now_r1_s1_m1.2_e10_c1_t1     pass  end at theta  156.0  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+now_r1_s1_m1.2_e10_c2_t0     jam   end at theta   61.0  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+now_r1_s1_m1.2_e10_c2_t1     pass  end at theta  156.0  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+now_r1_s1_m1.2_e10_c3_t0     pass  end at theta  156.2  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+now_r1_s1_m1.2_e10_c3_t1     pass  end at theta  156.8  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+now_r1_s1_m1.2_e10_c4_t0     pass  end at theta  160.1  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+now_r1_s1_m1.2_e10_c4_t1     pass  end at theta  159.2  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+now_r1_s1_m1.2_e40_c0_t0     jam   end at theta   64.0  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+now_r1_s1_m1.2_e40_c0_t1     jam   end at theta   65.4  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+now_r1_s1_m1.2_e40_c1_t0     jam   end at theta   64.2  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+now_r1_s1_m1.2_e40_c1_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+now_r1_s1_m1.2_e40_c2_t0     jam   end at theta   64.3  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+now_r1_s1_m1.2_e40_c2_t1     jam   end at theta   65.6  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+now_r1_s1_m1.2_e40_c3_t0     jam   end at theta   64.4  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+now_r1_s1_m1.2_e40_c3_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+now_r1_s1_m1.2_e40_c4_t0     jam   end at theta   64.6  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+now_r1_s1_m1.2_e40_c4_t1     jam   end at theta   65.5  peak 10.00 N   reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r0_s0_m0.4_e10_c0_t0     pass  end at theta  -68.4  peak  4.66 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s0_m0.4_e10_c0_t1     pass  end at theta  -68.5  peak  4.59 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s0_m0.4_e10_c1_t0     pass  end at theta  -68.7  peak  3.18 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s0_m0.4_e10_c1_t1     pass  end at theta  -68.4  peak  2.88 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s0_m0.4_e10_c2_t0     pass  end at theta  -68.6  peak  4.07 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r0_s0_m0.4_e10_c2_t1     pass  end at theta  -68.5  peak  1.89 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r0_s0_m0.4_e10_c3_t0     pass  end at theta  -69.5  peak  2.84 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r0_s0_m0.4_e10_c3_t1     pass  end at theta  -70.5  peak  2.80 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r0_s0_m0.4_e10_c4_t0     pass  end at theta  -71.4  peak  2.24 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r0_s0_m0.4_e10_c4_t1     pass  end at theta  -72.7  peak  2.39 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r0_s0_m0.4_e40_c0_t0     jam   end at theta   66.5  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s0_m0.4_e40_c0_t1     jam   end at theta   66.5  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s0_m0.4_e40_c1_t0     pass  end at theta  -68.4  peak  9.82 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s0_m0.4_e40_c1_t1     pass  end at theta  -68.3  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s0_m0.4_e40_c2_t0     pass  end at theta  -68.4  peak  6.93 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r0_s0_m0.4_e40_c2_t1     pass  end at theta  -68.4  peak  5.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r0_s0_m0.4_e40_c3_t0     pass  end at theta  -69.2  peak  8.41 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r0_s0_m0.4_e40_c3_t1     pass  end at theta  -69.4  peak  4.95 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r0_s0_m0.4_e40_c4_t0     pass  end at theta  -71.8  peak  5.34 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r0_s0_m0.4_e40_c4_t1     pass  end at theta  -71.2  peak  5.65 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r0_s0_m1.2_e10_c0_t0     pass  end at theta  -68.4  peak  4.60 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s0_m1.2_e10_c0_t1     pass  end at theta  -68.4  peak  3.82 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s0_m1.2_e10_c1_t0     pass  end at theta  -68.5  peak  4.90 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s0_m1.2_e10_c1_t1     pass  end at theta  -68.5  peak  6.73 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s0_m1.2_e10_c2_t0     pass  end at theta  -68.6  peak  3.14 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r0_s0_m1.2_e10_c2_t1     pass  end at theta  -69.8  peak  3.25 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r0_s0_m1.2_e10_c3_t0     pass  end at theta  -68.8  peak  2.69 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r0_s0_m1.2_e10_c3_t1     pass  end at theta  -69.4  peak  2.67 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r0_s0_m1.2_e10_c4_t0     pass  end at theta  -72.3  peak  2.13 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r0_s0_m1.2_e10_c4_t1     pass  end at theta  -71.7  peak  2.42 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r0_s0_m1.2_e40_c0_t0     pass  end at theta  -68.3  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s0_m1.2_e40_c0_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s0_m1.2_e40_c1_t0     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s0_m1.2_e40_c1_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s0_m1.2_e40_c2_t0     pass  end at theta  -68.4  peak  8.17 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r0_s0_m1.2_e40_c2_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r0_s0_m1.2_e40_c3_t0     pass  end at theta  -69.3  peak  5.71 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r0_s0_m1.2_e40_c3_t1     pass  end at theta  -69.4  peak  8.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r0_s0_m1.2_e40_c4_t0     pass  end at theta  -71.3  peak  5.05 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r0_s0_m1.2_e40_c4_t1     pass  end at theta  -71.6  peak  5.33 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r0_s1_m0.4_e10_c0_t0     pass  end at theta  -68.3  peak  4.96 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s1_m0.4_e10_c0_t1     pass  end at theta  -68.3  peak  5.98 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s1_m0.4_e10_c1_t0     pass  end at theta  -68.4  peak  2.07 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s1_m0.4_e10_c1_t1     pass  end at theta  -68.4  peak  3.25 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s1_m0.4_e10_c2_t0     pass  end at theta  -68.6  peak  3.44 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r0_s1_m0.4_e10_c2_t1     pass  end at theta  -68.4  peak  1.80 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r0_s1_m0.4_e10_c3_t0     pass  end at theta  -69.3  peak  1.81 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r0_s1_m0.4_e10_c3_t1     pass  end at theta  -69.4  peak  2.47 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r0_s1_m0.4_e10_c4_t0     pass  end at theta  -71.8  peak  1.77 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r0_s1_m0.4_e10_c4_t1     pass  end at theta  -71.3  peak  1.76 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r0_s1_m0.4_e40_c0_t0     pass  end at theta  -68.3  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s1_m0.4_e40_c0_t1     pass  end at theta  -68.3  peak  7.78 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s1_m0.4_e40_c1_t0     pass  end at theta  -68.4  peak  9.20 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s1_m0.4_e40_c1_t1     pass  end at theta  -68.3  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s1_m0.4_e40_c2_t0     pass  end at theta  -68.5  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r0_s1_m0.4_e40_c2_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r0_s1_m0.4_e40_c3_t0     pass  end at theta  -69.3  peak  6.05 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r0_s1_m0.4_e40_c3_t1     pass  end at theta  -69.4  peak  7.85 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r0_s1_m0.4_e40_c4_t0     pass  end at theta  -71.4  peak  5.62 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r0_s1_m0.4_e40_c4_t1     pass  end at theta  -71.6  peak  3.32 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r0_s1_m1.2_e10_c0_t0     pass  end at theta  -68.4  peak  5.08 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r0_s1_m1.2_e10_c0_t1     pass  end at theta  -68.4  peak  5.87 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r0_s1_m1.2_e10_c1_t0     pass  end at theta  -68.4  peak  3.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r0_s1_m1.2_e10_c1_t1     pass  end at theta  -68.4  peak  5.60 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r0_s1_m1.2_e10_c2_t0     pass  end at theta  -68.4  peak  4.07 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r0_s1_m1.2_e10_c2_t1     pass  end at theta  -68.6  peak  3.75 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r0_s1_m1.2_e10_c3_t0     pass  end at theta  -69.6  peak  1.82 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r0_s1_m1.2_e10_c3_t1     pass  end at theta  -69.5  peak  2.02 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r0_s1_m1.2_e10_c4_t0     pass  end at theta  -71.6  peak  1.81 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r0_s1_m1.2_e10_c4_t1     pass  end at theta  -71.9  peak  2.14 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r0_s1_m1.2_e40_c0_t0     jam   end at theta   28.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r0_s1_m1.2_e40_c0_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r0_s1_m1.2_e40_c1_t0     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r0_s1_m1.2_e40_c1_t1     pass  end at theta  -68.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r0_s1_m1.2_e40_c2_t0     pass  end at theta  -68.5  peak  8.22 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r0_s1_m1.2_e40_c2_t1     pass  end at theta  -68.6  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r0_s1_m1.2_e40_c3_t0     pass  end at theta  -69.3  peak  7.43 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r0_s1_m1.2_e40_c3_t1     pass  end at theta  -69.4  peak  7.40 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r0_s1_m1.2_e40_c4_t0     pass  end at theta  -71.6  peak  5.11 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r0_s1_m1.2_e40_c4_t1     pass  end at theta  -71.5  peak  5.26 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=0 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r1_s0_m0.4_e10_c0_t0     pass  end at theta  155.8  peak  5.67 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s0_m0.4_e10_c0_t1     pass  end at theta  155.9  peak  5.83 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s0_m0.4_e10_c1_t0     pass  end at theta  155.9  peak  5.37 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s0_m0.4_e10_c1_t1     pass  end at theta  155.9  peak  4.87 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s0_m0.4_e10_c2_t0     pass  end at theta  155.9  peak  3.06 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r1_s0_m0.4_e10_c2_t1     pass  end at theta  155.9  peak  3.12 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r1_s0_m0.4_e10_c3_t0     pass  end at theta  156.4  peak  1.78 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r1_s0_m0.4_e10_c3_t1     pass  end at theta  156.3  peak  3.14 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r1_s0_m0.4_e10_c4_t0     pass  end at theta  159.3  peak  1.69 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r1_s0_m0.4_e10_c4_t1     pass  end at theta  160.8  peak  1.65 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r1_s0_m0.4_e40_c0_t0     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s0_m0.4_e40_c0_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s0_m0.4_e40_c1_t0     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s0_m0.4_e40_c1_t1     pass  end at theta  155.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s0_m0.4_e40_c2_t0     pass  end at theta  155.8  peak  7.31 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r1_s0_m0.4_e40_c2_t1     pass  end at theta  155.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r1_s0_m0.4_e40_c3_t0     pass  end at theta  156.3  peak  6.97 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r1_s0_m0.4_e40_c3_t1     pass  end at theta  156.4  peak  6.93 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r1_s0_m0.4_e40_c4_t0     pass  end at theta  160.7  peak  4.75 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r1_s0_m0.4_e40_c4_t1     pass  end at theta  160.5  peak  5.59 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r1_s0_m1.2_e10_c0_t0     pass  end at theta  155.8  peak  8.57 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s0_m1.2_e10_c0_t1     pass  end at theta  155.9  peak  4.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s0_m1.2_e10_c1_t0     pass  end at theta  155.8  peak  6.49 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s0_m1.2_e10_c1_t1     pass  end at theta  155.9  peak  4.45 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s0_m1.2_e10_c2_t0     pass  end at theta  156.0  peak  4.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r1_s0_m1.2_e10_c2_t1     pass  end at theta  157.1  peak  4.99 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r1_s0_m1.2_e10_c3_t0     pass  end at theta  156.6  peak  3.25 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r1_s0_m1.2_e10_c3_t1     pass  end at theta  156.0  peak  2.91 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r1_s0_m1.2_e10_c4_t0     pass  end at theta  161.6  peak  1.89 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r1_s0_m1.2_e10_c4_t1     pass  end at theta  159.5  peak  2.04 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r1_s0_m1.2_e40_c0_t0     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s0_m1.2_e40_c0_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s0_m1.2_e40_c1_t0     pass  end at theta  155.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s0_m1.2_e40_c1_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s0_m1.2_e40_c2_t0     pass  end at theta  155.9  peak  5.54 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r1_s0_m1.2_e40_c2_t1     pass  end at theta  155.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r1_s0_m1.2_e40_c3_t0     pass  end at theta  156.3  peak  8.84 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r1_s0_m1.2_e40_c3_t1     pass  end at theta  156.6  peak  9.84 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r1_s0_m1.2_e40_c4_t0     pass  end at theta  160.4  peak  6.20 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r1_s0_m1.2_e40_c4_t1     pass  end at theta  160.3  peak  6.36 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=0 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
+new_r1_s1_m0.4_e10_c0_t0     pass  end at theta  155.8  peak  5.25 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s1_m0.4_e10_c0_t1     pass  end at theta  157.4  peak  5.70 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s1_m0.4_e10_c1_t0     pass  end at theta  157.3  peak  4.87 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s1_m0.4_e10_c1_t1     pass  end at theta  155.8  peak  5.30 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s1_m0.4_e10_c2_t0     pass  end at theta  155.9  peak  3.06 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=0
+new_r1_s1_m0.4_e10_c2_t1     pass  end at theta  155.9  peak  3.12 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0 tip_tooth=1
+new_r1_s1_m0.4_e10_c3_t0     pass  end at theta  156.4  peak  1.74 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=0
+new_r1_s1_m0.4_e10_c3_t1     pass  end at theta  157.3  peak  2.81 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.015 tip_tooth=1
+new_r1_s1_m0.4_e10_c4_t0     pass  end at theta  160.7  peak  2.17 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=0
+new_r1_s1_m0.4_e10_c4_t1     pass  end at theta  159.7  peak  2.19 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=10 curl=0.03 tip_tooth=1
+new_r1_s1_m0.4_e40_c0_t0     jam   end at theta   33.4  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s1_m0.4_e40_c0_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s1_m0.4_e40_c1_t0     jam   end at theta   33.5  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s1_m0.4_e40_c1_t1     jam   end at theta   33.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s1_m0.4_e40_c2_t0     pass  end at theta  155.8  peak  4.69 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=0
+new_r1_s1_m0.4_e40_c2_t1     pass  end at theta  155.8  peak  6.41 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0 tip_tooth=1
+new_r1_s1_m0.4_e40_c3_t0     pass  end at theta  156.3  peak  5.78 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=0
+new_r1_s1_m0.4_e40_c3_t1     pass  end at theta  156.4  peak  5.55 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.015 tip_tooth=1
+new_r1_s1_m0.4_e40_c4_t0     pass  end at theta  160.5  peak  4.82 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=0
+new_r1_s1_m0.4_e40_c4_t1     pass  end at theta  160.4  peak  4.92 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=0.4 ei=40 curl=0.03 tip_tooth=1
+new_r1_s1_m1.2_e10_c0_t0     pass  end at theta  155.9  peak  5.67 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=0
+new_r1_s1_m1.2_e10_c0_t1     pass  end at theta  155.9  peak  6.73 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.03 tip_tooth=1
+new_r1_s1_m1.2_e10_c1_t0     pass  end at theta  155.9  peak  5.66 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=0
+new_r1_s1_m1.2_e10_c1_t1     pass  end at theta  155.8  peak  6.14 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=-0.015 tip_tooth=1
+new_r1_s1_m1.2_e10_c2_t0     pass  end at theta  158.1  peak  4.63 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=0
+new_r1_s1_m1.2_e10_c2_t1     pass  end at theta  156.1  peak  6.83 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0 tip_tooth=1
+new_r1_s1_m1.2_e10_c3_t0     pass  end at theta  156.1  peak  2.34 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=0
+new_r1_s1_m1.2_e10_c3_t1     pass  end at theta  156.3  peak  2.49 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.015 tip_tooth=1
+new_r1_s1_m1.2_e10_c4_t0     pass  end at theta  158.5  peak  2.05 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=0
+new_r1_s1_m1.2_e10_c4_t1     pass  end at theta  159.8  peak  1.76 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=10 curl=0.03 tip_tooth=1
+new_r1_s1_m1.2_e40_c0_t0     pass  end at theta  155.9  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=0
+new_r1_s1_m1.2_e40_c0_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.03 tip_tooth=1
+new_r1_s1_m1.2_e40_c1_t0     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=0
+new_r1_s1_m1.2_e40_c1_t1     pass  end at theta  155.8  peak 10.00 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=-0.015 tip_tooth=1
+new_r1_s1_m1.2_e40_c2_t0     pass  end at theta  155.9  peak  8.52 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=0
+new_r1_s1_m1.2_e40_c2_t1     pass  end at theta  155.8  peak  9.37 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0 tip_tooth=1
+new_r1_s1_m1.2_e40_c3_t0     pass  end at theta  156.1  peak  6.11 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=0
+new_r1_s1_m1.2_e40_c3_t1     pass  end at theta  156.5  peak  7.04 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.015 tip_tooth=1
+new_r1_s1_m1.2_e40_c4_t0     pass  end at theta  160.2  peak  5.38 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=0
+new_r1_s1_m1.2_e40_c4_t1     pass  end at theta  160.2  peak  4.57 N   shoe_r=6.6 idler_gap=0.4 shoe_gap=0.4 funnel=1 reverse=1 snug=1 mu_wall=1.2 ei=40 curl=0.03 tip_tooth=1
