@@ -239,12 +239,17 @@ MOTOR_SEAT_Y = 49.3                 # upstream: the motor face rests on 3 posts 
 # upstream on the motor side, and it has a pocket for the round boss around the motor shaft (22 mm
 # wide and 2 mm high on the 17HE08-1004S). The pocket also centres the motor, so the distance from
 # the pulley to the idler bearings does not depend on the play of the motor bolts.
-# Before, the motor stood on 3 loose rings of 6 mm. A motor that was fitted with no rings lay with
-# its boss on the plate, and the 3 motor bolts bent the plate toward the motor face. The idler
-# bearings stand on that plate (2026-11-27).
-# The STEP has 3.0 mm between the boss and the pulley. With a plate that is 3.0 mm thicker, the
-# motor is 3.0 mm lower than in the STEP, and a pulley that is pushed fully down on the shaft, to
-# the boss, is where the STEP has it (PULLEY_Y).
+# The first carriers held the motor on 3 loose rings of 6 mm. A motor that was fitted with no rings
+# lay with its boss on the plate, and the 3 motor bolts bent the plate toward the motor face. The
+# idler bearings stand on that plate (2026-11-27).
+# The STEP has 3.0 mm between the boss and the pulley, set with the upstream pulley spacer. With a
+# plate that is 3.0 mm thicker, the motor is 3.0 mm lower than in the STEP, and a pulley that is
+# pushed fully down on the shaft, to the boss, is where the STEP has it (PULLEY_Y).
+# A pulley that touches the boss rubs on the motor, so on the print it must stand just off the
+# boss. The test run of 2026-11-27 that worked had 1.0 mm, and less than 1.3 mm is sufficient (the
+# shoe is 1.2 mm from the hub of the pulley). The belt is 6 mm on 7 mm of
+# teeth, and the model keeps the pulley on the boss. A plate of 9 mm for a pulley 3 mm from the boss
+# was built on that day and not printed.
 CARRIER_PLATE_EXTRA = 3.0
 CARRIER_SCREW_SEAT_Y = 28.3         # the heads of the 3 carrier screws lie on seats at this level, in holes of 6 mm (STEP)
 MOTOR_BOSS = (11.0, 2.0)            # radius and height
@@ -358,9 +363,17 @@ TUNNEL_FLOOR_Y = (16.5, 17.5)       # the floor closes the tunnel: 1.5 mm below 
 # the pulley goes in past the shoe.
 SHOE_R = 6.6
 # The pulley has its flange below y 18.3 and its hub above y 25.3, both with r 6.5: 0.1 mm inside the
-# shoe. So a pulley that is not fully down on its shaft, or a print that is a little off, rubs on the
+# shoe. So a pulley that is not at its height on the shaft, or a print that is a little off, rubs on the
 # shoe. With the shoe from 18.9 to 24.6 the pulley had 0.6 mm of room each way. Now it has 1.1 mm.
 SHOE_Y = (19.4, 24.1)
+# The post: the shoe and the piece of the curved wall behind it stand between the rooms of the 2
+# bearings. That post is about 3 mm wide, 3 mm deep and 10 mm high, and it was brittle on the print
+# (2026-11-27). So it has a rib behind it, on the line between the 2 bearings and away from the
+# pulley: narrow between the bearings, as wide as POST_RIB allows behind them, and with a point
+# before the head of the motor bolt, which is on the same line. A web near the plate that also
+# joined the post to the 2 bosses made one solid of 3 guides, and the fuse with the plate of the
+# left carrier then gave 2 solids. So there is no web.
+POST_RIB = (8.0, 13.0, 17.5, 7.0)   # from the motor axis: start, end of the full width, point; and half the width
                                     # Above SHOE_Y[1] the shoe goes back to the curved wall at 45 degrees, so it prints without supports.
 # The funnel: the tunnel wall at the back of the belt goes on toward the first bearing, with a wider
 # mouth. Without it, a belt end that comes from the hook channel and curls away from the pulley
@@ -885,6 +898,17 @@ def belt_shoe():
     return cut(s, ycone(mx, mz, SHOE_R, ro + 0.1, SHOE_Y[1], SHOE_Y[1] + h + 0.1))
 
 
+def post_rib(y0, y1):
+    """The outline of POST_RIB behind the post of the right carrier, from y0 to y1, before the rooms
+    of the bearings are cut."""
+    mx, mz = MOTOR_XZ
+    a = np.mean([np.arctan2(z - mz, x - mx) for x, z in IDLERS])       # the line between the 2 bearings
+    (ux, uz), (vx, vz) = (np.cos(a), np.sin(a)), (-np.sin(a), np.cos(a))
+    r0, r1, r2, w = POST_RIB
+    outline = [(r0, w), (r1, w), (r2, 0.0), (r1, -w), (r0, -w)]
+    return yprism([(mx + r * ux + t * vx, mz + r * uz + t * vz) for r, t in outline], y0, y1)
+
+
 def belt_guides(mirror):
     """The belt guides that hang under the plate of a motor carrier, as one solid."""
     mx, mz = MOTOR_XZ
@@ -906,6 +930,7 @@ def belt_guides(mirror):
         yprism([(TUNNEL_X[1], zb + w / 2), (mx + FUNNEL[2], zb + w / 2), (mx + FUNNEL[0], zb + w / 2 + FUNNEL[1]),
                 (mx + FUNNEL[0], zb + w / 2 + t), (TUNNEL_X[1], zb + w / 2 + t)], f0, y1),   # with the funnel toward the bearing
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
+        post_rib(y0, y1),                                                           # behind the post; the rooms of the bearings cut it
     ])
     walls = cut(walls, ycyl(mx, mz, r0, f0 - 1, y1 + 1))                            # room for the pulley
     walls = fuse_many([walls, belt_shoe()])
@@ -1082,7 +1107,7 @@ def make_carrier(carrier, mirror):
 def is_pulley_spacer(s):
     """The upstream pulley spacer: a fork of 3 mm that the STEP shows between the left motor and the
     place of its pulley. It sets the pulley 3 mm from the motor in the main build. This variant does
-    not use it: the pulley goes fully down on the shaft (CARRIER_PLATE_EXTRA)."""
+    not use it: the pulley goes down on the shaft, to 1.0 mm from the boss (CARRIER_PLATE_EXTRA)."""
     return _matches(bbox(s), (29.8, 3.0, 21.9), 0.2)
 
 
@@ -1456,6 +1481,15 @@ def main():
         ov = volume(common(moving["motors, shafts and pulleys"], c))
         if ov > 1.0:
             clashes.append(Clash("motors, shafts and pulleys", name, ov, 0.0, "overlap with the carrier"))
+        # the full carrier, with its plate: it lies on its seats in the bottom, so only an overlap counts
+        cb = bbox(c)
+        zone = box(cb[0] - 1, cb[1] - 1, cb[2] - 1, cb[3] + 1, cb[4] + 1, cb[5] + 1)
+        for tname in ("bottom (new)", "cover (new)"):
+            inter = common(c, common(zone, motor_targets[tname]))
+            if volume(inter) > 1e-3:
+                ib = bbox(inter)
+                where = f"overlap x[{ib[0]:.1f},{ib[3]:.1f}] y[{ib[1]:.1f},{ib[4]:.1f}] z[{ib[2]:.1f},{ib[5]:.1f}]"
+                clashes.append(Clash(name, tname, volume(inter), 0.0, where))
     print("Checking the belt guides and the idler bearings...")
     under = box(-BIG, -BIG, -BIG, BIG, CARRIER_PLATE_TOP_Y - 3.0 - 0.05, BIG)
     guides = {"left belt guides": common(new_carriers["left_motor_carrier"], under),
@@ -1508,7 +1542,7 @@ def main():
         "idler bearings: %.2f mm from the motor axis, %.2f mm to the back of the belt" % (abs(IDLER_DIST), IDLER_BELT_GAP),
         "motor: face on the carrier plate (%.1f mm thick), boss in a pocket of %.1f x %.1f mm; M3 x 8 motor bolts" % (
             3.0 + CARRIER_PLATE_EXTRA, 2 * BOSS_POCKET[0], BOSS_POCKET[1]),
-        "pulley: pushed fully down on the motor shaft, to the boss; shoe y %.1f to %.1f, %.1f mm from the flange and %.1f mm from the hub" % (
+        "pulley: on the boss of the motor in the model, 1.0 mm from it on the print (necessary, less than 1.3 mm); shoe y %.1f to %.1f, %.1f mm from the flange and %.1f mm from the hub" % (
             SHOE_Y[0], SHOE_Y[1], SHOE_Y[0] - (PULLEY_Y[0] + 1.0), PULLEY_Y[0] + 8.0 - SHOE_Y[1]),
         "PD adapter: frame %.2f x %.2f x %.1f mm for a PCB of %.2f x %.2f x %.2f mm" % (
             (PD_POCKET_X[1] - PD_POCKET_X[0] - 2 * PD_FRAME_FIT, PD_POCKET_Z[1] - PD_POCKET_Z[0] - 2 * PD_FRAME_FIT, PD_FRAME_H) + PD_PCB),
