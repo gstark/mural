@@ -15,7 +15,7 @@ on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate nee
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom, pen holder and motor carriers come from stl/. Every other part comes from
+The new cover, bottom, pen holder, motor carriers, motor spacers and PD adapter come from stl/. Every other part comes from
 the upstream plates in STLs/, which are only read. Each part is turned onto the same bed face as
 upstream: Bambu Studio stores each mesh in its own axes, and the plate item holds the rotation
 onto the bed. The new parts use the same axes as the upstream part they replace (the STEP axes
@@ -71,6 +71,7 @@ ON_BED = {"pen.stl"}     # replacements whose STL already stands on the bed, so 
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
 NEW_PARTS = [
     ("motor spacers - DLC32 V2.1.stl", os.path.join(HERE, "stl", "motor_spacers.stl"), (201.00, 44.00)),
+    ("PD adapter - DLC32 V2.1.stl", os.path.join(HERE, "stl", "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after

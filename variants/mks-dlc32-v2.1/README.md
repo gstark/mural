@@ -16,7 +16,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl` and `stl/motor_spacers.stl` from this folder |
+| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl`, `stl/motor_spacers.stl` and `stl/pd_adapter.stl` from this folder |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors sit 13 mm lower, on 6 mm spacer rings, with **M3 × 12** bolts. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
@@ -24,6 +24,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's |
 | 2 M3 × 6 homing bolts, each in a plain hole of an ear | 2 **M3 thumb screws** as the homing stops, each in an M3 heat-set insert. The ears are new and 5 mm longer. See [Homing](#homing). |
 | 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 21 inserts (17 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
+| USB-C Power Delivery trigger module (the purple board with a 3-way switch and screw terminals), in a pocket of the cover | The same module, or a **PDC004-PD** 15 V module in the printed **PD adapter**. See [PD adapter](#pd-adapter). |
 | — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
@@ -191,7 +192,7 @@ What changed for the build:
 
 1. Set the 2 heat-set inserts in the bearing bosses of each carrier, flush with the face of the boss (see [Heat-set inserts](#heat-set-inserts)). Then fit the motor with its pulley and the 2 idler bearings to the carrier, and screw the carrier down.
 2. Feed the belt from either side: into the slot in the top rim, as on the upstream carrier, or into the slot in the side wall. Cut the end square. Keep the teeth toward the pulley. If the end of the belt curls away from the teeth, bend it straight first, or a little toward the teeth. Push the end in until the pulley catches it, then turn the motor. The guides lead the end around the pulley and out through the other slot. This is not tested with the new parts. If the end catches, take the carrier off and put the belt around the pulley by hand.
-3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley.
+3. Keep the pulley at the same place on the motor shaft as in the main guide. The model has 3 mm between the motor face and the pulley. This height has little tolerance: the shoe of the carrier sits between the flange and the hub of the pulley, about 0.6 mm from each. Before you fit the belt, screw the carrier down and turn the pulley by hand. It must turn freely. A motor that hums and does not turn in its carrier, but turns on the desk, has a pulley that touches the carrier: loosen the 2 set screws, correct the height, and tighten them again. This happened on the left motor on 2026-11-26.
 4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 86.2 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
 
 Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
@@ -325,6 +326,35 @@ On the pancake motors we used, the coils are **red + green** and **blue + black*
 | Wire | black | blue | green | red |
 
 The motor plugs have no key. Turning a plug around reverses the motor. It does not damage anything. The left motor is mounted mirrored, so it must turn the other way from the right motor. The firmware does not invert either channel, so the plug orientation sets the direction. Check each motor as in [Testing the motors](#testing-the-motors), and turn a plug around if its belt moves the wrong way.
+
+### PD adapter
+
+The cover has a pocket for the PD trigger of the main build, a board of 20 × 30.35 mm. The printed PD clamp holds that board with 2 screws. `stl/pd_adapter.stl` is a frame that holds a smaller **PDC004-PD** module (15 V, sold in packs, for example Amazon B09GVN9RZ3) in the same pocket, under the same clamp. The cover does not change.
+
+Sizes of the PDC004-PD module, measured on 2026-11-26. The listings give 17.6 × 10.2 × 4.2 mm, which is not correct for these boards:
+
+| Item | Size |
+|---|---|
+| PCB width | 10.66 mm |
+| PCB thickness | 1.61 mm |
+| Length with the socket | 20.0 mm |
+| The socket past the edge of the PCB | about 1.1 mm (from a photo) |
+
+The PCB is as thick as the PCB of the old module, and its socket also sits on top of the PCB. So the socket is at the height of the opening in the top wall, and the clamp presses on it as before. The frame only fills the pocket around the PCB:
+
+- The frame is 20.1 × 30.45 × 4.5 mm. Its rails end 0.3 mm under the clamp, so the clamp also keeps the frame in the pocket.
+- The front edge of the PCB lies against the inside of the top wall and takes the pull of the USB plug. The end of the slot takes the push.
+- A channel behind the PCB holds the 2 wires, with 2 slots and a groove for a small cable tie (2.5 mm wide). The tie keeps the pull of the wires off the solder pads.
+
+Assembly:
+
+1. Solder the 2 leads of the barrel pigtail to the pads **+** and **−** of the module, from the socket face. Keep the back face of the PCB flat: cut the wire ends flush there.
+2. Put the frame into the pocket, with the slot toward the top wall and the groove toward the cover.
+3. Put the module into the slot, with the socket face toward you. Push the socket into the opening of the top wall first, then lay the PCB down.
+4. Lay the 2 wires in the channel and fasten them with the cable tie.
+5. Fit the PD clamp over the socket with its 2 screws.
+
+Not tested yet: the adapter is not printed. The socket reaches about 1.1 mm into the top wall, which is 2.0 mm thick, so it stays 0.9 mm behind the outside of the cover. Check that the USB plug goes in fully and that the board gets 15 V.
 
 ## Testing the motors
 
@@ -479,6 +509,7 @@ Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for
 - PD clamp, screen holder
 - left belt loop, right belt loop, pulley spacer
 - motor spacers: 6 rings, 3 for each motor (this variant)
+- PD adapter: only for a PDC004-PD module (this variant). See [PD adapter](#pd-adapter).
 
 All parts print with filament slot 1 (Bambu PETG HF), as upstream. Bambu Studio slices plate 1 in 3 h 12 min with 114 g, and plate 2 in 3 h 16 min with 102 g (2026-11-25). No part needs supports. Every part lies on the same bed face as in the upstream plates, but not the motor carriers: they lie with the top of their plate on the bed, so the belt guides print upward and need no supports. The 3 screw holes of each carrier then have their head recess on the bed side, and the seat of the screw head prints as a 1.3 mm overhang. The pen holder stands on its wall end.
 
@@ -486,7 +517,7 @@ The print settings differ from the upstream plates: 4 walls, 25% gyroid infill a
 
 PLA is not tested. The fits of the pen mechanism are loose on purpose, so the material does not change them. Two cautions apply to PLA. The servo screws go into printed posts along the print layers, and PLA splits more easily than PETG. The motor carriers hold warm motors under belt tension, and PLA softens at about 55 to 60 °C, so print the carriers in PETG.
 
-If you use another slicer, print the 6 STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, `motor_spacers`) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
+If you use another slicer, print the STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, `motor_spacers`, and `pd_adapter` for a PDC004-PD module) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
 
 `make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
@@ -647,6 +678,7 @@ Every dimension is a constant at the top of `enclosure.py`:
 - `BOARD_X0` and `BOARD_Z0` set the board position.
 - `COVER_WIDEN_*`, `COVER_SHORTEN_*` and `CORNER_SCREWS` make the cover fit the `mks-dlc32` bottom.
 - `POWER_USB_OPENING_*` and `TOP_WALL_Z` set the top-wall notch.
+- `PD_PCB` holds the size of the PDC004-PD module, and the other `PD_*` values set the PD adapter (`pd_adapter`). The build stops if the adapter overlaps the cover or the PD clamp.
 - `BASE_STRETCH_Z` and `BASE_STRETCH` set the plane and the added length of the base. The board bay values above are for the base before the stretch: the build moves the bay up by `BASE_STRETCH` at the end.
 - `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
 - `MOTOR_DROP` sets how far the motors come toward the wall. `BELT_SLOT_W`, `BELT_SLOT_Y`, `TOP_RIM_Z` and `SIDE_WALL_X` set the belt slots in the bottom part, and `HOMING_EAR` finds the upstream homing ears, which `homing_ears` replaces (`HOMING_STOP_XZ`, `HOMING_EAR_*`).

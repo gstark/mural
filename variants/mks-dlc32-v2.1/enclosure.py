@@ -19,6 +19,8 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     corner screws (CORNER_SCREWS). The upstream branch has no cover for this bottom.
   * Cuts a top-wall notch for the DC barrel plug and USB (POWER_USB_OPENING_*).
   * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
+  * Makes the PD adapter: a frame that holds a PDC004-PD board in the cover's pocket for the old PD
+    trigger, under the upstream PD clamp (PD_*).
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). These sizes were tested in PETG HF with a servo rig for the upstream gear and
     rack (2026-11-22/23). That rig is no longer in the repository.
@@ -141,6 +143,27 @@ COVER_WINDOW = (-2.5, 1.5, -64.5, -30.0, 10.0)   # x0, x1, z0, z1 (section plane
 TOP_WALL_Z = (7.2, 11.2)            # cut range through the top wall (inner face z 7.7, outer 10.7)
 POWER_USB_OPENING_XS = (-77.0, -46.0)   # board STEP xs: DC jack (-75..-64.6) + USB (-60.5..-47.9) + margin
 POWER_USB_OPENING_TOP = 17.0        # y of the notch top (connectors reach y 12.7; PD clamp from y 19.4)
+
+# The PD adapter: a frame that holds a PDC004-PD board (the smaller PD trigger that replaces the
+# purple Usb-Pwr board) in the pocket that the cover has for the old 20 x 30.35 mm board. The new PCB
+# is 1.61 mm thick, as the old one, and its socket also sits on top of the PCB. So the socket is at
+# its old height, in the opening of the top wall, and the upstream PD clamp presses on it. The frame
+# only fills the pocket around the PCB. The front edge of the PCB lies on the inner face of the top
+# wall and takes the pull of a USB plug. The end of the slot takes the push. The wires lie in a
+# channel behind the PCB, with 2 slots for a cable tie. Values before BASE_STRETCH.
+PD_POCKET_X = (34.8, 55.2)
+PD_POCKET_Z = (-20.26 - COVER_SHORTEN_DZ, 10.49 - COVER_SHORTEN_DZ)   # far end, inner face of the top wall
+PD_PLATE_Y = 27.3                   # inner face of the cover plate: the back of the PCB lies on it
+PD_CLAMP_Y = 22.5                   # face of the middle step of the PD clamp, on the socket
+# The PCB: width, length, thickness. Width and thickness: caliper. Length: 20.0 mm overall with the socket (caliper),
+# and the socket stands 1.1 mm past the PCB edge (from a photo, about 0.15 mm exact).
+PD_PCB = (10.66, 18.9, 1.61)
+PD_PCB_FIT = 0.15                   # room around the PCB, each side
+PD_FRAME_FIT = 0.15                 # room between the frame and the pocket, each side
+PD_FRAME_H = 4.5                    # 0.3 mm below the clamp, so the clamp keeps the frame in the pocket (the rim is 1.5 mm high)
+PD_FOOT = 0.3                       # the first 0.3 mm of the outline is 0.3 mm smaller, for the first layer
+PD_WIRE_CHANNEL = (8.0, 2.0)        # width, and the height of its floor above the cover plate (PCB and solder)
+PD_TIE = (1.8, 3.2, 1.4, 1.2)       # cable tie slots: size across and along the wires, depth of the groove under the frame, wall to the channel
 
 # M3 tapered heat-set inserts, measured: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long.
 # The pocket has the same taper, INSERT_GRIP smaller on the diameter, so the cold insert goes in
@@ -901,6 +924,36 @@ def motor_spacer():
     return cut(ycyl(0, 0, CARRIER_POST_R, 0, h), ycyl(0, 0, 1.65, -1, h + 1))
 
 
+def pd_adapter():
+    """The frame for the PDC004-PD board in the PD pocket of the cover."""
+    x0, x1 = PD_POCKET_X[0] + PD_FRAME_FIT, PD_POCKET_X[1] - PD_FRAME_FIT
+    z0, z1 = PD_POCKET_Z[0] + PD_FRAME_FIT, PD_POCKET_Z[1] - PD_FRAME_FIT
+    ya, yb = PD_PLATE_Y - PD_FRAME_H, PD_PLATE_Y               # the frame lies with yb on the cover plate
+    cx = sum(PD_POCKET_X) / 2
+    w, l, _ = PD_PCB
+    f = PD_FOOT
+    body = fuse_many([box(x0, ya, z0, x1, yb - f, z1), box(x0 + f, yb - f - 0.01, z0 + f, x1 - f, yb, z1 - f)])
+    ze = PD_POCKET_Z[1] - l - PD_PCB_FIT                        # the end of the slot, at the far edge of the PCB
+    slot = box(cx - w / 2 - PD_PCB_FIT, ya - 1, ze, cx + w / 2 + PD_PCB_FIT, yb + 1, z1 + 1)
+    cw, cf = PD_WIRE_CHANNEL
+    channel = box(cx - cw / 2, ya - 1, z0 - 1, cx + cw / 2, yb - cf, ze + 0.01)
+    tx, tz, groove, wall = PD_TIE
+    zt = (z0 + ze) / 2
+    xt = cw / 2 + wall                                         # inner edge of a tie slot
+    tie = [box(cx + sx * xt, ya - 1, zt - tz / 2, cx + sx * (xt + tx), yb + 1, zt + tz / 2) for sx in (-1, 1)]
+    tie.append(box(cx - xt - tx, yb - groove, zt - tz / 2, cx + xt + tx, yb + 1, zt + tz / 2))
+    return cut(body, fuse_many([slot, channel] + tie))
+
+
+def pd_adapter_on_bed():
+    """The PD adapter with its cover plate face on the bed (the STL axes are the bed axes)."""
+    turn = gp_Trsf()
+    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), -np.pi / 2)        # y down -> z up
+    s = BRepBuilderAPI_Transform(pd_adapter(), turn, True).Shape()
+    b = bbox(s)
+    return translate(s, -b[0], -b[1], -b[2])
+
+
 def make_carrier(carrier, mirror):
     """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate as it is,
     the three motor posts shorter by MOTOR_DROP (or none, with CARRIER_POSTS_LOOSE), nothing else
@@ -1224,6 +1277,16 @@ def main():
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
     env = make_envelope()
+    print("Making the PD adapter...")
+    adapter = pd_adapter()
+    pd_clamp = [s for s in comps if _matches(bbox(s), (34.4, 4.85, 7.0), 0.1)]
+    if len(pd_clamp) != 1:
+        raise SystemExit(f"PD adapter: {len(pd_clamp)} solids look like the PD clamp")
+    for name, part in (("cover", new_cover), ("PD clamp", pd_clamp[0])):
+        if volume(common(adapter, part)) > 0.01:
+            raise SystemExit(f"the PD adapter overlaps the {name}")
+    if len(list(solids(adapter))) != 1:
+        raise SystemExit("the PD adapter is not one solid")
 
     print("Making the base longer...")
     new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
@@ -1241,7 +1304,7 @@ def main():
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid with the rollers")
 
-    targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
+    targets = {"bottom (new)": new_bottom, "cover (new)": new_cover, "PD adapter (new)": translate(adapter, dz=BASE_STRETCH)}
     for i, s in enumerate(comps):
         x0, y0, z0, x1, y1, z1 = bbox(s)
         targets[f"component#{i} x[{x0:.0f},{x1:.0f}] y[{y0:.0f},{y1:.0f}] z[{z0:.0f},{z1:.0f}]"] = s
@@ -1297,6 +1360,7 @@ def main():
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
+    write_stl(pd_adapter_on_bed(), os.path.join(STL_OUT, "pd_adapter.stl"))
     print("Checking the pen mechanism...")
     scene = pen_lift.Scene(new_bottom, holder, others)
     pen_lines, pen_worst = pen_lift.check(scene)
@@ -1327,6 +1391,8 @@ def main():
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
+        "PD adapter: frame %.2f x %.2f x %.1f mm for a PCB of %.2f x %.2f x %.2f mm" % (
+            (PD_POCKET_X[1] - PD_POCKET_X[0] - 2 * PD_FRAME_FIT, PD_POCKET_Z[1] - PD_POCKET_Z[0] - 2 * PD_FRAME_FIT, PD_FRAME_H) + PD_PCB),
         f"clearance required: {CLEARANCE_MIN} mm",
         "",
     ]
