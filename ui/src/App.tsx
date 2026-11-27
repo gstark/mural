@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
@@ -30,6 +30,15 @@ import { UploadProgressScreen } from './screens/UploadProgressScreen'
 import { BeginDrawingScreen } from './screens/BeginDrawingScreen'
 import { DrawingBeganScreen } from './screens/DrawingBeganScreen'
 import { DebugPanel } from './components/DebugPanel'
+import { ConnectionBadge, ConnectionLostOverlay } from './components/ConnectionStatus'
+import {
+  getConnectionStatus,
+  setDemoMode,
+  startConnectionMonitor,
+  useConnectionResync,
+  useConnectionStatus,
+} from './connection'
+import { useRestartAfterDrawing } from './drawingStatus'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
@@ -57,7 +66,9 @@ export default function App() {
 
   function resolvePhase(requested: UiPhase | null): UiPhase {
     if (!backendState) return 'loading'
-    const entry = entryPhase(backendState.phase)
+    const entry = entryPhase(backendState.phase, backendState.drawing)
+    // While Mural draws, no other screen of the step can do anything.
+    if (backendState.drawing) return entry
     if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
     return requested
   }
@@ -97,27 +108,49 @@ export default function App() {
     navigate(pendingRoute)
   }, [pendingRoute])
 
+  const connection = useConnectionStatus()
+  const resync = useConnectionResync()
+  const restarting = useRestartAfterDrawing()
+  // The board step that this page last saw, for the comparison after a reconnect.
+  const boardPhase = useRef<BackendState['phase'] | null>(null)
+  const content = useRef<HTMLDivElement>(null)
+
+  useEffect(() => startConnectionMonitor(), [])
+
+  useEffect(() => {
+    boardPhase.current = backendState?.phase ?? null
+  }, [backendState])
+
+  // Reads the board state when the page opens, and again each time the board comes back or
+  // restarts (resync): the board can then be at another step.
   useEffect(() => {
     getState()
       .then((s) => {
         if (!s?.phase) throw new Error('No backend')
-        // No navigation: a reload keeps its route when the board is still at that step.
-        setBackendState(s)
+        if (boardPhase.current !== null && boardPhase.current !== s.phase) {
+          handleStateUpdate(s)
+        } else {
+          // No navigation: a reload keeps its route when the board is still at that step.
+          setBackendState(s)
+        }
       })
       .catch(() => {
+        if (boardPhase.current !== null) return
         if (import.meta.env.DEV) {
           const mock = { phase: 'SvgSelect' as const, topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25 }
           enableMockMode(mock)
+          setDemoMode()
           setBackendState(mock)
-        } else {
+        } else if (getConnectionStatus() === 'online') {
+          // The board answers, but not with a state. With no answer at all, the overlay shows.
           showErrorAlert('Failed to retrieve state')
         }
       })
-  }, [])
+  }, [resync])
 
   function handleStateUpdate(s: BackendState) {
     setBackendState(s)
-    setUiPhase(entryPhase(s.phase))
+    setUiPhase(entryPhase(s.phase, s.drawing))
   }
 
   async function handleHomeNow() {
@@ -250,7 +283,7 @@ export default function App() {
 
   function handleUploadDone(s: BackendState) {
     setBackendState(s)
-    setUiPhase(entryPhase(s.phase))
+    setUiPhase(entryPhase(s.phase, s.drawing))
     saveUploadToLibrary()
   }
 
@@ -396,6 +429,14 @@ export default function App() {
       )
   }
 
+  // The board restarts at the end of a drawing, so no connection is normal for a few seconds then.
+  const connectionLost = connection === 'offline' && !restarting
+
+  // Nothing under the overlay can take a click or the keyboard focus.
+  useEffect(() => {
+    if (content.current) content.current.inert = connectionLost
+  }, [connectionLost])
+
   const step = stepOf(uiPhase)
   const boardDistance =
     backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
@@ -403,24 +444,28 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-wall">
-      {step ? (
-        <StepFrame
-          step={step}
-          distance={distance}
-          onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
+      <div ref={content}>
+        {step ? (
+          <StepFrame
+            step={step}
+            distance={distance}
+            onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
+          >
+            {currentScreen}
+          </StepFrame>
+        ) : (
+          <div className="min-h-screen flex items-center justify-center p-4">{currentScreen}</div>
+        )}
+        <a
+          href="https://github.com/nikivanov/mural"
+          className="block pb-6 text-center text-sm text-muted hover:text-ink transition-colors"
         >
-          {currentScreen}
-        </StepFrame>
-      ) : (
-        <div className="min-h-screen flex items-center justify-center p-4">{currentScreen}</div>
-      )}
-      <a
-        href="https://github.com/nikivanov/mural"
-        className="block pb-6 text-center text-sm text-muted hover:text-ink transition-colors"
-      >
-        Mural
-      </a>
-      <DebugPanel />
+          Mural
+        </a>
+        <DebugPanel />
+        {!connectionLost && <ConnectionBadge status={connection} restarting={restarting} />}
+      </div>
+      {connectionLost && <ConnectionLostOverlay />}
     </div>
   )
 }

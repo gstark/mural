@@ -1,6 +1,7 @@
 import type { BackendState, PenPosition } from './types'
 import { addDebugEntry } from './debugLog'
 import type { FirmwareDebug } from './debugLog'
+import { noteAlive, reportTrouble } from './connection'
 
 // ---------------------------------------------------------------------------
 // Mock mode — activated automatically in dev when no backend is reachable
@@ -29,8 +30,10 @@ async function post<T = BackendState>(url: string, body: Record<string, unknown>
     })
   } catch (e) {
     addDebugEntry('ui', `POST ${url} ${params} -> network error: ${e instanceof Error ? e.message : String(e)}`)
+    reportTrouble()
     throw e
   }
+  noteAlive()
   const text = await res.text()
   addDebugEntry('ui', `POST ${url}${params ? ' ' + params : ''} -> ${res.status} ${text.slice(0, 120)}`)
   if (!res.ok) throw new Error(text || `${url} failed: ${res.status}`)
@@ -42,7 +45,14 @@ async function post<T = BackendState>(url: string, body: Record<string, unknown>
 }
 
 async function get<T = BackendState>(url: string): Promise<T> {
-  const res = await fetch(url)
+  let res: Response
+  try {
+    res = await fetch(url)
+  } catch (e) {
+    reportTrouble()
+    throw e
+  }
+  noteAlive()
   const text = await res.text()
   if (!res.ok) {
     addDebugEntry('ui', `GET ${url} -> ${res.status} ${text.slice(0, 120)}`)
@@ -118,6 +128,7 @@ function sendChunk(chunk: Blob, offset: number, totalBytes: number, final: boole
     formData.append('commands', chunk)
 
     xhr.onload = () => {
+      noteAlive()
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
           resolve(JSON.parse(xhr.responseText) as BackendState)
@@ -129,7 +140,10 @@ function sendChunk(chunk: Blob, offset: number, totalBytes: number, final: boole
       }
     }
 
-    xhr.onerror = () => reject(new Error('Upload network error'))
+    xhr.onerror = () => {
+      reportTrouble()
+      reject(new Error('Upload network error'))
+    }
     const params = new URLSearchParams({
       offset: String(offset),
       totalBytes: String(totalBytes),
@@ -214,6 +228,7 @@ export function downloadCommands(
     })
 
     xhr.onload = () => {
+      noteAlive()
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(xhr.responseText)
       } else {
@@ -221,7 +236,10 @@ export function downloadCommands(
       }
     }
 
-    xhr.onerror = () => reject(new Error('Download network error'))
+    xhr.onerror = () => {
+      reportTrouble()
+      reject(new Error('Download network error'))
+    }
     xhr.open('GET', '/downloadCommands')
     xhr.send()
   })

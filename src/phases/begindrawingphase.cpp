@@ -1,8 +1,7 @@
 #include "begindrawingphase.h"
-BeginDrawingPhase::BeginDrawingPhase(PhaseManager* manager, Runner* runner, AsyncWebServer* server) {
+BeginDrawingPhase::BeginDrawingPhase(PhaseManager* manager, Runner* runner) {
     this->manager = manager;
     this->runner = runner;
-    this->server = server;
 }
 
 void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
@@ -11,9 +10,10 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
         speed = request->getParam("speed", true)->value().toInt();
         speed = max(300, min(3000, speed));
     }
+    // The web server stays on, so the page can show the drawing. From here the server only
+    // reports: main.cpp refuses every other request while the runner runs.
     runner->start(speed);
-    request->send(200, "text/plain", "OK"); 
-    server->end();
+    request->send(200, "text/plain", "OK");
 }
 
 void BeginDrawingPhase::doneWithPhase(AsyncWebServerRequest *request) {

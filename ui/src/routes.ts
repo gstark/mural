@@ -48,8 +48,10 @@ export function stepOf(phase: UiPhase): StepKey | null {
   }
 }
 
-/** The screen the board's phase starts on. SvgSelect is the board's "pick a drawing" phase. */
-export function entryPhase(phase: Phase): UiPhase {
+/** The screen the board's phase starts on. SvgSelect is the board's "pick a drawing" phase.
+ *  drawing: a drawing runs, so the step starts on the status screen. */
+export function entryPhase(phase: Phase, drawing = false): UiPhase {
+  if (phase === 'BeginDrawing' && drawing) return 'DrawingBegan'
   return phase === 'SvgSelect' ? 'InputSelect' : phase
 }
 

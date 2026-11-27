@@ -23,6 +23,10 @@
 #include "ArduinoJson.h"
 
 AsyncWebServer server(80);
+// Server-sent events: the board sends the drawing status to every open web page. The page sends
+// nothing back on this connection.
+AsyncEventSource events("/events");
+constexpr unsigned long DRAWING_STATUS_INTERVAL_MS = 500;
 
 Movement *movement;
 Runner *runner;
@@ -34,6 +38,29 @@ PhaseManager* phaseManager;
 void notFound(AsyncWebServerRequest *request)
 {
     request->send(404, "text/plain", "Not found");
+}
+
+// While Mural draws, the web server only reports. These requests are safe then: they change
+// nothing, and they do not read the SD card, which the runner reads the drawing from.
+bool allowedWhileDrawing(AsyncWebServerRequest *request) {
+    if (request->method() != HTTP_GET) return false;
+    const String &url = request->url();
+    return !url.startsWith("/lib") && !url.startsWith("/places") && !url.startsWith("/downloadCommands");
+}
+
+// Sends the progress, the position and the pen state to the open web pages, from memory only.
+void publishDrawingStatus() {
+    static unsigned long lastMs = 0;
+    if (!runner->isRunning()) return;
+    const unsigned long now = millis();
+    if (now - lastMs < DRAWING_STATUS_INTERVAL_MS) return;
+    lastMs = now;
+    if (events.count() == 0) return;   // after the time check: count() takes a lock, and loop() makes the steps
+    const Movement::DebugSnapshot m = movement->debugSnapshot();
+    char json[160];
+    snprintf(json, sizeof(json), "{\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f}",
+             runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight());
+    events.send(json, "drawing", now);
 }
 
 void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
@@ -200,6 +227,17 @@ void setup()
 
     runner = new Runner(movement, pen, display);
     Serial.println("Initialized runner");
+    // The page shows "finished" and expects the restart that follows.
+    runner->onFinished = [] { events.send("{\"done\":true}", "drawing", millis()); };
+
+    server.addMiddleware([](AsyncWebServerRequest *request, ArMiddlewareNext next) {
+        if (runner->isRunning() && !allowedWhileDrawing(request)) {
+            request->send(409, "text/plain", "Mural is drawing");
+            return;
+        }
+        next();
+    });
+    server.addHandler(&events);
 
     server.on("/command", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->handleCommand(request); });
@@ -268,6 +306,11 @@ void setup()
     server.on("/debug", HTTP_GET, [](AsyncWebServerRequest *request)
               { handleDebug(request); });
 
+    // The web UI asks this every few seconds to see if the board is reachable. The answer is the
+    // uptime in ms: a lower value than before tells the UI that the board restarted.
+    server.on("/ping", HTTP_GET, [](AsyncWebServerRequest *request)
+              { request->send(200, "text/plain", String(millis())); });
+
     server.on(
         "/uploadCommands", HTTP_POST,
         [](AsyncWebServerRequest *request) {
@@ -294,7 +337,7 @@ void setup()
 
     Serial.println("Finished setting up the server");
 
-    phaseManager = new PhaseManager(movement, pen, runner, &server, display);
+    phaseManager = new PhaseManager(movement, pen, runner, display);
 
     server.begin();
     dlog("Server started");
@@ -310,6 +353,7 @@ void loop()
 {
     movement->runSteppers();
     runner->run();
+    publishDrawingStatus();
     phaseManager->getCurrentPhase()->loopPhase();
 #if defined(PEN_HORN_LIFT)
     pen->idle();

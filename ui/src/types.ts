@@ -18,6 +18,8 @@ export interface BackendState {
   moving?: boolean
   startedHoming?: boolean
   homed?: boolean
+  /** A drawing runs. The board then only reports, see drawingStatus.ts. */
+  drawing?: boolean
   freeKb?: number
   /** Saved on the board, survives a restart. -1 when never set. */
   savedTopDistance?: number

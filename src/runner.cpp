@@ -32,8 +32,7 @@ void Runner::initTaskProvider() {
 
     auto heightLine = openedFile.readStringUntil('\n');
     if (heightLine.charAt(0) == 'h') {
-        auto height = heightLine.substring(1, heightLine.length() - 1).toDouble();
-        // we actually dont need it, just validating
+        height = heightLine.substring(1, heightLine.length() - 1).toDouble();
     } else {
         Serial.println("Bad file - no height");
         throw std::invalid_argument("bad file");
@@ -93,6 +92,7 @@ Task *Runner::getNextTask()
             return finishingSequence[currentIx];
         } else {
             // DistanceState::storeDistance(movement->getTopDistance());
+            if (onFinished) onFinished();
             delay(200);
             ESP.restart();
             // unreachable

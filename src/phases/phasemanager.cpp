@@ -11,17 +11,18 @@
 #include <stdexcept>
 #include "debuglog.h"
 
-PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, AsyncWebServer* server, Display* display) {
+PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display* display) {
     retractBeltsPhase = new RetractBeltsPhase(this, movement);
     setTopDistancePhase = new SetTopDistancePhase(this, movement, pen);
     extendToHomePhase = new ExtendToHomePhase(this, movement);
     penCalibrationPhase = new PenCalibrationPhase(this, pen, movement, display);
     svgSelectPhase = new SvgSelectPhase(this);
-    beginDrawingPhase = new BeginDrawingPhase(this, runner, server);
+    beginDrawingPhase = new BeginDrawingPhase(this, runner);
 
     this->movement = movement;
     this->pen = pen;
     this->display = display;
+    this->runner = runner;
     reset();
     updateFreeKb();
 }
@@ -92,6 +93,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["freeKb"] = cachedFreeKb;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
+    root["drawing"] = runner->isRunning();   // the page then shows the drawing status
     // Survive a restart (NVS): the UI offers them to skip homing and pen calibration.
     root["savedTopDistance"] = movement->getSavedTopDistance();
     root["savedPenDistance"] = pen->getSavedPenDistance();
