@@ -14,7 +14,7 @@ const int RETRACT_DISTANCE = 20;
 // the pen holder. The lowest position of the holder is a stop, and the last 1.5 mm above it are
 // inside the cone seat of the pen guide. The servo must stay out of that zone: on the test rig the
 // arm could not lift the holder again after it pushed it down there. So the user finds the stop
-// angle one time, and every position is a fixed number of degrees above the stop. The numbers come from pen_lift.py (check/report.txt). After a move
+// angle one time, and every position is a fixed number of degrees above the stop. The numbers come from pen_lift.py: a run of enclosure.py writes them to check/report.txt. After a move
 // the servo gets no pulses, so it does not hum or heat.
 class Pen {
     private:

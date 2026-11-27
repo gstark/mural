@@ -98,8 +98,8 @@ With `--png`, it writes one picture of each place. It also reads a sliced file t
 
 ## Removed experiments
 
-The test rig and the 9 test pen holders for the upstream gear and rack were removed on 2026-11-24, because the build has no gear now. They are in the git history, under `experiments/servo_rig/` and `experiments/pen_holder_test/`.
+The test rig and the 9 test pen holders for the upstream gear and rack were removed on 2026-11-24, because the build has no gear now. They are in the git history, under `experiments/servo_rig/` and `experiments/pen_holder_test/`. Their results that still apply are the 21.3 mm pen guide bore and the 1.6 mm servo pilot holes.
 
-The roller pocket test piece moved out of this folder on 2026-11-27, because the build guide uses it: `stl/fit_test/roller_pocket_test.stl` (built by `roller_pocket_test.py`).
+The roller pocket test piece (`experiments/roller_pocket/`, one pocket of the bottom part in a 22 mm block) was removed on 2026-11-27. Two pieces were printed on 2026-11-25, and the second, with the cone seat, held the roller well. It is in the git history, in commit 14ca436.
 
-The test card (`experiments/test_card/`, a 240 × 180 mm drawing to judge the line quality) was removed on 2026-11-27. No Mural drew it. It is in the git history, in commit 14ca436. Their results that still apply are the 21.3 mm pen guide bore and the 1.6 mm servo pilot holes.
+The test card (`experiments/test_card/`, a 240 × 180 mm drawing to judge the line quality) was removed on 2026-11-27. No Mural drew it. It is in the git history, in commit 14ca436.

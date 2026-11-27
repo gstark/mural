@@ -6,7 +6,7 @@ namespace {
     constexpr const char* PEN_DISTANCE_KEY = "penDistance";
 #if defined(PEN_HORN_LIFT)
     constexpr const char* PEN_STOP_KEY = "penStopDeg";
-    // Servo degrees above the stop, from variants/mks-dlc32-v2.1/check/report.txt
+    // Servo degrees above the stop. A run of variants/mks-dlc32-v2.1/enclosure.py writes them to check/report.txt
     // ("firmware (src/pen.cpp), servo degrees above the stop"). The numbers are for the pen holder with
     // the round lips on its roof and floor (pen_lift.py, LIP_X).
     // Pen down must stay above the cone seat of the pen guide: after the arm pushed the holder down

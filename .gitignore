@@ -10,8 +10,7 @@ worker/svgs/*
 tmp/
 variants/*/.cache/
 variants/*/__pycache__/
-variants/*/check/*
-!variants/*/check/report.txt
+variants/*/check/
 hardware/mural-controller/build/
 hardware/mural-controller/jlcpcb/
 hardware/mural-controller/tools/__pycache__/

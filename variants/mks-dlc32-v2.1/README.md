@@ -108,7 +108,7 @@ The rig tests on 2026-11-25 (blue rig, white PLA holder) gave these results:
 So the `mks_dlc32` firmware never pushes into the stop:
 
 - You find the **stop** one time: the servo angle where the arm holds the holder on its lowest position, so the holder has no play on the arm. The board saves it.
-- Every position is a fixed number of degrees above the stop. The numbers come from `pen_lift.py` (`check/report.txt`).
+- Every position is a fixed number of degrees above the stop. The numbers come from `pen_lift.py`: a run of `enclosure.py` writes them to `check/report.txt`.
 
 | Position | Degrees above the stop | Holder above its cone seat |
 |---|---|---|
@@ -174,8 +174,6 @@ The first print hung with its top edge on the wall and its bottom edge 8 to 11 m
 
 So this variant puts the belt at **28 mm**. The motors, with their pulleys, are 13 mm closer to the wall.
 
-![Motors 13 mm closer to the wall](images/motor_drop.png)
-
 What changed in the parts:
 
 - **Motor carriers.** The underside of the plate is where it was, because the pen mechanism is under the right carrier. The plate is 6 mm thick, not 3 mm: it is 3 mm higher on the motor side. The motor lies with its face on the plate, and the round boss around its shaft (22 mm wide, 2 mm high) sits in a pocket of 22.3 × 2.6 mm. The pocket centres the motor, so the distance from the pulley to the idler bearings does not depend on the play of the motor bolts. The first carriers held the motor on 3 loose rings of 6 mm. A motor that was fitted with no rings lay with its boss on the plate, and the 3 motor bolts bent the plate toward the motor (2026-11-27). The idler bearings stand on that plate, so the belt jumped teeth: in a pull test with a luggage scale it jumped at 0.26 kg with the pulley held. The carriers with the 6 mm plate were printed in PLA on 2026-11-27: they sat flat on the motor, and the belt held much more than 0.26 kg (no scale reading). A pulley that touched the boss of the motor rubbed on it, so the pulley must stand a little off the boss. With the pulley 1.0 mm from the boss, the belt ran well in a test run on that day. Less than 1.3 mm is sufficient. The belt guides of the upstream carrier are now under the plate, where the belt is.
@@ -210,8 +208,6 @@ The rollers are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H5
 - **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `MID_PULLEY_TO_WALL_MM` is 29.5 in `mural_variant.h` of this variant.
 
 The [hang simulation](experiments/README.md#hang-simulation) has the case list `rollers.txt`. The force on the wall is only 0.15 to 0.4 N, so the rollers do not change the drag much. They need a pair near the lower edge: with all rollers in the upper half, the Mural rocks on the lower pair and the pen distance changes by 0.6 mm. With the 4 rollers as built, the pen distance stays within 0.02 mm in the 6 cases, and the Mural is flat in 5 of them.
-
-Before you print the bottom part, print the test piece `stl/fit_test/roller_pocket_test.stl` (22 × 22 × 16 mm, face with the large hole on the bed) and try a roller in it. `roller_pocket_test.py` builds it from the same pocket.
 
 Tested: 2 test pieces in PLA (2026-11-25). The first held a roller with a good fit, but its flat faces printed as strings. The second, with the cones, printed clean and holds the roller well. Not tested yet: the 4 pockets in a bottom part, and the Mural on its rollers on a wall.
 
@@ -496,16 +492,10 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 
 The STLs in `stl/` replace the upstream parts:
 
-- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
+- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in this folder as `bottom_base.stl`, the shape that `enclosure.py` starts from. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
 - **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
 - **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. It is 10 mm longer between the board and the servo, at the same plane as the bottom. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and the screen holder bosses are as upstream. Print the cover with its outer face on the bed, as upstream.
 - **Motor carriers.** The plate is 3 mm thicker than upstream on the motor side, with a pocket for the round boss of the motor and a recess of 1 mm for the head of each motor bolt (`CARRIER_PLATE_EXTRA`, `BOSS_POCKET`, `MOTOR_BOLT_HEAD`). The upstream hole for the bolt of the bearing is filled, because it was half outside the pocket wall. Nothing else is on top of it. The belt guides and the bosses for the 2 idler bearings are under the plate, because the belt now runs there. See [Motors closer to the wall](#motors-closer-to-the-wall).
-
-![Cover from outside](images/preview_cover_top.png)
-
-![Board in the bottom](images/preview_top_no_cover.png)
-
-![Top end with the DC/USB notch](images/preview_top_end.png)
 
 ### Heat-set inserts
 
@@ -541,7 +531,7 @@ The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](http
 
 - `stl/`: the parts to print.
 - `images/`: the pictures in this guide.
-- `check/`: `report.txt` with the PASS/FAIL results for the board bay and for the pen mechanism. It also gets 2 more renders and the envelope models used by the check, which are not committed.
+- `check/`: `report.txt` with the PASS/FAIL results for the board bay and for the pen mechanism, and the envelope model used by the check. This folder is not committed.
 
 ### Board placement
 

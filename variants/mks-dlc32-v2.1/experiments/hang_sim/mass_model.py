@@ -16,7 +16,7 @@ def props(s):
     return g.Mass(), (c.X(), c.Y(), c.Z())
 
 bottom, cover, others = E.load_sources()
-nb = pen_lift.modify_bottom(E.modify_bottom(E.load_upstream_bottom()))
+nb = pen_lift.modify_bottom(E.modify_bottom(E.load_bottom_base()))
 holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
 nc = E.modify_cover(cover)
 nb = E.stretch(nb, 2, E.BASE_STRETCH_Z, E.BASE_STRETCH)
