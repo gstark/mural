@@ -1,6 +1,6 @@
 # Experiments for the MKS DLC32 V2.1 variant
 
-This folder holds the test prints, test rigs, simulations and helper scripts of the [MKS DLC32 V2.1 variant](../README.md). Nothing here is necessary to build the Mural. Each folder holds its script, its STLs, its 3MF and its render. The scripts import `enclosure.py`, `pen_lift.py` and `make_3mf.py` from the variant folder, so a test part uses the same geometry and print settings as the build.
+This folder holds the test prints, test rigs, simulations and helper scripts of the [MKS DLC32 V2.1 variant](../README.md). Nothing here is necessary to build the Mural. Each folder holds its scripts and what they made: STLs, a 3MF, renders, or case lists with result tables. The scripts import `enclosure.py`, `pen_lift.py` and `make_3mf.py` from the variant folder, so a test part uses the same geometry and print settings as the build.
 
 - `pen_lift/`: the test rig for the new [pen mechanism](../README.md#pen-mechanism) (below).
 - `belt_loop_test/`: a belt loop test array for M3 thumb screws (OpenSCAD).

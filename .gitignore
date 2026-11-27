@@ -9,7 +9,7 @@ worker/svgs/*
 .vscode/c_cpp_properties.json
 tmp/
 variants/*/.cache/
-variants/*/__pycache__/
+variants/**/__pycache__/
 variants/*/check/
 hardware/mural-controller/build/
 hardware/mural-controller/jlcpcb/

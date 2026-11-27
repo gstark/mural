@@ -210,7 +210,8 @@ void setup()
 
     Serial.println("Started mDNS for mural");
 
-    // Over-the-air updates (pio run -e mks_dlc32_ota -t upload / uploadfs). mDNS already runs.
+    // Over-the-air updates, on every board. platformio.ini has an upload env for them only for the
+    // MKS DLC32 (pio run -e mks_dlc32_ota -t upload / uploadfs). mDNS already runs.
     ArduinoOTA.setHostname("mural");
     ArduinoOTA.setMdnsEnabled(false);
     ArduinoOTA.onStart([]() {

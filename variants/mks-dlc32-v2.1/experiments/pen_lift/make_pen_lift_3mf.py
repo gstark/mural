@@ -8,7 +8,7 @@
 
     uv run variants/mks-dlc32-v2.1/experiments/pen_lift/make_pen_lift_3mf.py [output.3mf]
 
-Uses the same printer, filament and print settings as mural-dlc32-v2.1.3mf (make_3mf.py). Build
+Uses the same printer, filament and print settings as output/3mf/mural-dlc32-v2.1.3mf (make_3mf.py). Build
 the STLs first with pen_lift_rig.py and rig_stand.py.
 """
 

@@ -2,9 +2,9 @@
 
 This variant uses the Makerbase **MKS DLC32 V2.1 or V2.2** controller in place of the TMC2209 Pen/Laser FluidNC controller. Everything else follows the main build at [getmural.me](https://getmural.me), including the OLED.
 
-The main build is not changed. Its firmware target (`esp32dev`), its parts in `STLs/` and its BOM still work as before. Pick one setup and use only its parts and firmware.
+The parts of the main build in `STLs/` and its BOM are not changed. Its firmware target (`esp32dev`) builds from the same shared code, so this branch also changes the main build: a new partition table (one flash over USB is necessary), over-the-air updates, a serial speed of 115200, and new setup steps in the web UI. Pick one setup and use only its parts and firmware.
 
-> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. On 2026-11-26 the A4988 drivers were replaced with BIGTREETECH TMC2209 V1.3 drivers. With the motors on the desk, both make 1/8 steps and turn the correct way. Homing and drawing are not tested with them yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig with the rig flat on the desk, and in 30 of 30 cycles with the rig upright. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the new bottom and carriers are not printed or tested yet.
+> **Status:** the enclosure is printed, and the firmware runs on a **V2.2** board with A4988 drivers. The SD card, WiFi, the pen servo, both motors and homing work. A full drawing is not tested yet. On 2026-11-26 the A4988 drivers were replaced with BIGTREETECH TMC2209 V1.3 drivers. With the motors on the desk, both make 1/8 steps and turn the correct way. Homing and drawing are not tested with them yet. The OLED on J2 replaced the MKS TS24 screen on 2026-11-24 and is not tested on the board yet. The [pen mechanism](#pen-mechanism) changed on 2026-11-24. Its test rig was printed and tested on 2026-11-25: the servo moves the pen holder over the full travel, and it jams only when it pushes the holder into its lowest position. The firmware for the mechanism moved the pen holder up and down in 20 of 20 cycles on the test rig with the rig flat on the desk, and in 30 of 30 cycles with the rig upright. On 2026-11-25 the motors moved 13 mm closer to the wall in the model (see [Motors closer to the wall](#motors-closer-to-the-wall)): the carriers were printed on 2026-11-27, and a wall test of the new bottom and carriers is not recorded yet.
 
 ## V2.1 and V2.2
 
@@ -16,7 +16,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `output/stl/bottom.stl`, `output/stl/cover.stl`, `output/stl/pen_holder.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, and `output/stl/pd_adapter.stl` from this folder |
+| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` | `output/stl/bottom.stl`, `output/stl/cover.stl`, `output/stl/pen_holder.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, and `output/stl/pd_adapter.stl` from this folder (the bottom starts from the bottom of upstream's `mks-dlc32` branch) |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors lie with their face on the carrier plate, which is 6 mm thick and has a pocket for the round boss of the motor. The motor bolts are **M3 × 8**. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
@@ -153,7 +153,7 @@ In **Tools**, the buttons **Up**, **Load** and **Down** move the holder to the s
 B=http://mural.local
 curl -X POST -d delta=-1 $B/penJog          # 1 degree toward the wall, answers with the angle
 curl -X POST $B/penStop                     # the holder is at its stop now
-curl -X POST -d position=load $B/penTo      # up, load or down
+curl -X POST -d position=load $B/penTo      # up, load, down or fit
 curl -X POST -d angle=90 $B/setServo        # raw angle
 ```
 
@@ -193,7 +193,7 @@ What changed for the build:
 3. Put the belt on before the carrier goes on Mural. Feed it from the side: push the end into the tunnel of the slack strand, which is the channel that ends at the slot in the side wall. Cut the end square. Keep the teeth toward the pulley. Push the end in until the pulley catches it, then turn the pulley. The guides lead the end around the pulley and out through the channel of the hook strand. Turn the pulley by hand: it must turn with the belt and with no hard spot. Lead the 2 ends of the belt out through their slots, the end for the wall hook through the top rim and the loose end through the side wall, and screw the carrier down.
 4. Flash the firmware for this variant, the `mks_dlc32` build. Its header `mural_variant.h` sets `MID_PULLEY_TO_WALL_MM` to 29.5 (see [Ball rollers](#ball-rollers)) and `HOMED_STEP_OFFSET_MM` to 86.2. The main build has 41 mm and 40 mm.
 
-Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
+Not tested on a wall yet. The carriers were printed on 2026-11-27 (see **Idler bearings** above). On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
 
 ## Ball rollers
 
@@ -365,7 +365,7 @@ The **Tools** dialog has a speed choice (**Slow**, **Medium**, **Fast**: 650, 12
 The same moves work over the network, which is handy for repeatable tests. The board accepts them on the top distance screen and on the Retract Belts screen. In other phases it answers 400 and logs `Rejected /command`.
 
 ```sh
-B=http://192.168.0.156                                   # or http://mural.local
+B=http://mural.local                                     # or the address of your Mural
 curl -X POST -d command=l-pulse-ext $B/command           # left belt 5 mm out, then stop
 curl -X POST -d command=l-pulse-ret $B/command           # left belt 5 mm in
 curl -X POST -d command=l-ext -d speed=800 $B/command    # run until stopped (speed optional, 50-3000 steps/s, default 650)
@@ -414,12 +414,11 @@ The firmware learns the belt lengths by pulling each belt loop against a **homin
 
 Do the homing **next to the wall** where the Mural will draw, with the power cable connected, and keep the power on until the drawing is finished:
 
-1. Enter the **top distance** (between the two wall tacks).
-2. On "What are you drawing?", press **Retract and home now**. You can also choose the image first: then the Mural homes after the upload.
-3. **Retract Belts:** put the belt loops on the homing stops. Pick a speed (**Slow** 650, **Medium** 1200 or **Fast** 2000 steps/s, about 13, 24 and 40 mm/s) and run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the stop, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
-4. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
-5. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
-6. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
+1. Enter the **top distance** (between the two wall tacks). The web UI then goes to the belts.
+2. **Retract Belts:** put the belt loops on the homing stops. Pick a speed (**Slow** 650, **Medium** 1200 or **Fast** 2000 steps/s, about 13, 24 and 40 mm/s) and run each motor in with its toggle until the loop is close. Then use **In 5 mm** until the motor stalls on the stop, and **Out 5 mm** if a loop went too far. Do not let a motor stall for long.
+3. **Extend to home:** the firmware sets the origin and lets out both belts to the home position (about 400 mm at a 300 mm top distance).
+4. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
+5. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
 
 ## Debugging
 
@@ -469,7 +468,7 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 ## Printed parts
 
-Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts:
+Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts. The project holds:
 
 - cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - PD clamp, screen holder
@@ -484,7 +483,7 @@ PLA is not tested. The fits of the pen mechanism are loose on purpose, so the ma
 
 If you use another slicer, print the STLs in `output/stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, and `pd_adapter` for a PDC004-PD module) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `output/stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder, motor carriers and PD adapter from `output/stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py

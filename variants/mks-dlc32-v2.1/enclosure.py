@@ -31,9 +31,9 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     have room below the motor connectors of the board. The bottom and the cover are split at one
     plane and the gap is filled with their cross-section. The board bay and everything in it move
     up by the same amount; the servo, the pen and the motors stay where they are.
-  * Moves both motors MOTOR_DROP toward the wall, so the belts leave the bot about 27 mm from the
-    wall: shorter motor posts on the carriers, no belt tunnel on top of them, and belt slots in the
-    bottom part. The reason is in experiments/hang_sim.
+  * Moves both motors MOTOR_DROP toward the wall, so the belts leave the bot 28 mm from the plate:
+    the belt guides are under the carrier plates, and the bottom part has belt slots. The reason is
+    the stiffness of the belt over its edge (README.md, "Motors closer to the wall").
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).

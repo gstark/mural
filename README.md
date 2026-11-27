@@ -6,7 +6,7 @@ Discord: https://discord.gg/J3ZautHMTw
 
 ## Controller variants
 
-The main build uses the TMC2209 Pen/Laser FluidNC controller, with the parts in `STLs/` and the BOM in `BOM.md`. If you cannot get that board, the [MKS DLC32 V2.1 variant](variants/mks-dlc32-v2.1/README.md) uses a Makerbase MKS DLC32 V2.1 instead. That variant has its own printed bottom and cover, and its own firmware build target.
+The main build uses the TMC2209 Pen/Laser FluidNC controller, with the parts in `STLs/` and the BOM in `BOM.md`. If you cannot get that board, the [MKS DLC32 V2.1 variant](variants/mks-dlc32-v2.1/README.md) uses a Makerbase MKS DLC32 V2.1 instead. That variant has its own printed parts and its own firmware build target.
 
 The firmware in `src/` is shared by all variants. Each variant has a folder in `variants/` with a header `mural_variant.h`, which selects the board and sets the values that its printed parts change. `variants/tmc2209-fluidnc/` is the main build (`pio run -e esp32dev`), and `variants/mks-dlc32-v2.1/` is the MKS DLC32 V2.1 variant (`pio run -e mks_dlc32`).
 
