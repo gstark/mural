@@ -13,7 +13,7 @@
 // tops out at a few thousand steps per second, so shifting the 8 bits out by hand on every
 // change is plenty and keeps AccelStepper in charge of the timing.
 //
-// Not thread safe: all writes must come from the same task (setup() / loop()).
+// Every write holds a lock, so a web handler on the async_tcp task can write while loop() steps.
 namespace ShiftRegister {
     // Configures the pins and puts the outputs into a safe state (motors disabled, everything
     // else low). Call as early as possible: the outputs are undefined until the first write.

@@ -4,7 +4,7 @@
 # ///
 """Find the places in a sliced project where the printer puts a line on nothing.
 
-    uv run variants/mks-dlc32-v2.1/print_check.py [project.3mf | sliced.gcode.3mf] [--png DIR]
+    uv run variants/mks-dlc32-v2.1/experiments/print_check/print_check.py [project.3mf | sliced.gcode.3mf] [--png DIR]
 
 The script slices every plate of the project with the Bambu Studio command line, or it reads a
 sliced file that Bambu Studio exported. Then it follows each line of each layer and measures how
@@ -53,7 +53,7 @@ from scipy.ndimage import distance_transform_edt, label
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECT = os.path.join(HERE, "mural-dlc32-v2.1.3mf")
+PROJECT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "mural-dlc32-v2.1.3mf")   # variants/mks-dlc32-v2.1
 BAMBU_STUDIO = "/Applications/BambuStudio.app/Contents/MacOS/BambuStudio"
 
 SAMPLE = 0.2        # mm between the points that the script puts on each line

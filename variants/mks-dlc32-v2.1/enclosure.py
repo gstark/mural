@@ -37,7 +37,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).
-  * Exports STLs, preview renders and a text report into stl/ (parts to print) and check/ (renders, report).
+  * Exports STLs, preview renders and a text report into stl/ (parts to print), images/ (the pictures of the README) and check/ (report, more renders).
 
 Run:  uv run variants/mks-dlc32-v2.1/enclosure.py   (the first run downloads the board STEP and parses the 40 MB
                                  upstream STEP, about 2 min; both are cached in .cache)
@@ -98,7 +98,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 STEP_PATH = os.path.join(REPO, "STLs", "Mural v2.step")
 CACHE = os.path.join(HERE, ".cache")
 STL_OUT = os.path.join(HERE, "stl")      # parts to print
-OUT = os.path.join(HERE, "check")        # envelopes, renders and the report
+IMAGES = os.path.join(HERE, "images")    # the pictures that README.md shows
+OUT = os.path.join(HERE, "check")        # the report, plus envelopes and renders that are not committed
 BOARD_STEP_URL = ("https://raw.githubusercontent.com/makerbase-mks/MKS-DLC32/HEAD/MKS-DLC32-main/"
                   "hardware/MKS%20DLC32%20V2.1_001/MKS%20DLC32%20V2.1_001%203D.step")
 
@@ -1396,6 +1397,7 @@ def render(shapes_colors, path, view, title):
 # ----------------------------------------------------------------------------------------------
 def main():
     os.makedirs(OUT, exist_ok=True)
+    os.makedirs(IMAGES, exist_ok=True)
     os.makedirs(STL_OUT, exist_ok=True)
     bottom, cover, others = load_sources()
     others, motor_mask = lower_motors(others)
@@ -1502,7 +1504,7 @@ def main():
     red, blue_m = (0.95, 0.35, 0.25), (0.45, 0.6, 0.95)
     render([(new_bottom, (0.85, 0.85, 0.85), 1), (new_carriers["left_motor_carrier"], blue_m, 1), (new_carriers["right_motor_carrier"], blue_m, 1),
             (compound(motor_parts), (0.55, 0.55, 0.6), 0.5), (compound(belt_paths(True, False) + belt_paths(False, False)), red, 1)],
-           os.path.join(OUT, "motor_drop.png"), "iso",
+           os.path.join(IMAGES, "motor_drop.png"), "iso",
            f"Motors {MOTOR_DROP:.0f} mm closer to the wall: carriers (blue), belt strands (red)")
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
@@ -1512,22 +1514,22 @@ def main():
     print("Checking the pen mechanism...")
     scene = pen_lift.Scene(new_bottom, holder, others)
     pen_lines, pen_worst = pen_lift.check(scene)
-    pen_lift.pictures(scene, OUT, "pen_lift_", full=False)
+    pen_lift.pictures(scene, IMAGES, "pen_lift_", full=False)
     env_all = compound(list(env.values()))
     write_stl(env_all, os.path.join(OUT, "dlc32v21_envelope.stl"), 0.2)
 
     grey, blue, green, orange = (0.85, 0.85, 0.85), (0.45, 0.6, 0.95), (0.3, 0.75, 0.35), (0.95, 0.6, 0.25)
     comp_all = compound(comps)
     render([(new_bottom, grey, 1), (env_all, green, 1), (comp_all, orange, 1)],
-           os.path.join(OUT, "preview_top_no_cover.png"), "top", "Bottom + DLC32 V2.1 envelope (green) + components (orange), top view")
+           os.path.join(IMAGES, "preview_top_no_cover.png"), "top", "Bottom + DLC32 V2.1 envelope (green) + components (orange), top view")
     render([(new_bottom, grey, 1), (env_all, green, 1), (comp_all, orange, 1)],
            os.path.join(OUT, "preview_iso_no_cover.png"), "iso", "Bottom + DLC32 V2.1 envelope, iso")
     render([(new_bottom, grey, 1), (new_cover, blue, 0.55), (env_all, green, 1), (comp_all, orange, 1)],
            os.path.join(OUT, "preview_iso_with_cover.png"), "iso", "With cover (translucent), OLED and holder (orange)")
-    render([(new_cover, blue, 1)], os.path.join(OUT, "preview_cover_top.png"), "top",
+    render([(new_cover, blue, 1)], os.path.join(IMAGES, "preview_cover_top.png"), "top",
            "Cover from outside: OLED window")
     render([(new_cover, blue, 1), (new_bottom, grey, 1), (env_all, green, 1)],
-           os.path.join(OUT, "preview_top_end.png"), "end", "Top end: DC/USB notch, barrel plug (green), PD trigger opening")
+           os.path.join(IMAGES, "preview_top_end.png"), "end", "Top end: DC/USB notch, barrel plug (green), PD trigger opening")
 
     eb = bbox(new_bottom); cb = bbox(new_cover)
     lines = [

@@ -26,7 +26,7 @@ Frame: the upstream STEP frame of enclosure.py (x across, y away from the wall, 
 Holder sizes are given at pen down. LIFT is the travel of the holder away from the wall.
 
 This module has no main. enclosure.py uses it for the build (stl/pen_holder.stl, the bottom, the
-check in check/report.txt and the pen_lift_*.png pictures). experiments/pen_lift/pen_lift_rig.py
+check in check/report.txt and the images/pen_lift_*.png pictures). experiments/pen_lift/pen_lift_rig.py
 uses it for the test rig.
 """
 

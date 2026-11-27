@@ -1,59 +1,38 @@
 #include "display.h"
 #include "pins.h"
-#include <stdexcept>
-
 #include <Adafruit_SSD1306.h>
 
-namespace {
-    constexpr int TEXT_SIZE = 1;
-    constexpr uint16_t FOREGROUND = SSD1306_WHITE;
-    constexpr uint16_t BAR_COLOR = SSD1306_WHITE;
-    constexpr uint16_t LABEL_COLOR = SSD1306_INVERSE;
-
-    Adafruit_SSD1306 *panel;
-}
-
-namespace {
-    constexpr int TEXT_HEIGHT = 8 * TEXT_SIZE;
-    constexpr int MAX_BAR_HEIGHT = 48;
-}
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 32
+#define TEXT_HEIGHT 8
 
 Display::Display() {
     auto i2c_valid = Wire.begin(DISPLAY_SDA_PIN, DISPLAY_SCL_PIN);
     Serial.printf("I2C changed OK to pins %d and %d: %d\n", DISPLAY_SDA_PIN, DISPLAY_SCL_PIN, i2c_valid);
-    panel = new Adafruit_SSD1306(128, 32, &Wire, -1);
-    if (!panel->begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    display = new Adafruit_SSD1306(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, -1);
+    if (!display->begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
         Serial.println(F("SSD1306 allocation failed"));
         throw std::invalid_argument("not ready");
     }
-    panel->setRotation(0);
-    gfx = panel;
-    gfx->setTextSize(TEXT_SIZE);
-    gfx->setTextColor(FOREGROUND);
-    clear();
-    flush();
-}
-
-void Display::clear() {
-    panel->clearDisplay();
-}
-
-void Display::flush() {
-    panel->display();
+    display->setRotation(0);
+    display->clearDisplay();
+    display->setTextColor(WHITE);
+    display->setTextSize(1);
+    display->display();
 }
 
 void Display::drawLines(String lines[], int n) {
-    clear();
+    display->clearDisplay();
     int16_t x1, y1;
     uint16_t w, h;
-    int zoneH = gfx->height() / n;
+    int zoneH = SCREEN_HEIGHT / n;
     for (int i = 0; i < n; i++) {
         int y = i * zoneH + (zoneH - TEXT_HEIGHT) / 2;
-        gfx->getTextBounds(lines[i], 0, 0, &x1, &y1, &w, &h);
-        gfx->setCursor((gfx->width() - w) / 2, y);
-        gfx->print(lines[i]);
+        display->getTextBounds(lines[i], 0, 0, &x1, &y1, &w, &h);
+        display->setCursor((SCREEN_WIDTH - w) / 2, y);
+        display->print(lines[i]);
     }
-    flush();
+    display->display();
 }
 
 void Display::showStarting() {
@@ -104,28 +83,28 @@ void Display::showFormatting() {
 }
 
 void Display::showDrawing(int progress) {
-    clear();
+   display->clearDisplay();
 
     const int x = 8;
-    const int width = gfx->width() - 16;
-    const int height = min(gfx->height() - 16, MAX_BAR_HEIGHT);
-    const int y = (gfx->height() - height) / 2;
+    const int y = 8;
+    const int width = SCREEN_WIDTH - 16;
+    const int height = SCREEN_HEIGHT - 16;
 
-    gfx->drawRect(x, y, width, height, FOREGROUND);
+    display->drawRect(x, y, width, height, WHITE);
 
     int fillWidth = (width - 2) * progress / 100;
     if (fillWidth > 0) {
-        gfx->fillRect(x + 1, y + 1, fillWidth, height - 2, BAR_COLOR);
+        display->fillRect(x + 1, y + 1, fillWidth, height - 2, WHITE);
     }
 
     String label = String(progress) + "%";
     int16_t x1, y1;
     uint16_t w, h;
-    gfx->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
-    gfx->setCursor(x + (width - w) / 2, y + (height - h) / 2 - y1);
-    gfx->setTextColor(LABEL_COLOR);
-    gfx->print(label);
-    gfx->setTextColor(FOREGROUND);
+    display->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
+    display->setCursor(x + (width - w) / 2, y + (height - h) / 2 - y1);
+    display->setTextColor(INVERSE);
+    display->print(label);
+    display->setTextColor(WHITE);
 
-    flush();
+    display->display();
 }
