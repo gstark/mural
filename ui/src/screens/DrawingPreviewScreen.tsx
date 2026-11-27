@@ -10,6 +10,7 @@ import { useWorkerRenderer } from '../hooks/useWorkerRenderer'
 import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { Button } from '../components/Button'
+import { DrawingSimulation } from '../components/DrawingSimulation'
 
 
 const hatchStyle: React.CSSProperties = {
@@ -139,6 +140,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     parseFloat(localStorage.getItem('muralPenWidthMm') ?? '1.5'),
   )
   const [commandsText, setCommandsText] = useState<string | null>(null)
+  const [simulating, setSimulating] = useState(false)
 
   const previewWidth = svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000
   const previewHeight = svgState
@@ -347,6 +349,24 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             </>
           : null}
       </p>
+
+      {topDist && (
+        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || isRendering}>
+          Watch it draw
+        </Button>
+      )}
+      {simulating && result && topDist && (
+        <DrawingSimulation
+          commands={result.commands}
+          topDistance={topDist}
+          pulleyDiameter={state.pulleyDiameter}
+          penMode={state.penMode}
+          penDownAngle={state.savedPenDistance}
+          speed={parseInt(localStorage.getItem('muralSpeed') ?? '650', 10) || 650}
+          penWidthMm={penWidthMm}
+          onClose={() => setSimulating(false)}
+        />
+      )}
 
       {/* Canvas context toggle + reset */}
       <div className="flex items-center justify-between">

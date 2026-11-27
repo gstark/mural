@@ -61,3 +61,38 @@ input[type='range'] {
   outline: 2px solid rgb(var(--marker));
   outline-offset: 2px;
 }
+
+/* The scrubber of the simulation: only the thumb shows. The bar under it is a canvas. */
+.sim-scrub {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.sim-scrub::-webkit-slider-runnable-track {
+  background: transparent;
+  height: 100%;
+}
+.sim-scrub::-moz-range-track {
+  background: transparent;
+}
+.sim-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 26px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: rgb(var(--marker));
+  box-shadow: 0 0 0 2px rgb(var(--plaster));
+}
+.sim-scrub::-moz-range-thumb {
+  width: 6px;
+  height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(var(--marker));
+  box-shadow: 0 0 0 2px rgb(var(--plaster));
+}
+.sim-scrub:focus-visible {
+  outline-offset: 0;
+}
