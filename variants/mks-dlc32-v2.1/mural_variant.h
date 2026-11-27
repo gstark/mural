@@ -4,9 +4,17 @@
 // The MKS DLC32 V2.1 variant: a Makerbase MKS DLC32 V2.1 or V2.2 board with the printed parts of
 // this folder. See README.md here, and variants/tmc2209-fluidnc/mural_variant.h for what a variant header is.
 
-// Board: the pins are in src/pins.h. To move the pen servo to another pin, define PEN_SERVO_PIN
-// here, for example 32 for the S pin of J18.
+// Board: the pins are in src/pins.h.
 #define MURAL_BOARD_MKS_DLC32
+
+// Motor direction. Neither channel is inverted: the left motor is mounted mirrored, and its plug
+// sits the other way round from the right one, which reverses it. See "Motor plugs" in README.md.
+#define LEFT_DIR_INVERTED false
+#define RIGHT_DIR_INVERTED false
+
+// Pen servo signal: the S pin of the Probe connector J12 (IO22), next to its 5V and GND, so the
+// servo needs one 3-pin plug. The board default is 32, the S pin of J18. See "Servo signal on J18".
+#define PEN_SERVO_PIN 22
 
 // Pen: the servo horn moves the pen holder in a slot, with no gear and no rack. See src/pen.h.
 #define PEN_HORN_LIFT

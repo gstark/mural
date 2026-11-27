@@ -305,7 +305,7 @@ SDA is on IO0, a boot strapping pin. The OLED's pull-up resistors hold it high, 
 The S pin of the Probe connector J12 (IO22) has an RC filter and a pull-up resistor on it, so the servo signal there is weaker. Upstream's DLC32 guide uses IO32, the **S** pin of the laser TTL header J18, which has a 5 V level shifter. If the pen jitters:
 
 1. Move only the servo's signal wire to J18's **S** pin. Keep red and brown on J12.
-2. Add `#define PEN_SERVO_PIN 32` to `mural_variant.h` in this folder, and build again.
+2. Change `PEN_SERVO_PIN` from 22 to 32 in `mural_variant.h` in this folder, and build again.
 
 The board's red laser LED then flickers with the servo signal. That is expected.
 
@@ -389,7 +389,7 @@ jog l-ext 1200; jog r-ext 1200; jog b-ext 2000
 4. **Direction under load.** With the belts on and a little load on them, retract the left motor. The left side must rise. Do the same for the right motor.
 5. **Heat.** After a few minutes, touch each driver chip briefly. Warm is normal. If you cannot keep a finger on it, lower Vref or fit heatsinks. An A4988 that overheats switches its motor off without a sound until it cools down.
 
-The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_INVERTED` in `src/pins.h`). The left motor is mounted mirrored, so its plug orientation reverses it. If a belt moves the wrong way, turn that plug around with the power off, or change its `*_DIR_INVERTED` value.
+The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_INVERTED` in `mural_variant.h` in this folder). The left motor is mounted mirrored, so its plug orientation reverses it. If a belt moves the wrong way, turn that plug around with the power off, or change its `*_DIR_INVERTED` value.
 
 ### Pen servo
 
