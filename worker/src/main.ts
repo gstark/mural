@@ -3,14 +3,31 @@ import { renderSvgJsonToCommands } from "./toCommands";
 import { vectorizeImageData } from './vectorizer';
 import { renderRasterZigZag } from './zigzag';
 import { renderFiniteCurve } from './finiteCurve';
-import { InfillDensities, RequestTypes } from "./types";
+import { svgSteps } from "./toCommands";
+import { RESULT_STEP } from "./toSvgJson";
+import { ZIGZAG_STEPS } from './zigzag';
+import { FINITE_CURVE_STEPS } from './finiteCurve';
+import { InfillDensities, RequestTypes, updateStatusFn } from "./types";
 
-const updateStatusFn = (status: string) => {
-    self.postMessage({
-        type: "status",
-        payload: status,
-    });
-};
+// A step that counts its work reports it this often, at most. [ms]
+const PROGRESS_INTERVAL_MS = 100;
+
+/** Sends the progress of one request to the page: the step, its number in the list of steps, and
+ *  the part of the step that is done (null for a step that cannot count its work). */
+function progressReporter(steps: string[]): updateStatusFn {
+    let current = '';
+    let lastPost = 0;
+    return (status, fraction) => {
+        const now = performance.now();
+        if (status === current && now - lastPost < PROGRESS_INTERVAL_MS) return;
+        current = status;
+        lastPost = now;
+        self.postMessage({
+            type: "progress",
+            payload: { label: status, step: steps.indexOf(status) + 1, steps: steps.length, fraction: fraction ?? null },
+        });
+    };
+}
 
 self.onmessage = async (e: MessageEvent<any>) => {
     if (isVectorizeRequest(e.data)) {
@@ -27,7 +44,7 @@ self.onmessage = async (e: MessageEvent<any>) => {
 };
 
 function vectorize(request: RequestTypes.VectorizeRequest) {
-    updateStatusFn("Vectorizing");
+    progressReporter(["Vectorizing"])("Vectorizing");
     const svgString = vectorizeImageData(request.raster, request.turdSize);
     self.postMessage({
         type: "vectorizer",
@@ -38,6 +55,7 @@ function vectorize(request: RequestTypes.VectorizeRequest) {
 }
 
 async function render(request: RequestTypes.RenderSVGRequest) {
+    const updateStatusFn = progressReporter([...svgSteps(request.flattenPaths), RESULT_STEP]);
     const renderResult = await renderSvgJsonToCommands(
         request,
         updateStatusFn,
@@ -73,7 +91,7 @@ function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
 
 
 function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
-    const result = renderRasterZigZag(request, updateStatusFn);
+    const result = renderRasterZigZag(request, progressReporter(ZIGZAG_STEPS));
     self.postMessage({
         type: "renderer",
         payload: {
@@ -87,7 +105,7 @@ function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
 }
 
 async function renderFiniteCurveRequest(request: RequestTypes.RenderFiniteCurveRequest) {
-    const result = await renderFiniteCurve(request, updateStatusFn);
+    const result = await renderFiniteCurve(request, progressReporter(FINITE_CURVE_STEPS));
     self.postMessage({
         type: "renderer",
         payload: {

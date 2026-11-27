@@ -1,0 +1,14 @@
+fin                      0 of 32 fail   touch  19.0 deg   attack  29.6 deg   inner 0.67 mm (worst 1.77, past the pulley edge in  2)   score  5.53
+throat0.7_v-3_fin        0 of 32 fail   touch  20.6 deg   attack  29.1 deg   inner 0.70 mm (worst 1.77, past the pulley edge in  2)   score  5.67
+throat0.7_v-6_fin        0 of 32 fail   touch  21.0 deg   attack  31.0 deg   inner 0.70 mm (worst 1.77, past the pulley edge in  2)   score  5.90
+throat0.2_v-3_fin        0 of 32 fail   touch  23.4 deg   attack  31.4 deg   inner 0.72 mm (worst 1.77, past the pulley edge in  2)   score  6.20
+throat0.4_v-3_fin        0 of 32 fail   touch  23.0 deg   attack  32.6 deg   inner 0.71 mm (worst 1.77, past the pulley edge in  2)   score  6.26
+throat0.4_v-6_fin        0 of 32 fail   touch  22.9 deg   attack  33.3 deg   inner 0.73 mm (worst 1.70, past the pulley edge in  1)   score  6.35
+throat0.2_v-6_fin        0 of 32 fail   touch  27.5 deg   attack  36.5 deg   inner 0.74 mm (worst 1.65, past the pulley edge in  0)   score  7.14
+printed                  0 of 32 fail   touch  26.2 deg   attack  39.6 deg   inner 0.94 mm (worst 2.36, past the pulley edge in  6)   score  7.51
+throat0.2_v-3            0 of 32 fail   touch  28.3 deg   attack  39.0 deg   inner 1.00 mm (worst 2.36, past the pulley edge in  6)   score  7.73
+throat0.7_v-3            0 of 32 fail   touch  28.3 deg   attack  39.1 deg   inner 0.99 mm (worst 2.36, past the pulley edge in  6)   score  7.73
+throat0.7_v-6            0 of 32 fail   touch  27.3 deg   attack  40.6 deg   inner 0.97 mm (worst 2.36, past the pulley edge in  6)   score  7.77
+throat0.4_v-6            0 of 32 fail   touch  28.5 deg   attack  39.3 deg   inner 1.00 mm (worst 2.36, past the pulley edge in  6)   score  7.77
+throat0.4_v-3            0 of 32 fail   touch  28.4 deg   attack  40.4 deg   inner 0.99 mm (worst 2.36, past the pulley edge in  6)   score  7.86
+throat0.2_v-6            0 of 32 fail   touch  32.1 deg   attack  44.0 deg   inner 1.02 mm (worst 2.36, past the pulley edge in  6)   score  8.64

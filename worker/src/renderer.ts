@@ -3,9 +3,10 @@ import paper from 'paper';
 
 const EDGE_EPSILON = 1e-6;
 
-export function renderPathsToCommands(paths: paper.Path[], width: number, height: number): Command[] {
+export function renderPathsToCommands(paths: paper.Path[], width: number, height: number, onProgress: (fraction: number) => void): Command[] {
     const commands: Command[] = [];
-    for (const p of paths) {
+    for (const [pathIndex, p] of paths.entries()) {
+        onProgress(pathIndex / paths.length);
         if (p.segments.length < 2) {
             continue;
         }

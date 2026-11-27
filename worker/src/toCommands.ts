@@ -9,6 +9,14 @@ import { measureDistance } from './measurer';
 import paper from 'paper';
 import { flattenPaths } from './flattener';
 
+/** The steps of renderSvgJsonToCommands, in order. The page shows their count. */
+export function svgSteps(flattenPaths: boolean): string[] {
+    return [
+        "Importing", "Generating paths", ...(flattenPaths ? ["Sorting paths", "Flattening paths"] : []),
+        "Generating infill", "Optimizing paths", "Generating commands", "Simplifying commands", "Measuring total distance",
+    ];
+}
+
 export async function renderSvgJsonToCommands(
     request: RequestTypes.RenderSVGRequest,
     updateStatusFn: updateStatusFn,
@@ -28,20 +36,23 @@ export async function renderSvgJsonToCommands(
     updateStatusFn("Generating paths");
     const paths = generatePaths(svg);
 
-    paths.forEach(p => p.flatten(0.5));
+    paths.forEach((p, i) => {
+        p.flatten(0.5);
+        updateStatusFn("Generating paths", (i + 1) / paths.length);
+    });
 
     if (request.flattenPaths) {
         flattenPaths(paths, updateStatusFn);
     }
 
     updateStatusFn("Generating infill");
-    const pathsWithInfills = generateInfills(paths, request.infillDensity);
+    const pathsWithInfills = generateInfills(paths, request.infillDensity, (f) => updateStatusFn("Generating infill", f));
 
     updateStatusFn("Optimizing paths");
-    const optimizedPaths = optimizePaths(pathsWithInfills, request.homeX, request.homeY);
+    const optimizedPaths = optimizePaths(pathsWithInfills, request.homeX, request.homeY, (f) => updateStatusFn("Optimizing paths", f));
 
     updateStatusFn("Generating commands");
-    const commands = renderPathsToCommands(optimizedPaths, request.width, request.height);
+    const commands = renderPathsToCommands(optimizedPaths, request.width, request.height, (f) => updateStatusFn("Generating commands", f));
     commands.push('p0');
 
     const trimmedCommands = trimCommands(commands);

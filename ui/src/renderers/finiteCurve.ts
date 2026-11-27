@@ -1,11 +1,11 @@
 import { rasterizeImage } from '../rasterControl'
-import { computeImageBoundsMm, listenForRendererResult, type ExecuteOpts, type RendererDefinition } from './index'
+import { computeImageBoundsMm, listenForRendererResult, pageStep, type ExecuteOpts, type RendererDefinition } from './index'
 
-async function execute({ imageState, params, backendState, onStatus, worker }: ExecuteOpts) {
+async function execute({ imageState, params, backendState, onProgress, worker }: ExecuteOpts) {
   if (!imageState) throw new Error('finiteCurve requires imageState')
-  onStatus('Loading image')
+  await pageStep(onProgress, 'Loading image')
   const imageData = await rasterizeImage(imageState)
-  const resultPromise = listenForRendererResult(worker, onStatus)
+  const resultPromise = listenForRendererResult(worker, onProgress)
 
   const { heightMm } = computeImageBoundsMm(imageState, imageData)
 
@@ -19,7 +19,9 @@ async function execute({ imageState, params, backendState, onStatus, worker }: E
       homeY: backendState.homeY ?? 0,
       resolution: Number(params['resolution'] ?? 45),
       contrast: Number(params['contrast'] ?? 50),
-      whiteCutoff: Number(params['whiteCutoff'] ?? 240),
+      // The engine skips a pixel only when its shade is above the cutoff. At 255 it skips nothing,
+      // and it fills transparent areas. A saved value from the old 255 maximum still arrives here.
+      whiteCutoff: Math.min(254, Number(params['whiteCutoff'] ?? 240)),
       invert: Boolean(params['invert'] ?? false),
     },
     [imageData.data.buffer],
@@ -38,7 +40,7 @@ export const finiteCurveRenderer: RendererDefinition = {
       { type: 'slider', id: 'contrast', label: 'Contrast', min: 0, max: 100, step: 1, default: 50 },
     ]},
     { type: 'row', items: [
-      { type: 'slider', id: 'whiteCutoff', label: 'White Cutoff', min: 0, max: 255, step: 1, default: 240 },
+      { type: 'slider', id: 'whiteCutoff', label: 'White Cutoff', min: 0, max: 254, step: 1, default: 240 },
       { type: 'checkbox', id: 'invert', label: 'Invert', default: false },
     ]},
   ],

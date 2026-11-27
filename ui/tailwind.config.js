@@ -26,6 +26,13 @@ export default {
         panel: '14px',
         control: '10px',
       },
+      // The block of a progress bar with no known amount: it has 1/4 of the width of the bar.
+      keyframes: {
+        'bar-slide': { from: { transform: 'translateX(-100%)' }, to: { transform: 'translateX(400%)' } },
+      },
+      animation: {
+        'bar-slide': 'bar-slide 1.4s ease-in-out infinite',
+      },
     },
   },
   plugins: [],

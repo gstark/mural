@@ -49,7 +49,7 @@ All 3 are inside the simulated range of 0.03 to 0.10 N·m². The pulleys have 16
 `belt_feed_sim/` holds a MuJoCo model of a new belt that is fed through the guides of a motor carrier. It answers why the end of the belt stopped between the 2 idler bearings on the carriers of 2026-11-26, and which guide shape leads it around the pulley.
 
 - `belt_feed_sim.py` is the model: the section of the guides at the belt. The belt is a chain of links with a bending stiffness, with teeth and a square end. The pulley and the bearings turn freely, and the walls have friction. Its header lists the estimated inputs.
-- `cases/both_ways.txt` is the case list and `results/both_ways.txt` the result table. `uv run belt_feed_sim.py cases/both_ways.txt` runs the list again (about 15 minutes). `uv run belt_feed_sim.py NAME key=value ...` runs one case and writes its picture.
+- `cases/both_ways.txt` is the first case list and `results/both_ways.txt` its result table. `cases/tunnel_ramp.txt` and `results/tunnel_ramp.txt` are for the [tunnel mouth](#tunnel-mouth) (below). `uv run belt_feed_sim.py cases/both_ways.txt` runs the list again (about 15 minutes). `uv run belt_feed_sim.py NAME key=value ...` runs one case and writes its picture.
 
 Each design gets 160 cases: 2 feed directions (from the slack tunnel, from the slot in the top rim), 2 ways to move the belt (pushed from behind, pulled in by the pulley), friction 0.4 and 1.2, bending stiffness 10 and 40 N·mm², 5 values of curl, and an end cut on a tooth or between 2 teeth. A case passes when the end comes out through the other guide with a push of less than 10 N.
 
@@ -57,6 +57,8 @@ Each design gets 160 cases: 2 feed directions (from the slack tunnel, from the s
 |---|---|---|
 | Carriers of 2026-11-26 | 41 of 160 | 9.0 N |
 | Shoe at 6.6 mm, 0.4 mm to the bearings, funnel | 154 of 160 | 5.7 N |
+
+The table is from 2026-11-26, when the bearings were 0.38 mm from the back of the belt. They are now 0.2 mm from it, and the same design passes 141 of 160 cases (see [Tunnel mouth](#tunnel-mouth)).
 
 ![Belt feed before and after](belt_feed_sim/feed_before_after.png)
 
@@ -85,6 +87,19 @@ The file also holds a **stand** for the rig (84 × 68 × 55 mm, `rig_stand.py`).
 To build the parts again after a change, run these 3 scripts in `variants/mks-dlc32-v2.1/experiments/pen_lift/` with `uv run`: `pen_lift_rig.py`, `rig_stand.py`, then `make_pen_lift_3mf.py`.
 
 ![Pen mechanism rig](pen_lift/check_iso.png)
+
+### Tunnel mouth
+
+On the carriers of 2026-11-27, a belt that the pulley fed from the top rim often missed the slack tunnel. The carriers now have a lip and a ramp on the teeth side of the tunnel mouth (`lip_r=6.6 ramp=1`, see **Tunnel mouth** in the [guide](../README.md#motors-closer-to-the-wall)). `cases/tunnel_ramp.txt` runs the 160 belts for the carrier of 2026-11-27 (`base`) and for the carrier with the lip and the ramp (`ramp`).
+
+| Design | Cases that pass | Mean push in those cases |
+|---|---|---|
+| Carriers of 2026-11-27 | 141 of 160 | 6.6 N |
+| With the lip and the ramp | 139 of 160 | 6.6 N |
+
+- The model does not show the fault of the print. A belt that the pulley feeds from the top rim passes in 37 of 40 cases with both designs, and the 3 cases that fail stop before the tunnel. On the pulley of the model the teeth of the belt touch nothing, so the model has no belt end that stays in the grooves. The ramp is from the geometry, not from this model.
+- The ramp has a cost in the other direction. In 3 of 40 cases, a belt that is pushed in by hand through the slack tunnel goes up the ramp and passes between the pulley and the tip of the ramp, so it turns the wrong way round the pulley. All 3 have the strongest curl toward the teeth and an end cut on a tooth. A belt that the pulley pulls in through the tunnel is not changed (37 of 40).
+- So feed a new belt from the top rim, or straighten its end before a feed through the slack tunnel.
 
 ## Print path check
 

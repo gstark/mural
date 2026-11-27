@@ -2,7 +2,7 @@ import { Command, RequestTypes, updateStatusFn } from './types';
 import { trimCommands } from './trimmer';
 import { dedupeCommands } from './deduplicator';
 import { measureDistance } from './measurer';
-import { renderCommandsToSvgJson } from './toSvgJson';
+import { renderCommandsToSvgJson, RESULT_STEP } from './toSvgJson';
 
 declare const importScripts: (url: string) => void;
 
@@ -123,6 +123,8 @@ function parseSvgPath(svg: string): { x: number; y: number }[] {
 
     return points;
 }
+
+export const FINITE_CURVE_STEPS = ['Loading engine', 'Preparing image', 'Tracing path', RESULT_STEP];
 
 export async function renderFiniteCurve(
     request: RequestTypes.RenderFiniteCurveRequest,

@@ -20,6 +20,8 @@ export type ConnectionStatus = 'connecting' | 'online' | 'offline' | 'demo'
 const PING_INTERVAL_MS = 3000
 const RETRY_INTERVAL_MS = 2000
 const PING_TIMEOUT_MS = 4000
+// A timeout that runs this much after its time means that the page was busy, not that the board is gone.
+const PING_TIMER_LATE_MS = 500
 const FAILURES_BEFORE_OFFLINE = 2
 // After the board said that it restarts: ask this often, and stop waiting after this time.
 const RESTART_PING_INTERVAL_MS = 1000
@@ -207,7 +209,19 @@ async function tick(force: boolean) {
 /** uptime: the board's milliseconds since its start, when the firmware has /ping. */
 async function ping(): Promise<{ alive: boolean; uptime: number | null }> {
   const abort = new AbortController()
-  const timeout = setTimeout(() => abort.abort(), PING_TIMEOUT_MS)
+  // A page that is busy (a large drawing in the preview) runs this timer late, and the answer of
+  // the board waits behind the same work. An abort then reports a board that answered in time as
+  // gone. So a late timer proves nothing: it gives the answer one more timeout to arrive.
+  let due = performance.now() + PING_TIMEOUT_MS
+  const onTimeout = () => {
+    if (performance.now() - due > PING_TIMER_LATE_MS) {
+      due = performance.now() + PING_TIMEOUT_MS
+      timeout = setTimeout(onTimeout, PING_TIMEOUT_MS)
+    } else {
+      abort.abort()
+    }
+  }
+  let timeout = setTimeout(onTimeout, PING_TIMEOUT_MS)
   try {
     const res = await fetch('/ping', { cache: 'no-store', signal: abort.signal })
     const text = await res.text()

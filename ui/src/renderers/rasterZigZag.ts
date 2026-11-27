@@ -1,11 +1,11 @@
 import { rasterizeImage } from '../rasterControl'
-import { computeImageBoundsMm, listenForRendererResult, type ExecuteOpts, type RendererDefinition } from './index'
+import { computeImageBoundsMm, listenForRendererResult, pageStep, type ExecuteOpts, type RendererDefinition } from './index'
 
-async function execute({ imageState, params, backendState, onStatus, worker }: ExecuteOpts) {
+async function execute({ imageState, params, backendState, onProgress, worker }: ExecuteOpts) {
   if (!imageState) throw new Error('rasterZigZag requires imageState')
-  onStatus('Loading image')
+  await pageStep(onProgress, 'Loading image')
   const imageData = await rasterizeImage(imageState)
-  const resultPromise = listenForRendererResult(worker, onStatus)
+  const resultPromise = listenForRendererResult(worker, onProgress)
 
   const { heightMm, imageLeft, imageTop, imageRight, imageBottom } = computeImageBoundsMm(imageState, imageData)
 

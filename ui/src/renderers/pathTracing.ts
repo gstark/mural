@@ -2,18 +2,19 @@ import { svgStringToJson, getTransformedSvgString, getRenderedHeight } from '../
 import {
   getInfillDensity,
   listenForRendererResult,
+  pageStep,
   type RendererDefinition,
   type ExecuteOpts,
 } from './index'
 
-async function execute({ svgState, params, backendState, onStatus, worker }: ExecuteOpts) {
+async function execute({ svgState, params, backendState, onProgress, worker }: ExecuteOpts) {
   if (!svgState) throw new Error('pathTracing requires svgState')
   const svgString = getTransformedSvgString(svgState)
-  onStatus('Preparing SVG')
+  await pageStep(onProgress, 'Preparing SVG')
   const svgJson = svgStringToJson(svgString)
   const height = getRenderedHeight(svgState)
 
-  const resultPromise = listenForRendererResult(worker, onStatus)
+  const resultPromise = listenForRendererResult(worker, onProgress)
 
   worker.postMessage({
     type: 'renderSvg',

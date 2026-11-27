@@ -2,7 +2,7 @@ import { Command, RequestTypes, updateStatusFn } from './types';
 import { trimCommands } from './trimmer';
 import { dedupeCommands } from './deduplicator';
 import { measureDistance } from './measurer';
-import { renderCommandsToSvgJson } from './toSvgJson';
+import { renderCommandsToSvgJson, RESULT_STEP } from './toSvgJson';
 import { createRasterField } from './rasterField';
 
 /**
@@ -37,6 +37,8 @@ function clipLine(
     return { tMin, tMax };
 }
 
+export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP];
+
 export function renderRasterZigZag(
     request: RequestTypes.RenderRasterZigZagRequest,
     updateStatus: updateStatusFn,
@@ -70,7 +72,7 @@ export function renderRasterZigZag(
     rawCommands.push({ x: homeX, y: homeY });
 
     for (let lineIdx = 0; lineIdx < numLines; lineIdx++) {
-        updateStatus(`Generating line ${lineIdx + 1} of ${numLines}`);
+        updateStatus('Generating lines', lineIdx / numLines);
 
         const d = dMin + lineIdx * lineSpacing;
 

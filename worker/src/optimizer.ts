@@ -112,7 +112,7 @@ class SpatialGrid {
     }
 }
 
-export function optimizePaths(infilledPaths: InfilledPath[], start_x: number, start_y: number): paper.Path[] {
+export function optimizePaths(infilledPaths: InfilledPath[], start_x: number, start_y: number, onProgress: (fraction: number) => void): paper.Path[] {
     const paths: paper.Path[] = [];
 
     function getLastPoint() {
@@ -142,6 +142,7 @@ export function optimizePaths(infilledPaths: InfilledPath[], start_x: number, st
     const infilledPathsCopy = [...infilledPaths];
 
     while (infilledPathsCopy.length > 0) {
+        onProgress(1 - infilledPathsCopy.length / n);
         const currentPoint = paths.length > 0 ? getLastPoint() : new paper.Point(start_x, start_y);
 
         // findNearest returns null when all remaining paths have empty outlinePaths;

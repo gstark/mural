@@ -1,0 +1,17 @@
+ramp_v2_22deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  34.4 N mm   score 33.44
+ramp_v1_15deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  34.8 N mm   score 33.48
+printed                pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  34.9 N mm   score 33.49
+lip                    pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  34.9 N mm   score 33.49
+ramp_v1_22deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  35.6 N mm   score 33.56
+ramp_v1_10deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  35.6 N mm   score 33.56
+ramp_v2_10deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  35.8 N mm   score 33.58
+ramp_v0_15deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  35.9 N mm   score 33.59
+ramp_v0_10deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  36.0 N mm   score 33.60
+ramp_v2_15deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  37.0 N mm   score 33.70
+ramp_v0_22deg          pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  37.2 N mm   score 33.72
+strip6.6_play0.3       pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  37.5 N mm   score 33.75
+strip5.9_play0.3       pass  7  7  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  43.3 N mm   score 34.33
+strip6.6_play0.6       pass  7  6  6 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  37.5 N mm   score 53.75
+strip5.9_play0.6       pass  6  6  7 of 8 at 0, 0.5, 1.0 mm   found 21 of 24   torque  41.3 N mm   score 54.13
+strip5.3_play0.3       pass  7  7  0 of 8 at 0, 0.5, 1.0 mm   found 14 of 24   torque  37.7 N mm   score 103.77
+strip5.3_play0.6       pass  7  6  0 of 8 at 0, 0.5, 1.0 mm   found 14 of 24   torque  36.0 N mm   score 113.60

@@ -1,19 +1,19 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
-import type { BackendState, RenderResult } from '../types'
+import type { BackendState, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 import type { RendererDefinition, RendererParamValue } from '../renderers/index'
 
 export interface WorkerRendererState {
   isRendering: boolean
-  status: string
+  progress: RenderProgress | null
   result: RenderResult | null
 }
 
 export function useWorkerRenderer() {
   const [state, setState] = useState<WorkerRendererState>({
     isRendering: false,
-    status: '',
+    progress: null,
     result: null,
   })
   const workerRef = useRef<Worker | null>(null)
@@ -29,7 +29,7 @@ export function useWorkerRenderer() {
         workerRef.current.terminate()
       }
 
-      setState({ isRendering: true, status: '', result: null })
+      setState({ isRendering: true, progress: null, result: null })
 
       const worker = new Worker(`./worker/worker.js?v=${Date.now()}`)
       workerRef.current = worker
@@ -40,13 +40,13 @@ export function useWorkerRenderer() {
           imageState: inputState.imageState,
           params,
           backendState,
-          onStatus: (status) => setState((s) => ({ ...s, status })),
+          onProgress: (progress) => setState((s) => ({ ...s, progress })),
           worker,
         })
-        setState({ isRendering: false, status: 'Done', result })
+        setState({ isRendering: false, progress: null, result })
       } catch (err) {
         console.error('Render failed:', err)
-        setState({ isRendering: false, status: 'Error', result: null })
+        setState({ isRendering: false, progress: null, result: null })
       }
     },
     [],

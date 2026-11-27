@@ -1,16 +1,20 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import type { LibrarySaveRequest } from '../library'
-import type { BackendState } from '../types'
+import type { BackendState, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 import { jsonToPreviewDataUrl, getRenderedHeight } from '../svgControl'
 import { getRasterRenderedHeight } from '../rasterControl'
-import { type RendererDefinition, type RendererParamLeaf, type RendererParamValue } from '../renderers/index'
+import { nextPaint, type RendererDefinition, type RendererParamLeaf, type RendererParamValue } from '../renderers/index'
 import { useWorkerRenderer } from '../hooks/useWorkerRenderer'
 import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
+import { RenderProgressView } from '../components/RenderProgressView'
+
+// The preview is drawn on the page itself, after the worker is done. The worker does not count this step.
+const PREVIEW_STEP: RenderProgress = { label: 'Drawing the preview', step: 0, steps: 0, fraction: null }
 
 
 const hatchStyle: React.CSSProperties = {
@@ -131,9 +135,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     } catch {}
     return defaults
   })
-  const { render, isRendering, status, result } = useWorkerRenderer()
+  const { render, isRendering, progress, result } = useWorkerRenderer()
 
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null)
+  // The preview picture, with the result and the pen width that it shows.
+  const [preview, setPreview] = useState<{ url: string; result: RenderResult; penWidthMm: number } | null>(null)
+  const previewUrl = preview?.url ?? null
+  // Date.now() at the start of the work that the progress view shows.
+  const [busySince, setBusySince] = useState(Date.now)
   const [enlarged, setEnlarged] = useState(false)
   const [showContext, setShowContext] = useState(false)
   const [penWidthMm, setPenWidthMm] = useState<number>(() =>
@@ -177,11 +185,22 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     localStorage.setItem('muralPenWidthMm', String(penWidthMm))
   }, [penWidthMm])
 
-  // Generate preview data URL when result or pen width changes
+  // The picture is not yet the one of this result and this pen width.
+  const drawingPreview = result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm)
+  const busy = isRendering || drawingPreview
+
+  // Draws the preview when the result or the pen width changes. The page cannot answer while it
+  // draws a large drawing, so the note of this step comes on the screen first.
   useEffect(() => {
-    if (result) {
+    if (!result) return
+    let stale = false
+    void nextPaint().then(() => {
+      if (stale) return
       const url = jsonToPreviewDataUrl(result.svgJson, previewWidth, previewHeight, penWidthMm)
-      setPreviewUrl(url)
+      setPreview({ url, result, penWidthMm })
+    })
+    return () => {
+      stale = true
     }
   }, [result, previewWidth, previewHeight, penWidthMm])
 
@@ -195,8 +214,17 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     setCommandsText(result.commands.join('\n'))
   }, [result])
 
+  // The size of the upload. A large drawing has many megabytes, so this is not calculated at each render of the screen.
+  const commandsKb = useMemo(() => (commandsText === null ? null : Math.round(new Blob([commandsText]).size / 1024)), [commandsText])
+
   function triggerRender(p: Record<string, RendererParamValue>) {
+    setBusySince(Date.now())
     render(renderer, { svgState, imageState }, p, state)
+  }
+
+  function handlePenWidthChange(mm: number) {
+    setBusySince(Date.now())
+    setPenWidthMm(mm)
   }
 
   function handleParamChange(id: string, value: RendererParamValue) {
@@ -213,12 +241,12 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   // "Draw it" from the library: accept as soon as the first render is done.
   const accepted = useRef(false)
   useEffect(() => {
-    if (autoAccept && commandsText && !isRendering && !accepted.current) {
+    if (autoAccept && commandsText && !busy && !accepted.current) {
       accepted.current = true
       handleAccept()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoAccept, commandsText, isRendering])
+  }, [autoAccept, commandsText, busy])
 
   function handleReset() {
     const defaults = defaultParams(renderer)
@@ -237,10 +265,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   if (autoAccept) {
     return (
       <Card title="Preparing the drawing" subtitle="Mural renders it with the saved settings, then sends it.">
-        <div className="flex items-center gap-3">
-          <div className="w-6 h-6 border-2 border-line border-t-marker rounded-full animate-spin" aria-hidden />
-          <p className="text-muted">{status || 'Rendering…'}</p>
-        </div>
+        <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
         <Button variant="secondary" onClick={onBack}>
           Cancel
         </Button>
@@ -257,9 +282,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       >
         {contextActive ? (
           <div
-            className={`absolute inset-0 flex items-center justify-center ${isRendering ? 'cursor-wait' : 'cursor-zoom-in'}`}
+            className={`absolute inset-0 flex items-center justify-center ${busy ? 'cursor-wait' : 'cursor-zoom-in'}`}
             style={{ ...hatchStyle, containerType: 'size' }}
-            onClick={() => { if (!isRendering) setEnlarged(true) }}
+            onClick={() => { if (!busy) setEnlarged(true) }}
           >
             {/* Canvas context — contain-fit into the stable container without distorting its aspect ratio */}
             <div
@@ -275,7 +300,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <img
                 src={previewUrl!}
                 alt="Render preview"
-                className={`transition-opacity duration-150 ${isRendering ? 'opacity-40' : 'opacity-100'}`}
+                className={`transition-opacity duration-150 ${busy ? 'opacity-40' : 'opacity-100'}`}
                 style={contextDrawingStyle}
               />
               {/* Dimension annotations (mm) */}
@@ -295,7 +320,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
               <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
             </div>
-            {isRendering && (
+            {busy && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
                 <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
               </div>
@@ -307,11 +332,11 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <img
                 src={previewUrl}
                 alt="Render preview"
-                onClick={() => { if (!isRendering) setEnlarged(true) }}
-                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${isRendering ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'}`}
+                onClick={() => { if (!busy) setEnlarged(true) }}
+                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'}`}
               />
             )}
-            {isRendering && (
+            {busy && (
               <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                 <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
               </div>
@@ -334,24 +359,24 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         </div>
       )}
 
-      {/* Status row — always present to prevent layout shift */}
-      <p className="text-center text-xs 2xl:text-sm text-muted min-h-[1rem]">
-        {isRendering
-          ? (status || 'Rendering…')
-          : result
-          ? <>
-              Total:{' '}
-              <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
-              {' '}/ Draw:{' '}
-              <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
-              {' '}/ Lifts:{' '}
-              <span className="text-ink font-medium">{result.penLiftCount}</span>
-            </>
-          : null}
-      </p>
+      {/* Status row: the progress of a render, then its totals. Its height is fixed to prevent layout shift */}
+      <div className="flex min-h-[2.25rem] flex-col justify-center">
+        {busy ? (
+          <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
+        ) : result ? (
+          <p className="text-center text-xs 2xl:text-sm text-muted">
+            Total:{' '}
+            <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
+            {' '}/ Draw:{' '}
+            <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
+            {' '}/ Lifts:{' '}
+            <span className="text-ink font-medium">{result.penLiftCount}</span>
+          </p>
+        ) : null}
+      </div>
 
       {topDist && (
-        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || isRendering}>
+        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || busy}>
           Preview drawing path
         </Button>
       )}
@@ -418,14 +443,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           max={2}
           step={0.1}
           value={penWidthMm}
-          onChange={setPenWidthMm}
+          onChange={handlePenWidthChange}
         />
       </div>
 
-      {commandsText !== null && (() => {
+      {commandsKb !== null && (() => {
         const MAX_KB = state.freeKb ?? 2600
         const WARN_KB = Math.round(MAX_KB * 0.8)
-        const sizeKb = Math.round(new Blob([commandsText]).size / 1024)
+        const sizeKb = commandsKb
         const pct = Math.min(100, (sizeKb / MAX_KB) * 100)
         const barColor = sizeKb >= MAX_KB ? 'bg-caution' : sizeKb >= WARN_KB ? 'bg-warn' : 'bg-ok'
         const labelColor = sizeKb >= MAX_KB ? 'text-caution' : sizeKb >= WARN_KB ? 'text-warn' : 'text-muted'
@@ -455,7 +480,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         {editingName ? `Save these settings to "${editingName}"` : 'Save to the library'}
       </label>
 
-      <Button onClick={handleAccept} disabled={!commandsText || isRendering}>
+      <Button onClick={handleAccept} disabled={!commandsText || busy}>
         Accept
       </Button>
       <Button variant="secondary" onClick={onBack}>

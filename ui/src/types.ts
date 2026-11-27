@@ -59,7 +59,16 @@ export interface RenderResult {
   penLiftCount: number
 }
 
+/** Where a render is. The worker counts its steps (step and steps are 0 for a step of the page),
+ *  and fraction is the part of the step that is done, or null when the step cannot count its work. */
+export interface RenderProgress {
+  label: string
+  step: number
+  steps: number
+  fraction: number | null
+}
+
 export interface WorkerMessage {
-  type: 'status' | 'log' | 'vectorizer' | 'renderer'
+  type: 'progress' | 'log' | 'vectorizer' | 'renderer'
   payload: unknown
 }

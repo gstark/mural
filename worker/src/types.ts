@@ -1,5 +1,6 @@
 
-export type updateStatusFn = (status: string) => void;
+/** Reports the step that runs now. A step that can count its work also gives the part that is done, from 0 to 1. */
+export type updateStatusFn = (status: string, fraction?: number) => void;
 
 export type CoordinateCommand = {
     x: number;

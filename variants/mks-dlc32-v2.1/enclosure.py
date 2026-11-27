@@ -367,6 +367,22 @@ SHOE_R = 6.6
 # shoe. So a pulley that is not at its height on the shaft, or a print that is a little off, rubs on the
 # shoe. With the shoe from 18.9 to 24.6 the pulley had 0.6 mm of room each way. Now it has 1.1 mm.
 SHOE_Y = (19.4, 24.1)
+# The tunnel mouth, on the teeth side of the slack strand. That wall ended at the curved wall radius
+# (7.5), with a square corner 0.55 mm from the tooth tips of the strand and 6.6 mm from the place
+# where the belt leaves the pulley. When the pulley fed a new belt from the top rim, the end missed
+# the tunnel: it stopped on that corner, or it went on round the pulley into the gap behind the wall
+# end (print of 2026-11-27). A straight belt end that points 5 degrees toward the pulley meets the corner.
+#   * The lip: the shoe ring (SHOE_R) at the end of this wall too, between the flanges. It cannot
+#     come nearer: the flange of the pulley (r 6.5) must pass it when the motor goes in. The back of
+#     a belt on the teeth is at r 5.47, so the lip does not peel off a belt that stays on the teeth.
+#   * The ramp: the wall face goes from the tip of the lip, TUNNEL_RAMP[0] from the motor axis, to
+#     its normal place at TUNNEL_RAMP[1] degrees. A belt end that points up to 25 degrees that way meets
+#     the ramp and slides into the tunnel. The wall is thicker there, away from the belt, so the tip
+#     is TUNNEL_RAMP[2] thick. The floor of the tunnel stays under the ramp. With a ramp that went
+#     straight up to the floor, the slicer put the first layer of the floor on lines of 20 mm in the
+#     air along the tunnel (print path check). So the ramp leans back to the straight wall face at
+#     45 degrees there: the lowest 1 mm of the belt has less ramp, at most 1 mm less at the tip.
+TUNNEL_RAMP = (1.0, 15.0, 2.0, 13.0)   # z of the tip from the motor axis, angle, thickness at the tip, end of the thick wall (x from the axis)
 # The post: the shoe and the piece of the curved wall behind it stand between the rooms of the 2
 # bearings. That post is about 3 mm wide, 3 mm deep and 10 mm high, and it was brittle on the print
 # (2026-11-27). So it has a rib behind it, on the line between the 2 bearings and away from the
@@ -889,13 +905,22 @@ def yprism(points, y0, y1):
     return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, y1 - y0, 0)).Shape()
 
 
-def belt_shoe():
-    """The shoe of the right carrier, before the room for the bearings is cut."""
+def xprism(points, x0, x1):
+    """A polygon of (y, z) points, extruded along x."""
+    poly = BRepBuilderAPI_MakePolygon()
+    for y, z in points:
+        poly.Add(gp_Pnt(x0, y, z))
+    poly.Close()
+    return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(x1 - x0, 0, 0)).Shape()
+
+
+def belt_shoe(x0, z0, x1, z1):
+    """A piece of the shoe ring of the right carrier, inside the (x, z) rectangle from the motor axis."""
     mx, mz = MOTOR_XZ
-    ro = PULLEY_WALL_R + 0.3                               # 0.3 mm into the curved wall
+    ro = PULLEY_WALL_R + 0.3                               # 0.3 mm into the wall behind it
     h = ro - SHOE_R
     s = cut(ycyl(mx, mz, ro, SHOE_Y[0], SHOE_Y[1] + h), ycyl(mx, mz, SHOE_R, SHOE_Y[0] - 1, SHOE_Y[1] + h + 1))
-    s = common(s, box(mx - ro - 1, SHOE_Y[0] - 1, mz, mx, SHOE_Y[1] + h + 1, mz + ro + 1))
+    s = common(s, box(mx + x0, SHOE_Y[0] - 1, mz + z0, mx + x1, SHOE_Y[1] + h + 1, mz + z1))
     return cut(s, ycone(mx, mz, SHOE_R, ro + 0.1, SHOE_Y[1], SHOE_Y[1] + h + 0.1))
 
 
@@ -921,6 +946,9 @@ def belt_guides(mirror):
     ring = cut(ycyl(mx, mz, r1, y0, y1), ycyl(mx, mz, r0, y0 - 1, y1 + 1))
     xo = xa + HOOK_OUTER_FACE
     ot, oz = HOOK_OUTER_WALL
+    zt = BELT_PITCH_R - w / 2                                                       # the tunnel face at the teeth, from the motor axis
+    rv, rdeg, rthick, rb = TUNNEL_RAMP
+    rt = rv - rthick                                                                # the far face of the thick wall
     walls = fuse_many([
         box(mx - r1, y0, INNER_WALL_Z0, mx - r0, y1, mz),                          # inner side of the strand to the hook
         common(ring, box(mx - r1 - 1, y0 - 1, mz, mx, y1 + 1, mz + r1 + 1)),        # around the pulley, to the bearing
@@ -932,9 +960,18 @@ def belt_guides(mirror):
                 (mx + FUNNEL[0], zb + w / 2 + t), (TUNNEL_X[1], zb + w / 2 + t)], f0, y1),   # with the funnel toward the bearing
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
         post_rib(y0, y1),                                                           # behind the post; the rooms of the bearings cut it
+        yprism([(mx + 4.0, mz + rt), (mx + rb, mz + rt), (mx + rb + zt - t - rt, mz + zt - t), (mx + 4.0, mz + zt - t)], y0, y1),   # thick wall behind the ramp
     ])
     walls = cut(walls, ycyl(mx, mz, r0, f0 - 1, y1 + 1))                            # room for the pulley
-    walls = fuse_many([walls, belt_shoe()])
+    ro = r0 + 0.3
+    walls = fuse_many([walls, belt_shoe(-ro - 1, 0, 0, ro + 1),                     # the shoe, between the 2 bearings
+                       belt_shoe(0, rt, ro + 1, zt)])                               # the tunnel lip
+    slope, ru = np.tan(np.radians(rdeg)), np.sqrt(SHOE_R ** 2 - rv ** 2)            # the tip of the ramp is on the lip
+    ramp = yprism([(mx + ru + (zt - rv) / slope, mz + zt), (mx + 4.0, mz + zt), (mx + 4.0, mz + rv - (ru - 4.0) * slope)], f1, y1 + 1)
+    # At the floor of the tunnel the ramp leans back to the straight wall face, at 45 degrees. So the
+    # first layer of the floor is a straight bridge of BELT_SLOT_W, as it is without the ramp.
+    lean = xprism([(f1, mz + zt), (f1 + 5.0, mz + zt - 5.0), (y1 + 1, mz + zt - 5.0), (y1 + 1, mz + zt + 1), (f1, mz + zt + 1)], mx, mx + 30.0)
+    walls = cut(walls, common(ramp, lean))
     walls = cut(walls, fuse_many([ycyl(ix, iz, IDLER_R + IDLER_GAP, f0 - 1, y1 + 1) for ix, iz in IDLERS]))   # room for the bearings
     c = IDLER_BOSS_CHAMFER                                                          # make_carrier() cuts the insert pockets
     bosses = [b for ix, iz in IDLERS for b in (ycone(ix, iz, IDLER_BOSS_R - c, IDLER_BOSS_R, IDLER_Y[1], IDLER_Y[1] + c),
