@@ -352,7 +352,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
       {topDist && (
         <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || isRendering}>
-          Watch it draw
+          Preview drawing path
         </Button>
       )}
       {simulating && result && topDist && (

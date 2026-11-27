@@ -49,7 +49,7 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
       </Button>
       {commands && topDistance && (
         <Button variant="secondary" onClick={() => setSimulating(true)} disabled={busy}>
-          Watch it draw
+          Preview drawing path
         </Button>
       )}
       {simulating && commands && topDistance && (
