@@ -526,6 +526,14 @@ If you use another slicer, print the STLs in `stl/` (`cover`, `bottom`, `pen_hol
 uv run variants/mks-dlc32-v2.1/make_3mf.py
 ```
 
+`print_check.py` finds the places where the printer puts a line on nothing. It slices both plates with the Bambu Studio command line (about 20 seconds), follows each line of each layer, and measures how far the line is from the plastic of the layer below. It reports, for each part: loops and lines with no support, lines that end in the air, lines that curve between 2 supports, and bridges longer than 30 mm. A straight bridge with both ends on plastic is not a problem. Run it after `make_3mf.py`:
+
+```sh
+uv run variants/mks-dlc32-v2.1/print_check.py --png /tmp/print_check
+```
+
+With `--png`, it writes one picture of each place. It also reads a sliced file that Bambu Studio exported (`.gcode.3mf`). The script reports each place, and you must decide if it matters. For example, the seat of each carrier screw head is a ring that starts 1.3 mm from the layer below: the script reports it, and it is a known overhang. On 2026-11-27 it reports 14 places. The largest are 2 tabs of the cover that start 9.8 mm from the layer below (layer 152). The pocket of the motor boss without its bridge steps was the worst place of a carrier (4 loops in the air and 497 mm of line, up to 3.7 mm from the layer below). With the steps, 25 mm of line is left, at the thin part of the pocket wall.
+
 The STLs in `stl/` replace the upstream parts:
 
 - **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in `upstream/bottom_mks-dlc32.stl`. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
