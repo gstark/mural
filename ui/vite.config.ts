@@ -3,7 +3,15 @@ import react from '@vitejs/plugin-react'
 import path from 'path'
 import fs from 'fs'
 
+// MURAL_BOARD=http://192.168.0.156 npx vite: the dev server sends every request that is not a file
+// of the page to that board. So the page of this checkout works with a real Mural, and the board
+// keeps its own page and does not restart. Without MURAL_BOARD, the page runs its demo.
+const board = process.env.MURAL_BOARD
+
 export default defineConfig({
+  server: board
+    ? { proxy: { '^/(?!$|index\\.html|src/|@|node_modules/|worker/)': { target: board, changeOrigin: true } } }
+    : undefined,
   plugins: [
     react(),
     {

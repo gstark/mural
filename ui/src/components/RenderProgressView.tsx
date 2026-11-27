@@ -9,8 +9,10 @@ interface Props {
   since: number
 }
 
-/** The step that runs now, a bar over the steps of the worker, and the time since the start. A bar
- *  with no known amount and a clock that counts show that the work goes on. */
+/** The step that runs now, a bar for that step, and the time since the start. The bar restarts at
+ *  each step: the steps have very different lengths (the infill can be nearly all of the time), so
+ *  one bar over all steps would stand still and then jump. A step that cannot count its work gets a
+ *  moving block. */
 export function RenderProgressView({ progress, since }: Props) {
   const [now, setNow] = useState(Date.now)
   useEffect(() => {
@@ -19,8 +21,7 @@ export function RenderProgressView({ progress, since }: Props) {
   }, [])
 
   const counted = progress !== null && progress.steps > 0 && progress.step > 0
-  // Each step of the worker has an equal part of the bar.
-  const percent = counted ? ((progress.step - 1 + (progress.fraction ?? 0)) / progress.steps) * 100 : null
+  const percent = progress === null || progress.fraction === null ? null : progress.fraction * 100
   const seconds = Math.max(0, Math.floor((now - since) / 1000))
   const elapsed = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`
 

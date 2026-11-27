@@ -463,6 +463,14 @@ pio run -e mks_dlc32_ota -t uploadfs    # web UI
 
 Mural accepts an update only while its motors are stopped. If the upload reports "No response from device", wait until Mural stops and try again. Anyone on the network can send an update, because the updates have no password.
 
+To use a changed page with no flash and no restart, serve it from your computer. The dev server sends each request that is not a file of the page to the board:
+
+```sh
+(cd worker && npm run build) && (cd ui && MURAL_BOARD=http://mural.local npx vite)
+```
+
+Open the address that Vite prints. The board keeps its own page, and it keeps its homing. Without `MURAL_BOARD`, the dev server shows the page with no board (demo).
+
 The partition table (`partitions.csv`) has two app slots for these updates. A board flashed before that table must get one USB flash of `upload` and `uploadfs`. That flash can clear the saved top distance and pulley diameter, so write them down first.
 
 The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a flash, the board can be left with half a firmware: it then reboots in a loop (`rst:0x3 (SW_RESET)` on serial) and never joins WiFi. The bootloader survives, so reconnect and flash again. Plug the board directly into the computer, and do not touch the cable while it flashes.

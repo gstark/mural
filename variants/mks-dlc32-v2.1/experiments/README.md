@@ -101,6 +101,18 @@ On the carriers of 2026-11-27, a belt that the pulley fed from the top rim often
 - The ramp has a cost in the other direction. In 3 of 40 cases, a belt that is pushed in by hand through the slack tunnel goes up the ramp and passes between the pulley and the tip of the ramp, so it turns the wrong way round the pulley. All 3 have the strongest curl toward the teeth and an end cut on a tooth. A belt that the pulley pulls in through the tunnel is not changed (37 of 40).
 - So feed a new belt from the top rim, or straighten its end before a feed through the slack tunnel.
 
+### Guide search
+
+`belt_feed_sim/optimize.py` compares guide shapes for a belt that the pulley feeds from the top rim. For this, the model has a pulley with grooves and a motor (`drive=1`). It has 2 goals, with a list of shapes for each:
+
+- **Input.** The belt must meet the pulley where the straight strand meets it, and along its surface, and it must not go to the inner side of the carrier before the pulley. `uv run optimize.py input` runs 14 shapes with 32 belts each and writes `results/optimize_input.txt`.
+- **Output.** The belt end must find the slack tunnel and go through all of it. `uv run optimize.py output` runs 17 shapes with 24 belts each, with the tunnel 0, 0.5 and 1.0 mm out of place, and writes `results/optimize_output.txt`.
+
+Results of 2026-11-27:
+
+- **Input.** A longer wall on the teeth side of the hook channel (`fin_lip=1`), up to the shoe circle between the flanges, is the best shape. The belt first touches the pulley 19° before the meeting place, not 26°, at 30° to the surface, not 40°. It goes 0.67 mm to the inner side on average, not 0.94 mm, and 1.77 mm at most, not 2.36 mm. A throat behind the back of the belt adds nothing, and a throat with 0.2 mm of room is worse than no throat.
+- **Output.** The model does not separate the shapes. The carrier of 2026-11-27, the lip and all 9 ramps pass the same 21 of 24 cases. A stripper inside the flange of the pulley (5.3 mm) passes no case when the tunnel is 1.0 mm out of place, because its face is 0.3 mm from the teeth of the strand. So the model gives no reason for a stripper, and it does not show the fault of the print.
+
 ## Print path check
 
 `print_check/print_check.py` finds the places where the printer puts a line on nothing. It slices both plates with the Bambu Studio command line (about 20 seconds), follows each line of each layer, and measures how far the line is from the plastic of the layer below. It reports, for each part: loops and lines with no support, lines that end in the air, lines that curve between 2 supports, and bridges longer than 30 mm. A straight bridge with both ends on plastic is not a problem. Run it after `make_3mf.py`:
