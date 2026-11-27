@@ -16,7 +16,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `stl/bottom.stl`, `stl/cover.stl`, `stl/pen_holder.stl`, `stl/left_motor_carrier.stl`, `stl/right_motor_carrier.stl`, and `stl/pd_adapter.stl` from this folder |
+| `bottom`, `cover`, `pen` and both motor carriers from `STLs/` (the bottom comes from upstream's `mks-dlc32` branch) | `output/stl/bottom.stl`, `output/stl/cover.stl`, `output/stl/pen_holder.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, and `output/stl/pd_adapter.stl` from this folder |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors lie with their face on the carrier plate, which is 6 mm thick and has a pocket for the round boss of the motor. The motor bolts are **M3 × 8**. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert |
 | A printed `Spur Gear (20 teeth)` on the servo drives a rack on the pen holder | The **stock servo horn** drives the pen holder. No printed gear. See [Pen mechanism](#pen-mechanism). |
@@ -62,7 +62,7 @@ The pictures show a cut through the horn arm, seen along the wall from above. Th
 | Part | Notes |
 |---|---|
 | Horn of the MG90S, with its screw | From the servo bag. The model uses a horn that is 15.0 mm from the shaft centre to the arm end, 4.0 mm wide at the end and 2.15 mm thick. Measure yours. For another size, change the `HORN_*` values in `pen_lift.py` and build again. |
-| `stl/pen_holder.stl` | It replaces the upstream `pen` part. The upstream `Spur Gear (20 teeth)` is not used. |
+| `output/stl/pen_holder.stl` | It replaces the upstream `pen` part. The upstream `Spur Gear (20 teeth)` is not used. |
 | Optional: KW12-3 roller lever switch, 2 M2 × 12 screws, 2 M2 nuts | The bottom has a mount wall for it beside the servo. The firmware does not read it yet, so you can leave it out. |
 
 ### Prepare the horn
@@ -325,7 +325,7 @@ The motor plugs have no key. Turning a plug around reverses the motor. It does n
 
 ### PD adapter
 
-The cover has a pocket for the PD trigger of the main build, a board of 20 × 30.35 mm. The printed PD clamp holds that board with 2 screws. `stl/pd_adapter.stl` is a frame that holds a smaller **PDC004-PD** module (15 V, sold in packs, for example Amazon B09GVN9RZ3) in the same pocket, under the same clamp. The cover does not change.
+The cover has a pocket for the PD trigger of the main build, a board of 20 × 30.35 mm. The printed PD clamp holds that board with 2 screws. `output/stl/pd_adapter.stl` is a frame that holds a smaller **PDC004-PD** module (15 V, sold in packs, for example Amazon B09GVN9RZ3) in the same pocket, under the same clamp. The cover does not change.
 
 Sizes of the PDC004-PD module, measured on 2026-11-26. The listings give 17.6 × 10.2 × 4.2 mm, which is not correct for these boards:
 
@@ -469,7 +469,7 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 ## Printed parts
 
-Print **`mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts:
+Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts:
 
 - cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - PD clamp, screen holder
@@ -482,15 +482,15 @@ The print settings differ from the upstream plates: 4 walls, 25% gyroid infill a
 
 PLA is not tested. The fits of the pen mechanism are loose on purpose, so the material does not change them. Two cautions apply to PLA. The servo screws go into printed posts along the print layers, and PLA splits more easily than PETG. The motor carriers hold warm motors under belt tension, and PLA softens at about 55 to 60 °C, so print the carriers in PETG.
 
-If you use another slicer, print the STLs in `stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, and `pd_adapter` for a PDC004-PD module) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
+If you use another slicer, print the STLs in `output/stl/` (`cover`, `bottom`, `pen_holder`, `left_motor_carrier`, `right_motor_carrier`, and `pd_adapter` for a PDC004-PD module) in PETG with the settings above, and take the other parts from the upstream plates in `STLs/`. Do not print the upstream `pen` and `Spur Gear (20 teeth)`.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder and motor carriers from `output/stl/`, and it takes the other parts and their bed orientation from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
 ```
 
-The STLs in `stl/` replace the upstream parts:
+The STLs in `output/stl/` replace the upstream parts:
 
 - **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in this folder as `bottom_base.stl`, the shape that `enclosure.py` starts from. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The servo pilot holes are 1.6 mm with a lead-in, and the left one is 3.75 mm deep. Upstream has 1.0 mm pilot holes that run along the print layers, so a 2 mm self-tapping screw splits the post, and the left hole ends about 0.6 mm from the pen guide bore. The 1.6 mm holes were tested on 2026-11-23 in PETG HF. For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo.
 - **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
@@ -529,7 +529,7 @@ uv run variants/mks-dlc32-v2.1/enclosure.py
 
 The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](https://github.com/makerbase-mks/MKS-DLC32) and parses the 40 MB upstream STEP. Both are cached in `.cache/`. A run takes about 4 minutes. It writes:
 
-- `stl/`: the parts to print.
+- `output/stl/`: the parts to print. `make_3mf.py` puts them into the print project in `output/3mf/`.
 - `images/`: the pictures in this guide.
 - `check/`: `report.txt` with the PASS/FAIL results for the board bay and for the pen mechanism, and the envelope model used by the check. This folder is not committed.
 

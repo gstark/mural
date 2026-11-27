@@ -24,7 +24,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). These sizes were tested in PETG HF with a servo rig for the upstream gear and
     rack (2026-11-22/23). That rig is no longer in the repository.
-  * Adds the horn-lift pen mechanism from pen_lift.py: a new pen holder (stl/pen_holder.stl), and a
+  * Adds the horn-lift pen mechanism from pen_lift.py: a new pen holder (output/stl/pen_holder.stl), and a
     cone seat and a switch mount in the bottom. The stock servo horn drives the holder, so the
     build has no spur gear and no spring.
   * Makes the base BASE_STRETCH longer between the board and the servo, so the servo and its cable
@@ -37,7 +37,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
     heatsinks and plug keep-outs, and checks it for interference against the new parts and every
     other upstream component (servo, PD board, ...).
-  * Exports STLs, 2 pictures of the pen mechanism and a text report into stl/ (parts to print), images/ (the pictures of the README) and check/ (the report).
+  * Exports STLs, 2 pictures of the pen mechanism and a text report into output/stl/ (parts to print), images/ (the pictures of the README) and check/ (the report).
 
 Run:  uv run variants/mks-dlc32-v2.1/enclosure.py   (the first run downloads the board STEP and parses the 40 MB
                                  upstream STEP, about 2 min; both are cached in .cache)
@@ -97,7 +97,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 STEP_PATH = os.path.join(REPO, "STLs", "Mural v2.step")
 CACHE = os.path.join(HERE, ".cache")
-STL_OUT = os.path.join(HERE, "stl")      # parts to print
+STL_OUT = os.path.join(HERE, "output", "stl")   # parts to print
 IMAGES = os.path.join(HERE, "images")    # the pictures that README.md shows
 OUT = os.path.join(HERE, "check")        # the report and the envelope model. Not committed
 BOARD_STEP_URL = ("https://raw.githubusercontent.com/makerbase-mks/MKS-DLC32/HEAD/MKS-DLC32-main/"

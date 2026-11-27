@@ -53,7 +53,7 @@ from scipy.ndimage import distance_transform_edt, label
 from scipy.spatial import cKDTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PROJECT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "mural-dlc32-v2.1.3mf")   # variants/mks-dlc32-v2.1
+PROJECT = os.path.join(os.path.dirname(os.path.dirname(HERE)), "output", "3mf", "mural-dlc32-v2.1.3mf")   # in variants/mks-dlc32-v2.1
 BAMBU_STUDIO = "/Applications/BambuStudio.app/Contents/MacOS/BambuStudio"
 
 SAMPLE = 0.2        # mm between the points that the script puts on each line

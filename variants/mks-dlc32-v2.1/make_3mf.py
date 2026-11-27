@@ -4,7 +4,7 @@
 #   "bambu3mf @ git+https://github.com/gstark/bambu3mf",
 # ]
 # ///
-"""Build mural-dlc32-v2.1.3mf: one Bambu Studio project with every part this variant prints.
+"""Build output/3mf/mural-dlc32-v2.1.3mf: one Bambu Studio project with every part this variant prints.
 
     uv run variants/mks-dlc32-v2.1/make_3mf.py [output.3mf]
 
@@ -15,7 +15,7 @@ on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate nee
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom, pen holder, motor carriers and PD adapter come from stl/. Every other part comes from
+The new cover, bottom, pen holder, motor carriers and PD adapter come from output/stl/. Every other part comes from
 the upstream plates in STLs/, which are only read. Each part is turned onto the same bed face as
 upstream: Bambu Studio stores each mesh in its own axes, and the plate item holds the rotation
 onto the bed. The new parts use the same axes as the upstream part they replace (the STEP axes
@@ -37,7 +37,8 @@ from bambu3mf import BambuProject
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
-OUT = os.path.join(HERE, "mural-dlc32-v2.1.3mf")
+STL = os.path.join(HERE, "output", "stl")   # the parts that enclosure.py writes
+OUT = os.path.join(HERE, "output", "3mf", "mural-dlc32-v2.1.3mf")
 SETTINGS = os.path.join(HERE, "bambu_project_settings.config")
 APP_VERSION = "BambuStudio-02.09.01.70"   # the version that saved bambu_project_settings.config
 
@@ -56,20 +57,20 @@ PRINT_SETTINGS = {
 
 # (upstream plate, upstream part, replacement STL or None)
 PARTS = [
-    ("black parts.3mf", "cover.stl", os.path.join(HERE, "stl", "cover.stl")),
-    ("black parts.3mf", "left motor carrier - bb.stl", os.path.join(HERE, "stl", "left_motor_carrier.stl")),
-    ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(HERE, "stl", "right_motor_carrier.stl")),
+    ("black parts.3mf", "cover.stl", os.path.join(STL, "cover.stl")),
+    ("black parts.3mf", "left motor carrier - bb.stl", os.path.join(STL, "left_motor_carrier.stl")),
+    ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(STL, "right_motor_carrier.stl")),
     ("black parts.3mf", "pd clamp.stl", None),
-    ("black parts.3mf", "pen.stl", os.path.join(HERE, "stl", "pen_holder.stl")),
+    ("black parts.3mf", "pen.stl", os.path.join(STL, "pen_holder.stl")),
     ("black parts.3mf", "screen holder.stl", None),
-    ("white parts.3mf", "bottom.stl", os.path.join(HERE, "stl", "bottom.stl")),
+    ("white parts.3mf", "bottom.stl", os.path.join(STL, "bottom.stl")),
     ("white parts.3mf", "left belt loop.stl", None),
     ("white parts.3mf", "right belt loop.stl", None),
 ]
 ON_BED = {"pen.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
 NEW_PARTS = [
-    ("PD adapter - DLC32 V2.1.stl", os.path.join(HERE, "stl", "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
+    ("PD adapter - DLC32 V2.1.stl", os.path.join(STL, "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
@@ -211,6 +212,7 @@ def main():
             path = os.path.join(tmp, name)
             write_stl(path, on_bed(read_stl(stl), turn_z(0.0), 0.0))
             other_plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
+        os.makedirs(os.path.dirname(out), exist_ok=True)
         project.save(out)
     write_settings(out, settings)
     print("wrote", os.path.relpath(out, REPO))
