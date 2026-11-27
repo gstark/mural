@@ -15,11 +15,8 @@ interface Props {
   onClose: () => void
 }
 
-const PLAYBACK = [1, 10, 50, 200, 1000]
-/** Default playback: the slowest rate that shows the whole drawing in about two minutes. */
-function defaultPlayback(total: number) {
-  return PLAYBACK.find((p) => total / p <= 120) ?? PLAYBACK[PLAYBACK.length - 1]
-}
+const PLAYBACK = [1, 5, 10, 50, 200, 1000]
+const DEFAULT_PLAYBACK = 5
 
 // The bot as seen from the front, in mm, around the pen. Two NEMA 17 motors carry the pulleys.
 const PULLEY_X = PULLEY_AXIS_DISTANCE / 2
@@ -78,7 +75,7 @@ export function DrawingSimulation({ commands, topDistance, pulleyDiameter, penMo
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [planned, setPlanned] = useState(0)
   const [playing, setPlaying] = useState(false)
-  const [playback, setPlayback] = useState(PLAYBACK[2])
+  const [playback, setPlayback] = useState(DEFAULT_PLAYBACK)
   const [follow, setFollow] = useState(false)
   const [pose, setPose] = useState<Pose | null>(null)
   const [time, setTime] = useState(0)
@@ -94,7 +91,6 @@ export function DrawingSimulation({ commands, topDistance, pulleyDiameter, penMo
     buildTimeline({ commands, topDistance, pulleyDiameter, penMode, penDownAngle, speed }, setPlanned, abort.signal)
       .then((tl) => {
         setTimeline(tl)
-        setPlayback(defaultPlayback(tl.total))
         setPose(poseAt(tl, 0))
         if (!reducedMotion()) setPlaying(true)
       })
