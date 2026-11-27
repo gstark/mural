@@ -7,6 +7,8 @@ import { jsonToPreviewDataUrl, getRenderedHeight } from '../svgControl'
 import { getRasterRenderedHeight } from '../rasterControl'
 import { nextPaint, type RendererDefinition, type RendererParamLeaf, type RendererParamValue } from '../renderers/index'
 import { useWorkerRenderer } from '../hooks/useWorkerRenderer'
+import { formatDuration, savedDrawSpeed, useDrawingWork } from '../hooks/useDrawingTime'
+import { drawingSeconds } from '../simulation/timeline'
 import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { Button } from '../components/Button'
@@ -185,6 +187,10 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     localStorage.setItem('muralPenWidthMm', String(penWidthMm))
   }, [penWidthMm])
 
+  // The drawing time, at the speed that the Draw step starts with. The model needs the top distance.
+  const drawingWork = useDrawingWork(result?.commands ?? null, state)
+  const drawSpeed = savedDrawSpeed()
+
   // The picture is not yet the one of this result and this pen width.
   const drawingPreview = result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm)
   const busy = isRendering || drawingPreview
@@ -360,18 +366,33 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       )}
 
       {/* Status row: the progress of a render, then its totals. Its height is fixed to prevent layout shift */}
-      <div className="flex min-h-[2.25rem] flex-col justify-center">
+      <div className="flex min-h-[2.5rem] flex-col justify-center">
         {busy ? (
           <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
         ) : result ? (
-          <p className="text-center text-xs 2xl:text-sm text-muted">
-            Total:{' '}
-            <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
-            {' '}/ Draw:{' '}
-            <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
-            {' '}/ Lifts:{' '}
-            <span className="text-ink font-medium">{result.penLiftCount}</span>
-          </p>
+          <div className="text-center text-xs 2xl:text-sm text-muted">
+            <p>
+              Total:{' '}
+              <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
+              {' '}/ Draw:{' '}
+              <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
+              {' '}/ Lifts:{' '}
+              <span className="text-ink font-medium">{result.penLiftCount}</span>
+            </p>
+            {topDist && (
+              <p role="status">
+                Drawing time:{' '}
+                {drawingWork ? (
+                  <>
+                    <span className="text-ink font-medium">about {formatDuration(drawingSeconds(drawingWork, drawSpeed))}</span>
+                    {' '}at {drawSpeed} steps/s
+                  </>
+                ) : (
+                  'calculating…'
+                )}
+              </p>
+            )}
+          </div>
         ) : null}
       </div>
 
@@ -387,7 +408,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           pulleyDiameter={state.pulleyDiameter}
           penMode={state.penMode}
           penDownAngle={state.savedPenDistance}
-          speed={parseInt(localStorage.getItem('muralSpeed') ?? '650', 10) || 650}
+          speed={drawSpeed}
           penWidthMm={penWidthMm}
           onClose={() => setSimulating(false)}
         />

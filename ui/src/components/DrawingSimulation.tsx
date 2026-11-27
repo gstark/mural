@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HOME_Y, PULLEY_AXIS_DISTANCE, tangentPoints } from '../simulation/kinematics'
 import { buildTimeline, MOVE, poseAt, type Pose, type Timeline } from '../simulation/timeline'
+import { formatDuration } from '../hooks/useDrawingTime'
 
 interface Props {
   commands: string[]
@@ -60,13 +61,6 @@ function formatTime(seconds: number) {
   const sec = s % 60
   const mm = h > 0 ? String(m).padStart(2, '0') : String(m)
   return `${h > 0 ? `${h}:` : ''}${mm}:${String(sec).padStart(2, '0')}`
-}
-
-function formatDuration(seconds: number) {
-  const m = Math.round(seconds / 60)
-  if (m < 1) return 'less than a minute'
-  if (m < 60) return `${m} min`
-  return `${Math.floor(m / 60)} h ${m % 60} min`
 }
 
 // Full screen: Mural on the wall at its home position. It moves through the drawing with the

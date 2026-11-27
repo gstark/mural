@@ -62,6 +62,98 @@ export interface TimelineInput {
   penDownAngle?: number
 }
 
+/** The servo travel between pen up and pen down, in degrees. */
+function penTravelOf(input: Pick<TimelineInput, 'penMode' | 'penDownAngle'>): number {
+  return input.penMode === 'lift' || !(input.penDownAngle !== undefined && input.penDownAngle >= 0)
+    ? HORN_LIFT_DEGREES
+    : Math.abs(GEAR_UP_ANGLE - input.penDownAngle)
+}
+
+/** Mural at its home position. `move` and `pen` take it through one command each, the way the
+ *  firmware does, and return what the command costs. */
+function makeWalker(g: Geometry, penTravel: number) {
+  const home = { x: g.width / 2, y: HOME_Y }
+  const start = beltLengths(g, home.x, home.y, 0)
+  const w = {
+    home,
+    x: home.x,
+    y: home.y,
+    gamma: start.gamma,
+    leftSteps: start.left,
+    rightSteps: start.right,
+    penDown: false,
+    /** Moves to (tx, ty). Returns the motor steps of the longer belt change, summed over the increments. */
+    move(tx: number, ty: number): number {
+      let steps = 0
+      // The same increments as getNextIncrement() in the firmware.
+      while (!(w.x === tx && w.y === ty)) {
+        const d = Math.hypot(tx - w.x, ty - w.y)
+        if (d <= 1) {
+          w.x = tx
+          w.y = ty
+        } else {
+          w.x += (1 / d) * (tx - w.x)
+          w.y += (1 / d) * (ty - w.y)
+        }
+        const s = beltLengths(g, w.x, w.y, w.gamma)
+        w.gamma = s.gamma
+        steps += Math.max(Math.abs(w.leftSteps - s.left), Math.abs(w.rightSteps - s.right))
+        w.leftSteps = s.left
+        w.rightSteps = s.right
+      }
+      return steps
+    },
+    /** Lifts or lowers the pen. Returns the seconds for the servo. */
+    pen(lower: boolean): number {
+      const seconds = penSeconds(lower === w.penDown ? 0 : penTravel)
+      w.penDown = lower
+      return seconds
+    },
+  }
+  return w
+}
+
+/** The work of a drawing that does not depend on the drawing speed. */
+export interface DrawingWork {
+  /** Motor steps of all moves, with the move back home. */
+  steps: number
+  /** Seconds of all pen lifts. */
+  penSec: number
+}
+
+/** The time that Mural needs for a drawing at `speed` steps/s, in seconds. The same sum as `retime`. */
+export function drawingSeconds(work: DrawingWork, speed: number): number {
+  return work.steps / speed + work.penSec
+}
+
+// measureDrawing works for this long, then lets the page run. [ms]
+const MEASURE_SLICE_MS = 12
+
+/** Adds up the work of a drawing, with the firmware model of the timeline but without its arrays.
+ *  It runs in slices, so that a long drawing does not block the page. */
+export async function measureDrawing(input: Omit<TimelineInput, 'speed'>, signal: AbortSignal): Promise<DrawingWork> {
+  const w = makeWalker(makeGeometry(input.topDistance, input.pulleyDiameter), penTravelOf(input))
+  const work: DrawingWork = { steps: 0, penSec: 0 }
+  let sliceStart = performance.now()
+  for (const line of input.commands) {
+    if (performance.now() - sliceStart > MEASURE_SLICE_MS) {
+      await new Promise((r) => setTimeout(r))
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError')
+      sliceStart = performance.now()
+    }
+    const c = line[0]
+    if (c === 'd' || c === 'h' || line.length === 0) continue
+    if (c === 'p') {
+      work.penSec += w.pen(line[1] === '1')
+      continue
+    }
+    const space = line.indexOf(' ')
+    work.steps += w.move(parseFloat(line.slice(0, space)), parseFloat(line.slice(space + 1)))
+  }
+  work.steps += w.move(w.home.x, w.home.y)
+  return work
+}
+
 /** Builds the timeline in slices, so that a long drawing does not block the page. */
 export async function buildTimeline(input: TimelineInput, onProgress: (fraction: number) => void, signal: AbortSignal): Promise<Timeline> {
   const g = makeGeometry(input.topDistance, input.pulleyDiameter)
@@ -72,11 +164,6 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     if (line[0] === 'd') totalDistance = parseFloat(line.slice(1))
     else if (line[0] === 'h') height = parseFloat(line.slice(1))
   }
-
-  const penTravel =
-    input.penMode === 'lift' || !(input.penDownAngle !== undefined && input.penDownAngle >= 0)
-      ? HORN_LIFT_DEGREES
-      : Math.abs(GEAR_UP_ANGLE - input.penDownAngle)
 
   // One event for each command, and one for the move back home.
   const cap = lines.length + 1
@@ -96,51 +183,26 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     progress: new Uint8Array(cap),
   }
 
-  const home = { x: g.width / 2, y: HOME_Y }
-  let gamma = 0
-  let x = home.x
-  let y = home.y
-  const homeSolution = beltLengths(g, x, y, gamma)
-  gamma = homeSolution.gamma
-  let leftSteps = homeSolution.left
-  let rightSteps = homeSolution.right
-  let penDown = false
+  const w = makeWalker(g, penTravelOf(input))
   let distance = 0
   let n = 0
 
   const addMove = (tx: number, ty: number, counted: boolean) => {
     const i = n++
     t.kind[i] = MOVE
-    t.x0[i] = x
-    t.y0[i] = y
-    t.g0[i] = gamma
-    t.down[i] = penDown ? 1 : 0
-    const sx = x
-    const sy = y
-    let steps = 0
-    // The same increments as getNextIncrement() in the firmware.
-    while (!(x === tx && y === ty)) {
-      const d = Math.hypot(tx - x, ty - y)
-      if (d <= 1) {
-        x = tx
-        y = ty
-      } else {
-        x += (1 / d) * (tx - x)
-        y += (1 / d) * (ty - y)
-      }
-      const s = beltLengths(g, x, y, gamma)
-      gamma = s.gamma
-      steps += Math.max(Math.abs(leftSteps - s.left), Math.abs(rightSteps - s.right))
-      leftSteps = s.left
-      rightSteps = s.right
-    }
+    t.x0[i] = w.x
+    t.y0[i] = w.y
+    t.g0[i] = w.gamma
+    t.down[i] = w.penDown ? 1 : 0
+    const sx = w.x
+    const sy = w.y
+    t.steps[i] = w.move(tx, ty)
     if (counted) distance += Math.hypot(tx - sx, ty - sy)
-    t.x1[i] = x
-    t.y1[i] = y
-    t.g1[i] = gamma
-    t.steps[i] = steps
-    t.left[i] = stepsToMm(g, leftSteps)
-    t.right[i] = stepsToMm(g, rightSteps)
+    t.x1[i] = w.x
+    t.y1[i] = w.y
+    t.g1[i] = w.gamma
+    t.left[i] = stepsToMm(g, w.leftSteps)
+    t.right[i] = stepsToMm(g, w.rightSteps)
     t.progress[i] = totalDistance > 0 ? Math.min(100, Math.floor((distance / totalDistance) * 100)) : 0
   }
 
@@ -157,22 +219,21 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
       const lower = line[1] === '1'
       const i = n++
       t.kind[i] = PEN
-      t.x0[i] = t.x1[i] = x
-      t.y0[i] = t.y1[i] = y
-      t.g0[i] = t.g1[i] = gamma
+      t.x0[i] = t.x1[i] = w.x
+      t.y0[i] = t.y1[i] = w.y
+      t.g0[i] = t.g1[i] = w.gamma
       t.down[i] = lower ? 1 : 0
-      t.penSec[i] = penSeconds(lower === penDown ? 0 : penTravel)
+      t.penSec[i] = w.pen(lower)
       t.progress[i] = n > 1 ? t.progress[i - 1] : 0
-      t.left[i] = stepsToMm(g, leftSteps)
-      t.right[i] = stepsToMm(g, rightSteps)
-      penDown = lower
+      t.left[i] = stepsToMm(g, w.leftSteps)
+      t.right[i] = stepsToMm(g, w.rightSteps)
       continue
     }
     const space = line.indexOf(' ')
     addMove(parseFloat(line.slice(0, space)), parseFloat(line.slice(space + 1)), true)
   }
   // The finishing move. The firmware does not count it in the progress.
-  addMove(home.x, home.y, false)
+  addMove(w.home.x, w.home.y, false)
   onProgress(1)
 
   const timeline: Timeline = {

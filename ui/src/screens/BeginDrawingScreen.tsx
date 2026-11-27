@@ -5,6 +5,8 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
+import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
+import { drawingSeconds } from '../simulation/timeline'
 
 interface Props {
   state: BackendState
@@ -26,6 +28,9 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
     localStorage.setItem('muralSpeed', String(speed))
   }, [speed])
 
+  // null after a reload: the page then has no commands to measure.
+  const drawingWork = useDrawingWork(commands, state)
+
   async function handleBegin() {
     setBusy(true)
     await run(speed)
@@ -41,6 +46,16 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
   return (
     <Card title="Ready to draw" subtitle="The drawing is on Mural and checked. Stay near the wall for the first lines.">
       <Slider label="Speed (steps/s)" min={300} max={2000} step={50} value={speed} onChange={setSpeed} />
+      {commands && topDistance && (
+        <p className="text-sm text-muted" role="status">
+          Drawing time:{' '}
+          {drawingWork ? (
+            <span className="text-ink font-medium">about {formatDuration(drawingSeconds(drawingWork, speed))}</span>
+          ) : (
+            'calculating…'
+          )}
+        </p>
+      )}
       {speed !== 650 && (
         <p className="text-sm text-warn">Speed control is experimental. 650 gives the best results.</p>
       )}
