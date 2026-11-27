@@ -233,9 +233,31 @@ MOTOR_DROP = 13.0
 BELT_CENTRE_Y0 = 35.0               # upstream belt centre: measured 41 mm from the wall face
 MOTOR_XZ = (89.75, -104.0)          # right motor axis
 CARRIER_PLATE_TOP_Y = 30.3
-CARRIER_POST_R = 6.5                # the upstream posts are 10 mm in diameter
-CARRIER_POSTS = [(74.25, -88.5), (105.25, -88.5), (74.25, -119.5)]   # (x, z); the fourth motor screw has no post
-MOTOR_SEAT_Y = 49.3                 # upstream: the motor face rests on the posts here
+MOTOR_BOLTS = [(74.25, -88.5), (105.25, -88.5), (74.25, -119.5)]   # (x, z); the carrier has no hole for the fourth motor bolt
+MOTOR_SEAT_Y = 49.3                 # upstream: the motor face rests on 3 posts here
+# The motor lies with its face on the carrier plate. The plate is CARRIER_PLATE_EXTRA thicker than
+# upstream on the motor side, and it has a pocket for the round boss around the motor shaft (22 mm
+# wide and 2 mm high on the 17HE08-1004S). The pocket also centres the motor, so the distance from
+# the pulley to the idler bearings does not depend on the play of the motor bolts.
+# Before, the motor stood on 3 loose rings of 6 mm. A motor that was fitted with no rings lay with
+# its boss on the plate, and the 3 motor bolts bent the plate toward the motor face. The idler
+# bearings stand on that plate (2026-11-27).
+# The STEP has 3.0 mm between the boss and the pulley. With a plate that is 3.0 mm thicker, the
+# motor is 3.0 mm lower than in the STEP, and a pulley that is pushed fully down on the shaft, to
+# the boss, is where the STEP has it (PULLEY_Y).
+CARRIER_PLATE_EXTRA = 3.0
+CARRIER_SCREW_SEAT_Y = 28.3         # the heads of the 3 carrier screws lie on seats at this level, in holes of 6 mm (STEP)
+MOTOR_BOSS = (11.0, 2.0)            # radius and height
+BOSS_POCKET = (11.15, 2.6)          # radius and depth: 0.15 mm around the boss and 0.6 mm below it (the drawing has no tolerance for the height)
+MOTOR_BOLT_HEAD = (3.3, 1.0)        # recess for the head of a motor bolt, on the guide side: an M3 x 8 bolt then has 3.0 mm in the motor (thread depth 3.0 mm or more)
+# The carrier prints with the top of its plate on the bed. So the floor of the boss pocket is a
+# ceiling in the print, and it has the hole for the pulley in it: the walls around that hole would
+# start in the air. The ceiling starts in 3 steps of one layer instead, and each step is a set of
+# straight bridges with both ends on plastic: a slot across the pocket, a square, an octagon. The
+# round hole starts on the octagon. BOSS_BRIDGE_HALF is half the width of the 3 openings: a little
+# more than the hole radius (7.5 mm), so no face is tangent to the hole.
+PRINT_LAYER = 0.2
+BOSS_BRIDGE_HALF = 7.7
 BELT_PITCH_R = 5.09                 # GT2 16 tooth pulley: 32 mm pitch circumference (the firmware has 10.15 mm diameter)
 BELT_Y = (BELT_CENTRE_Y0 - MOTOR_DROP - 3.0, BELT_CENTRE_Y0 - MOTOR_DROP + 3.0)   # the 6 mm belt after the drop
 BELT_T = 1.5
@@ -289,7 +311,21 @@ HOOK_OUTER_FACE = 1.3               # pitch line of the strand to the outer wall
 HOOK_OUTER_WALL = (0.7, -125.5)     # thickness, and where it starts: the rim is 0.5 mm beside it
 HOOK_FLOOR_T = 0.7                  # the lower flange of the pulley keeps the belt 0.1 mm above this floor
 FIN_Z = (-116.0, -111.0)            # the fin: below the corner of the rim, up to the pulley
-IDLER_XZ = (89.75, -93.15)          # 623ZZ bearing, 10 x 4 mm: 0.76 mm between it and the pitch circle
+# The idler bearings (623ZZ, 10 x 4 mm) hold the back of the belt on the pulley. On a GT2 belt the
+# back is 0.38 mm outside the pitch circle: the belt is 1.38 mm thick, its teeth are 0.75 mm high,
+# and the pitch line is 0.25 mm above the tooth root. IDLER_BELT_GAP is the room between a bearing
+# and the back of the belt. The upstream carrier has 0.38 mm. With that value the belt jumped teeth
+# on the first wall drawing (2026-11-26, clicks in the video), and in a pull test it jumped at 2.6 N
+# with the pulley held and the belt on the teeth. A belt must lift 0.75 mm to jump, so the true room
+# was about twice the nominal one: the play of the motor on its bolts and of each bearing on its
+# bolt adds to it. That carrier was also bent by its motor bolts (CARRIER_PLATE_EXTRA), which tilts
+# the bearings away from the belt. Now the pocket for the boss centres the motor, so 0.2 mm here
+# stays near 0.2 mm, a quarter of a tooth. A new belt feeds worse past a closer bearing (belt feed
+# simulation: 4% of the cases jam at 0.38 mm, 20% at 0.1 mm), so the value is not smaller.
+BELT_BACK = 0.38
+IDLER_BELT_GAP = 0.2
+IDLER_R = 5.0
+IDLER_XZ = (MOTOR_XZ[0], MOTOR_XZ[1] + BELT_PITCH_R + BELT_BACK + IDLER_BELT_GAP + IDLER_R)
 # A second bearing, where the strand to the hook meets the pulley. With one bearing, the belt was
 # held in the teeth only at the slack end of its quarter turn: the walls leave the back of the belt
 # 2 mm of room, and the teeth are 0.75 mm high. So a belt without tension came off the teeth at the
@@ -300,10 +336,12 @@ IDLER2_TURN = 10.0
 IDLER_DIST = IDLER_XZ[1] - MOTOR_XZ[1]
 IDLER2_XZ = (MOTOR_XZ[0] - IDLER_DIST * np.cos(np.radians(IDLER2_TURN)), MOTOR_XZ[1] + IDLER_DIST * np.sin(np.radians(IDLER2_TURN)))
 IDLERS = (IDLER_XZ, IDLER2_XZ)
-IDLER_R = 5.0
+UPSTREAM_IDLER_HOLE = (MOTOR_XZ[0], MOTOR_XZ[1] + 10.85, 1.3)   # x, z, radius: the bolt of the upstream bearing
 IDLER_Y = (sum(BELT_Y) / 2 - 2.0, sum(BELT_Y) / 2 + 2.0)   # centred on the belt
 IDLER_BOSS_R = 3.5                  # as the boss of the insert test. Upstream: 3.0, and the M3 bolt cuts its own thread in a 2.6 mm hole.
 IDLER_BOSS_CHAMFER = 0.3            # the flat face is 6.4 mm, so the boss cannot touch the shield or the outer ring of the bearing
+PULLEY_FLANGE_R = 6.5               # flange and hub of the pulley (STEP)
+BOSS_PULLEY_ROOM = 0.7              # a boss stays this far from the flange and the hub
 IDLER_BOLT_R = 1.7                  # behind the insert, through the plate: the end of the M3 x 10 bolt is 0.1 mm past the pocket
 IDLER_GAP = 0.4                     # the walls stay this far from the bearing. With 0.8, the end of a new belt caught in the gap.
 IDLER_BOLT_HEAD = (3.5, 3.5)        # radius and height of the bolt head with a washer, below the bearing
@@ -319,15 +357,21 @@ TUNNEL_FLOOR_Y = (16.5, 17.5)       # the floor closes the tunnel: 1.5 mm below 
 # away, the belt end meets the next bearing too steeply. The flanges of the pulley have r 6.5, so
 # the pulley goes in past the shoe.
 SHOE_R = 6.6
-SHOE_Y = (18.9, 24.6)               # the pulley has its flange below y 18.3 and its hub above y 25.3: 0.5 mm clear of both.
+# The pulley has its flange below y 18.3 and its hub above y 25.3, both with r 6.5: 0.1 mm inside the
+# shoe. So a pulley that is not fully down on its shaft, or a print that is a little off, rubs on the
+# shoe. With the shoe from 18.9 to 24.6 the pulley had 0.6 mm of room each way. Now it has 1.1 mm.
+SHOE_Y = (19.4, 24.1)
                                     # Above SHOE_Y[1] the shoe goes back to the curved wall at 45 degrees, so it prints without supports.
 # The funnel: the tunnel wall at the back of the belt goes on toward the first bearing, with a wider
 # mouth. Without it, a belt end that comes from the hook channel and curls away from the pulley
 # went between the bearing and the end of that wall.
 FUNNEL = (4.0, 1.0, 10.0)           # from the motor axis: the wall starts here, this much wider, and is at its normal place from here
+# The pulley in the STEP, after the drop. On the printed Mural the pulley has this place when it is
+# pushed fully down on the motor shaft, to the boss (CARRIER_PLATE_EXTRA). A level photo of
+# 2026-11-27, with the motor near the plate, shows the 6 mm belt on the 7 mm of teeth.
+PULLEY_Y = (17.3, 31.3)
 # The guides hang under the plate, so the carrier prints with the top of its plate on the bed and
-# needs no supports. The 3 motor posts are then separate rings on the motor bolts.
-CARRIER_POSTS_LOOSE = True
+# needs no supports.
 
 # Longer base: the plane and the added length. The plane is just below the cover's lower screw tubes
 # (centre z -64.3, radius 5) and at the top of the servo (z -69.3). Only the plate and the cover
@@ -471,6 +515,8 @@ def fuse_many(shapes):
     args.Append(shapes[0])
     for s in shapes[1:]:
         tools.Append(s)
+    if len(shapes) == 1:
+        return shapes[0]
     f = BRepAlgoAPI_Fuse()
     f.SetArguments(args)
     f.SetTools(tools)
@@ -626,6 +672,33 @@ def stretch(shape, axis, p0, d):
     if not prisms:
         raise RuntimeError(f"stretch: no section faces found at {'xyz'[axis]}={p0}")
     return fuse_many([fixed, translate(moved, *v)] + prisms)
+
+
+def raise_top(shape, y_split, y_section, new_top):
+    """The part of the shape below y_split, with the section of the shape at y_section on top of it,
+    extruded from y_split up to new_top. For a plate whose outline and holes go straight up from
+    y_split to its top.
+
+    y_split is the level of the screw head seats of the carrier plate, so each wall of a head hole
+    is one face of the prism. With the split above the seats, each wall was 2 faces on one cylinder,
+    and after they were merged the mesher lost one wall of the right carrier (open edges)."""
+    lower = common(shape, box(-BIG, -BIG, -BIG, BIG, y_split, BIG))
+    cut_at = common(shape, box(-BIG, -BIG, -BIG, BIG, y_section, BIG))
+    prisms = []
+    ex = TopExp_Explorer(cut_at, TopAbs_FACE)
+    while ex.More():
+        f = TopoDS.Face_s(ex.Current())
+        ex.Next()
+        a = BRepAdaptor_Surface(f)
+        if a.GetType() != GeomAbs_Plane or abs(abs(a.Plane().Axis().Direction().Y()) - 1) > 1e-6:
+            continue
+        fb = bbox(f)
+        if abs(fb[1] - y_section) < 1e-4 and abs(fb[4] - y_section) < 1e-4:
+            face = TopoDS.Face_s(translate(f, dy=y_split - y_section))
+            prisms.append(BRepPrimAPI_MakePrism(face, gp_Vec(0, new_top - y_split, 0)).Shape())
+    if not prisms:
+        raise RuntimeError(f"raise_top: no section faces found at y={y_section}")
+    return fuse_many([lower] + prisms)
 
 
 def shorten(shape, axis, p0, d):
@@ -840,7 +913,10 @@ def belt_guides(mirror):
     c = IDLER_BOSS_CHAMFER                                                          # make_carrier() cuts the insert pockets
     bosses = [b for ix, iz in IDLERS for b in (ycone(ix, iz, IDLER_BOSS_R - c, IDLER_BOSS_R, IDLER_Y[1], IDLER_Y[1] + c),
                                                ycyl(ix, iz, IDLER_BOSS_R, IDLER_Y[1] + c - 0.01, y1))]
-    g = fuse_many([walls] + bosses)
+    # A boss of a bearing that is close to the pulley comes inside the pulley hole of the plate. The
+    # flange and the hub of the pulley (r 6.5) must pass it and turn beside it.
+    room = ycyl(mx, mz, PULLEY_FLANGE_R + BOSS_PULLEY_ROOM, y0 - 1, y1 + 1)
+    g = fuse_many([walls] + [cut(b, room) for b in bosses])
     return mirror_x(g) if mirror else g
 
 
@@ -918,12 +994,6 @@ def add_rollers(b):
     return cut(b, fuse_many([roller_pocket(x, z) for x, z in roller_positions()]))
 
 
-def motor_spacer():
-    """One of the 3 rings between a carrier plate and its motor (CARRIER_POSTS_LOOSE), on the bed."""
-    h = MOTOR_SEAT_Y - MOTOR_DROP - CARRIER_PLATE_TOP_Y
-    return cut(ycyl(0, 0, CARRIER_POST_R, 0, h), ycyl(0, 0, 1.65, -1, h + 1))
-
-
 def pd_adapter():
     """The frame for the PDC004-PD board in the PD pocket of the cover."""
     x0, x1 = PD_POCKET_X[0] + PD_FRAME_FIT, PD_POCKET_X[1] - PD_FRAME_FIT
@@ -955,32 +1025,71 @@ def pd_adapter_on_bed():
 
 
 def make_carrier(carrier, mirror):
-    """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate as it is,
-    the three motor posts shorter by MOTOR_DROP (or none, with CARRIER_POSTS_LOOSE), nothing else
-    above the plate, and the belt guides under it."""
+    """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate, thicker
+    by CARRIER_PLATE_EXTRA and with a pocket for the boss of the motor, nothing above it, and the
+    belt guides under it."""
     c = shorten(carrier, 1, CARRIER_PLATE_TOP_Y + 1.0, MOTOR_DROP)
-    above = box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG)
-    if not CARRIER_POSTS_LOOSE:
-        posts = []
-        for x, z in CARRIER_POSTS:
-            x = 2 * CARRIER_MIRROR_X - x if mirror else x
-            posts.append(ycyl(x, z, CARRIER_POST_R, CARRIER_PLATE_TOP_Y, MOTOR_SEAT_Y + 1))
-        above = cut(above, fuse_many(posts))
-    plate = cut(c, above)
-    c = fuse_many([plate] + list(solids(belt_guides(mirror))))   # one tool for each guide: as one compound, the fuse can lose the plate
-    # A heat-set insert for the bolt of each bearing, set from the bearing side, and a bolt hole through the rest of the plate
+    plate = cut(c, box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG))        # no posts: the motor lies on the plate
+    top, under = CARRIER_PLATE_TOP_Y + CARRIER_PLATE_EXTRA, CARRIER_PLATE_TOP_Y - 3.0
+    plate = raise_top(plate, CARRIER_SCREW_SEAT_Y, CARRIER_PLATE_TOP_Y - 0.5, top)   # holes and outline go up with it
+    side = (lambda x: 2 * CARRIER_MIRROR_X - x) if mirror else (lambda x: x)
+    (pr, pd), (hr, hd) = BOSS_POCKET, MOTOR_BOLT_HEAD
+    # The upstream hole for the bolt of the bearing goes through the plate, and half of it is outside
+    # the boss pocket: it would be a notch in the pocket wall and a hole in the bridges of the pocket
+    # ceiling. The new bearings have their own holes, so this one is filled.
+    ox, oz, orad = UPSTREAM_IDLER_HOLE
+    plate = fuse_many([plate, ycyl(side(ox), oz, orad + 0.5, under, top)])
+    # The pocket with the bridge steps of its ceiling (PRINT_LAYER), as one tool. The slot runs along
+    # z: its ends are at the first bearing and at the thin part of the pocket wall, so the first
+    # bridges have both ends on the thick parts of the wall.
+    mx, mz, h, floor = side(MOTOR_XZ[0]), MOTOR_XZ[1], BOSS_BRIDGE_HALF, top - pd
+    pocket = ycyl(mx, mz, pr, floor - PRINT_LAYER, top + 1)
+    for sx in (-1, 1):                                  # the last layer of the cylinder becomes the slot
+        pocket = cut(pocket, box(mx + sx * h, floor - 1, -BIG, mx + sx * BIG, floor, BIG) if sx > 0 else
+                             box(mx - BIG, floor - 1, -BIG, mx - h, floor, BIG))
+    square = box(mx - h, floor - 2 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
+    turn = gp_Trsf()
+    turn.SetRotation(gp_Ax1(gp_Pnt(mx, 0, mz), gp_Dir(0, 1, 0)), np.pi / 4)
+    big_square = box(mx - h, floor - 3 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
+    octagon = common(big_square, BRepBuilderAPI_Transform(big_square, turn, True).Shape())
+    pocket = fuse_many([fuse_many([pocket, square, octagon])] +
+                       [ycyl(side(x), z, hr, under - 1, under + hd) for x, z in MOTOR_BOLTS])
+    # One fuse for each guide solid. As one compound, the fuse can lose the plate. As one fuse with
+    # all the solids, the left carrier did not end when the bearings are less than 10.67 mm from the
+    # motor axis (more than 20 minutes; one at a time takes 0.1 s).
+    c = plate
+    for guide in solids(belt_guides(mirror)):
+        c = fuse_many([c, guide])
+    # The pocket is cut after the guides are on. The guides go GUIDE_INTO_PLATE into the plate, and
+    # fused after this cut they filled the bridge steps again with slivers 0.2 mm wide.
+    c = cut(c, pocket)
+    # A heat-set insert for the bolt of each bearing, set from the bearing side, and a hole behind it
+    # for the end of the bolt. The hole ends 4 layers below the pocket of the motor boss, so 3 layers
+    # stay between it and the bridge slot. A hole into that pocket gave a mesh with open edges.
     for x, z in IDLERS:
         x = 2 * CARRIER_MIRROR_X - x if mirror else x
         c = cut(c, fuse_many([insert_pocket(x, z, IDLER_Y[1], 1),
-                              ycyl(x, z, IDLER_BOLT_R, IDLER_Y[1] + INSERT_DEPTH - 0.01, CARRIER_PLATE_TOP_Y + 1.0)]))
+                              ycyl(x, z, IDLER_BOLT_R, IDLER_Y[1] + INSERT_DEPTH - 0.01, top - BOSS_POCKET[1] - 4 * PRINT_LAYER)]))
     parts = [p for p in solids(c) if volume(p) > 1.0]
     if len(parts) != 1:
         raise SystemExit(f"motor carrier: {len(parts)} solids after the motor drop")
+    # A fuse can give one solid and still lose the plate: the guides alone are much smaller.
+    if volume(parts[0]) < 0.9 * volume(plate):
+        raise SystemExit(f"motor carrier: {volume(parts[0]):.0f} mm3, less than its plate ({volume(plate):.0f} mm3)")
     return parts[0]
+
+
+def is_pulley_spacer(s):
+    """The upstream pulley spacer: a fork of 3 mm that the STEP shows between the left motor and the
+    place of its pulley. It sets the pulley 3 mm from the motor in the main build. This variant does
+    not use it: the pulley goes fully down on the shaft (CARRIER_PLATE_EXTRA)."""
+    return _matches(bbox(s), (29.8, 3.0, 21.9), 0.2)
 
 
 def is_motor_part(s):
     """True for the upstream solids of a motor unit (motor, shaft, pulley, screws), which move with MOTOR_DROP."""
+    if is_pulley_spacer(s):
+        return False
     x0, y0, z0, x1, y1, z1 = bbox(s)
     if y0 < 23.5 or abs(y0 - 27.3) < 0.2:      # below the motor shaft, or a carrier (the STEP has 3 of them)
         return False
@@ -990,10 +1099,16 @@ def is_motor_part(s):
 
 
 def lower_motors(others):
-    """(solids, mask): the upstream solids with both motor units moved MOTOR_DROP toward the wall,
-    in the same order, and which of them moved."""
+    """(solids, mask): the upstream solids with both motor units moved toward the wall, in the same
+    order, and which of them moved. The pulley moves by MOTOR_DROP. The motor moves farther, until
+    its face lies on the carrier plate: the pulley is then on the boss of the motor."""
     mask = [is_motor_part(s) for s in others]
-    return [translate(s, dy=-MOTOR_DROP) if m else s for s, m in zip(others, mask)], mask
+    sink = MOTOR_SEAT_Y - MOTOR_DROP - (CARRIER_PLATE_TOP_Y + CARRIER_PLATE_EXTRA)
+    def drop(s):
+        b = bbox(s)
+        pulley = abs(b[1] - MOTOR_DROP - PULLEY_Y[0]) < 0.05 and abs(b[4] - MOTOR_DROP - PULLEY_Y[1]) < 0.05
+        return MOTOR_DROP if pulley else MOTOR_DROP + sink
+    return [translate(s, dy=-drop(s)) if m else s for s, m in zip(others, mask)], mask
 
 
 def zprism(points, z0, z1):
@@ -1080,12 +1195,11 @@ def find_carriers(others):
 
 def carrier_in_plate_axes(c):
     """Move a carrier so that its bounding box is centred on the origin, as the upstream plate mesh
-    ("black parts.3mf") has it. With CARRIER_POSTS_LOOSE the carrier is turned over first, so the
+    ("black parts.3mf") has it. The carrier is turned over first, so the
     upstream bed rotation puts the top of its plate on the bed."""
-    if CARRIER_POSTS_LOOSE:
-        t = gp_Trsf()
-        t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), np.pi)
-        c = BRepBuilderAPI_Transform(c, t, True).Shape()
+    t = gp_Trsf()
+    t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), np.pi)
+    c = BRepBuilderAPI_Transform(c, t, True).Shape()
     x0, y0, z0, x1, y1, z1 = bbox(c)
     return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
 
@@ -1315,6 +1429,14 @@ def main():
     new_carriers = {"left_motor_carrier": make_carrier(left_carrier, True),
                     "right_motor_carrier": make_carrier(right_carrier, False)}
     motor_parts = [x for x, m in zip(others, motor_mask) if m]
+    # The shoe uses PULLEY_Y. Stop if the pulley of the model is not there. The STEP has a pulley
+    # only on the right motor.
+    pulleys = [x for x in motor_parts if abs(bbox(x)[1] - PULLEY_Y[0]) < 0.05 and abs(bbox(x)[4] - PULLEY_Y[1]) < 0.05]
+    if len(pulleys) != 1:
+        raise SystemExit(f"{len(pulleys)} motor parts are at PULLEY_Y {PULLEY_Y}, not the 1 pulley of the STEP")
+    boss_face = CARRIER_PLATE_TOP_Y + CARRIER_PLATE_EXTRA - MOTOR_BOSS[1]
+    if abs(boss_face - PULLEY_Y[1]) > 0.05:
+        raise SystemExit(f"the boss of the motor is at y {boss_face:.2f}, but the pulley ends at y {PULLEY_Y[1]:.2f}")
     moving = {"left belt strands": compound(belt_paths(True, False)), "right belt strands": compound(belt_paths(False, False)),
               "motors, shafts and pulleys": compound(motor_parts)}
     motor_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
@@ -1324,13 +1446,13 @@ def main():
         y0, y1 = bbox(x)[1], bbox(x)[4]
         if abs(y0 - 27.3) < 0.2 and abs(y1 - 49.3) < 0.2:
             continue  # the STEP has a second version of the left motor carrier in the same place
-        if i in pen_lift.NOT_OBSTACLES:
+        if i in pen_lift.NOT_OBSTACLES or is_pulley_spacer(x):
             continue  # upstream parts that this variant does not use
         motor_targets[f"upstream solid #{i}"] = x
     print("Checking the lower motors and the belt strands against the enclosure and the upstream parts...")
     clashes += check(moving, motor_targets)
     for name, c in new_carriers.items():
-        # the motors rest on the posts, and the upstream model has screw markers 0.1 mm inside them
+        # the motors lie on the plates, and the upstream model has screw markers inside them
         ov = volume(common(moving["motors, shafts and pulleys"], c))
         if ov > 1.0:
             clashes.append(Clash("motors, shafts and pulleys", name, ov, 0.0, "overlap with the carrier"))
@@ -1343,14 +1465,6 @@ def main():
     clashes += check(guides, moving)
     for name, c in new_carriers.items():
         write_stl(carrier_in_plate_axes(c), os.path.join(STL_OUT, f"{name}.stl"))
-    if CARRIER_POSTS_LOOSE:
-        # 6 rings in one file, 3 mm apart, flat on the bed (the STL axes are the bed axes)
-        pitch = 2 * CARRIER_POST_R + 3.0
-        turn = gp_Trsf()
-        turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)      # y up -> z up
-        ring = BRepBuilderAPI_Transform(motor_spacer(), turn, True).Shape()
-        rings = [translate(ring, CARRIER_POST_R + i * pitch, CARRIER_POST_R + j * pitch, 0) for i in range(3) for j in range(2)]
-        write_stl(compound(rings), os.path.join(STL_OUT, "motor_spacers.stl"))
     red, blue_m = (0.95, 0.35, 0.25), (0.45, 0.6, 0.95)
     render([(new_bottom, (0.85, 0.85, 0.85), 1), (new_carriers["left_motor_carrier"], blue_m, 1), (new_carriers["right_motor_carrier"], blue_m, 1),
             (compound(motor_parts), (0.55, 0.55, 0.6), 0.5), (compound(belt_paths(True, False) + belt_paths(False, False)), red, 1)],
@@ -1391,6 +1505,11 @@ def main():
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
+        "idler bearings: %.2f mm from the motor axis, %.2f mm to the back of the belt" % (abs(IDLER_DIST), IDLER_BELT_GAP),
+        "motor: face on the carrier plate (%.1f mm thick), boss in a pocket of %.1f x %.1f mm; M3 x 8 motor bolts" % (
+            3.0 + CARRIER_PLATE_EXTRA, 2 * BOSS_POCKET[0], BOSS_POCKET[1]),
+        "pulley: pushed fully down on the motor shaft, to the boss; shoe y %.1f to %.1f, %.1f mm from the flange and %.1f mm from the hub" % (
+            SHOE_Y[0], SHOE_Y[1], SHOE_Y[0] - (PULLEY_Y[0] + 1.0), PULLEY_Y[0] + 8.0 - SHOE_Y[1]),
         "PD adapter: frame %.2f x %.2f x %.1f mm for a PCB of %.2f x %.2f x %.2f mm" % (
             (PD_POCKET_X[1] - PD_POCKET_X[0] - 2 * PD_FRAME_FIT, PD_POCKET_Z[1] - PD_POCKET_Z[0] - 2 * PD_FRAME_FIT, PD_FRAME_H) + PD_PCB),
         f"clearance required: {CLEARANCE_MIN} mm",

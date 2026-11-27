@@ -54,7 +54,7 @@ TOOTH_PITCH = 2.0
 BELT_BACK_R = PULLEY_R + BODY_T     # 5.47
 
 # guides, as in enclosure.py (belt_guides)
-IDLER_DIST = 10.85
+IDLER_DIST = 10.67     # 5.09 pitch radius + 0.38 belt back + 0.2 room (IDLER_BELT_GAP) + 5.0 bearing
 IDLER_R = 5.0
 SLOT_W = 3.1
 WALL_T = 2.0
@@ -68,6 +68,7 @@ TUNNEL_U = (5.75, 28.65)
 BASE = dict(
     wall_r=7.5,             # inner radius of the curved wall (the pulley flange has r 6.5)
     idler_gap=0.8,          # between the walls and a bearing
+    idler_dist=IDLER_DIST,  # bearing centre from the motor axis: 10.47 + the room between the bearing and the back of the belt
     turn1=90.0,             # bearing where the slack strand leaves the pulley
     turn2=10.0,             # bearing near the hook strand
     shoe_r=0.0,             # 0 = no shoe. A shoe is a wall between the 2 bearings and between the flanges of the pulley, at this radius.
@@ -94,7 +95,8 @@ def circle(c, r):
 
 
 def idler_centres(p):
-    return [(-IDLER_DIST * math.cos(math.radians(t)), IDLER_DIST * math.sin(math.radians(t))) for t in (p["turn1"], p["turn2"])]
+    d = p["idler_dist"]
+    return [(-d * math.cos(math.radians(t)), d * math.sin(math.radians(t))) for t in (p["turn1"], p["turn2"])]
 
 
 def guides(p):

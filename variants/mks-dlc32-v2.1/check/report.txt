@@ -6,6 +6,9 @@ bottom bbox size: 180.2 x 36.5 x 172.2 mm, volume 118.8 cm3 (STEP bottom 102.4)
 cover  bbox size: 121.9 x 33.4 x 120.5 mm, volume 64.4 cm3 (STEP cover 55.4)
 board holes (x,z): [(4.0, -61.5), (4.0, 0.5), (86.0, -61.5), (86.0, 0.5)]
 drivers in sockets: X, Z
+idler bearings: 10.67 mm from the motor axis, 0.20 mm to the back of the belt
+motor: face on the carrier plate (6.0 mm thick), boss in a pocket of 22.3 x 2.6 mm; M3 x 8 motor bolts
+pulley: pushed fully down on the motor shaft, to the boss; shoe y 19.4 to 24.1, 1.1 mm from the flange and 1.2 mm from the hub
 PD adapter: frame 20.10 x 30.45 x 4.5 mm for a PCB of 10.66 x 18.90 x 1.61 mm
 clearance required: 0.5 mm
 
@@ -15,7 +18,6 @@ STL meshes (open edges, non-manifold edges; a closed mesh has 0 and 0):
   bottom.stl                   0   0
   cover.stl                    0   0
   left_motor_carrier.stl       0   0
-  motor_spacers.stl            0   0
   pd_adapter.stl               0   0
   pen_holder.stl               0   0
   right_motor_carrier.stl      0   0
