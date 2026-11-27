@@ -184,7 +184,7 @@ What changed in the parts:
 - **Why 2 bearings.** A carrier with only the first bearing was tested on 2026-11-26 (left motor). A belt under tension moved correctly. A belt without tension did not always move with the pulley. The walls leave the back of the belt 2 mm of room, so a slack belt came off the teeth at the hook end of the quarter turn. The carriers with 2 bearings were printed on 2026-11-26.
 - **Belt feed.** On the carriers of 2026-11-26, the end of a new belt did not turn around the pulley: it stopped between the 2 bearings. The curved wall was 2 mm from the back of the belt there, and the bearings left only a short piece of it. The carriers now have 3 changes. A **shoe** between the bearings is 1.1 mm from the back of the belt (radius 6.6 mm). It is only as high as the gap between the flanges of the pulley (flange radius 6.5 mm), so the pulley still goes in from above. The walls come to 0.4 mm from the bearings, not 0.8 mm. The tunnel wall at the back of the belt goes on to the first bearing, with a **funnel** mouth. The [belt feed simulation](experiments/README.md#belt-feed-simulation) gave these shapes. They are not printed or tested yet.
 - **Belt path.** The pulley hangs through the opening of the carrier plate, and the belt runs under the plate, 19 to 25 mm above the bottom plate. The bottom part has 2 slots for each belt, 3.1 mm wide and 9 mm high, with round mouths. The strand to the wall hook leaves on the inner side of the pulley, through the slot in the top rim. The slack strand leaves below the pulley, through the slot in the side wall.
-- **Homing ears.** Both ears are 13 mm lower than upstream, at the height of the belt. They are new parts of the bottom, not the upstream ears: each holds an M3 heat-set insert for a thumb screw, 8.5 mm from the side wall (see [Homing](#homing)). The belt loop now goes from the slot in the top rim around the corner of the bottom part to the thumb screw. That path is 86.2 mm from the pulley to the far side of the screw head, not 40 mm, so `homedStepOffsetMM` is 86.2 in the `mks_dlc32` build. The value is calculated from the model: measure it on the printed parts before the first drawing.
+- **Homing ears.** Both ears are 13 mm lower than upstream, at the height of the belt. They are new parts of the bottom, not the upstream ears: each holds an M3 heat-set insert for a thumb screw, 8.5 mm from the side wall (see [Homing](#homing)). The belt loop now goes from the slot in the top rim around the corner of the bottom part to the thumb screw. That path is 86.2 mm from the pulley to the far side of the screw head, not 40 mm, so `HOMED_STEP_OFFSET_MM` is 86.2 in `mural_variant.h` of this variant. The value is calculated from the model: measure it on the printed parts before the first drawing.
 - **Pen switch.** The channel of the right carrier passes over it. The switch is 0.5 mm closer to the plate than before, so it stands on the plate and closes at a lift of 6.5 mm, not 7 mm. The top of its mount wall is 0.6 mm lower under the channel. The floor of the channel is 0.5 mm above the body of a fitted switch.
 - **Motor bolts.** M3 × 8, not M3 × 25. The head of each bolt sits in a recess of 1 mm on the guide side.
 
@@ -193,7 +193,7 @@ What changed for the build:
 1. Push the pulley down on the motor shaft, with its set screws toward the motor, until it is **1.0 mm** from the round boss of the motor. This gap is necessary: a pulley that touches the boss rubs on the motor (2026-11-27). The test run that worked had 1.0 mm. Keep the gap below 1.3 mm: more is not necessary, the teeth of the pulley are 7 mm long for the 6 mm belt, and the shoe is 1.2 mm from the hub. Tighten both set screws fully, one of them on the flat of the shaft. Then turn the shaft by hand: it must turn freely. With the motor face on the carrier plate, the teeth of the pulley are then at the belt. The upstream model shows 3 mm between its motor and its pulley, set with the upstream pulley spacer. Do not do that here: the plate of this carrier is 3 mm thicker for that reason. The set screws are not an adjustment: a pulley that is not tight turns on its shaft under load.
 2. Set the 2 heat-set inserts in the bearing bosses of each carrier, flush with the face of the boss (see [Heat-set inserts](#heat-set-inserts)). Then fit the motor with its pulley and the 2 idler bearings to the carrier.
 3. Put the belt on before the carrier goes on Mural. Feed it from the side: push the end into the tunnel of the slack strand, which is the channel that ends at the slot in the side wall. Cut the end square. Keep the teeth toward the pulley. Push the end in until the pulley catches it, then turn the pulley. The guides lead the end around the pulley and out through the channel of the hook strand. Turn the pulley by hand: it must turn with the belt and with no hard spot. Lead the 2 ends of the belt out through their slots, the end for the wall hook through the top rim and the loose end through the side wall, and screw the carrier down.
-4. Flash the firmware for this variant: `midPulleyToWall` is 29.5 mm (see [Ball rollers](#ball-rollers)) and `homedStepOffsetMM` is 86.2 mm in the `mks_dlc32` build. The main build has 41 mm and 40 mm.
+4. Flash the firmware for this variant, the `mks_dlc32` build. Its header `mural_variant.h` sets `MID_PULLEY_TO_WALL_MM` to 29.5 (see [Ball rollers](#ball-rollers)) and `HOMED_STEP_OFFSET_MM` to 86.2. The main build has 41 mm and 40 mm.
 
 Not tested yet: the new parts are not printed. On the wall, check the gap at the bottom edge at 2 heights. The model also says that the force toward the wall is about 30% lower than before, about 0.4 N near the top of the wall and 0.15 N at 1000 mm below the hooks.
 
@@ -207,7 +207,7 @@ The rollers are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H5
 - **No supports.** The pocket prints with its opening on the bed. Its seat and its end are 45° cones, so nothing prints in the air. The first test piece had a flat seat ring and a flat end, and both came out as loose strings.
 - **Places.** A pocket needs a boss 13 mm high inside the case, and there are only 3 mm under the board. So 2 rollers are under the motors, and 2 are on a strip of plate below the cover.
 - **Longer base.** That strip makes the bottom part 18 mm longer at its lower end: 172 mm, not 154 mm. The cover is the same. The power and USB plugs come out over the strip.
-- **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `midPulleyToWall` is 29.5 in the `mks_dlc32` build.
+- **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `MID_PULLEY_TO_WALL_MM` is 29.5 in `mural_variant.h` of this variant.
 
 The [hang simulation](experiments/README.md#hang-simulation) has the case list `rollers.txt`. The force on the wall is only 0.15 to 0.4 N, so the rollers do not change the drag much. They need a pair near the lower edge: with all rollers in the upper half, the Mural rocks on the lower pair and the pen distance changes by 0.6 mm. With the 4 rollers as built, the pen distance stays within 0.02 mm in the 6 cases, and the Mural is flat in 5 of them.
 
@@ -309,7 +309,7 @@ SDA is on IO0, a boot strapping pin. The OLED's pull-up resistors hold it high, 
 The S pin of the Probe connector J12 (IO22) has an RC filter and a pull-up resistor on it, so the servo signal there is weaker. Upstream's DLC32 guide uses IO32, the **S** pin of the laser TTL header J18, which has a 5 V level shifter. If the pen jitters:
 
 1. Move only the servo's signal wire to J18's **S** pin. Keep red and brown on J12.
-2. Build with `build_flags = -DBOARD_MKS_DLC32 -DPEN_SERVO_PIN=32`.
+2. Add `#define PEN_SERVO_PIN 32` to `mural_variant.h` in this folder, and build again.
 
 The board's red laser LED then flickers with the servo signal. That is expected.
 
@@ -438,7 +438,9 @@ The firmware logs what it does: every UI request with its parameters and phase, 
 
 ## Firmware
 
-The firmware is in the main repository. Every build also builds the web UI and its drawing worker, so install their packages once:
+The firmware in `src/` is shared by all variants. The file `mural_variant.h` in this folder tells it what this variant is: the board (`MURAL_BOARD_MKS_DLC32`), the pen mechanism (`PEN_HORN_LIFT`), and the 2 lengths that the printed parts set (`MID_PULLEY_TO_WALL_MM`, `HOMED_STEP_OFFSET_MM`). The `mks_dlc32` target in `platformio.ini` puts this folder on the include path. The main build has the same file in `variants/tmc2209-fluidnc/`.
+
+Every build also builds the web UI and its drawing worker, so install their packages once:
 
 ```sh
 (cd worker && npm install) && (cd ui && npm install)

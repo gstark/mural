@@ -1,19 +1,17 @@
 #ifndef Pins_h
 #define Pins_h
 
-// Board specific pin assignments. The board is selected with a build flag in platformio.ini:
-//   (none)              TMC2209 Pen/Laser FluidNC CNC Controller (the original Mural board)
-//   -DBOARD_MKS_DLC32   Makerbase MKS DLC32 V2.1 or V2.2
+// Board specific pin assignments. The variant header selects the board with one of these flags:
+//   MURAL_BOARD_FLUIDNC     TMC2209 Pen/Laser FluidNC CNC Controller (the original Mural board)
+//   MURAL_BOARD_MKS_DLC32   Makerbase MKS DLC32 V2.1 or V2.2
 //
-// Individual pins can be overridden from platformio.ini as well, e.g. -DPEN_SERVO_PIN=22.
+// The variant header is variants/<variant>/mural_variant.h. It can also set an individual pin,
+// e.g. #define PEN_SERVO_PIN 22. Nothing here depends on the printed parts of a variant.
+#include "mural_variant.h"
 
-#if defined(BOARD_MKS_DLC32)
+#if defined(MURAL_BOARD_MKS_DLC32)
 
 // --- MKS DLC32 V2.1 / V2.2 ------------------------------------------------------------------
-// The pen holder of variants/mks-dlc32-v2.1 is driven by the servo horn in a slot, not by a gear
-// and a rack. See src/pen.h.
-#define PEN_HORN_LIFT
-
 // STEP / DIR / ENABLE of the driver sockets are not connected to the ESP32 directly. They hang
 // off a 74HC595 shift register (FluidNC calls its outputs I2SO.0 - I2SO.7).
 #define STEPPERS_VIA_SHIFT_REGISTER
@@ -55,7 +53,7 @@ constexpr int SD_MISO_PIN = 12;
 constexpr int SD_MOSI_PIN = 13;
 constexpr int SD_CS_PIN = 15;
 
-#else
+#elif defined(MURAL_BOARD_FLUIDNC)
 
 // --- TMC2209 Pen/Laser FluidNC CNC Controller -----------------------------------------------
 #define HAS_TMC_UART
@@ -87,6 +85,8 @@ constexpr int SD_MISO_PIN = 19;
 constexpr int SD_MOSI_PIN = 23;
 constexpr int SD_CS_PIN = 5;
 
+#else
+#error "No board selected. Define MURAL_BOARD_FLUIDNC or MURAL_BOARD_MKS_DLC32 in the variant header (variants/<variant>/mural_variant.h)."
 #endif
 
 #endif

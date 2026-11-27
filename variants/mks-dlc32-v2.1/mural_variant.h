@@ -1,0 +1,25 @@
+#ifndef MuralVariant_h
+#define MuralVariant_h
+
+// The MKS DLC32 V2.1 variant: a Makerbase MKS DLC32 V2.1 or V2.2 board with the printed parts of
+// this folder. See README.md here, and variants/tmc2209-fluidnc/mural_variant.h for what a variant header is.
+
+// Board: the pins are in src/pins.h. To move the pen servo to another pin, define PEN_SERVO_PIN
+// here, for example 32 for the S pin of J18.
+#define MURAL_BOARD_MKS_DLC32
+
+// Pen: the servo horn moves the pen holder in a slot, with no gear and no rack. See src/pen.h.
+#define PEN_HORN_LIFT
+
+// Distance from the middle of the pulley to the wall. The motors are 13 mm closer to the wall
+// than in the main build (MOTOR_DROP in enclosure.py): 28 mm from the plate. The Mural stands on
+// ball rollers, 1.5 mm from the wall (ROLLER_STANDOFF). [mm]
+#define MID_PULLEY_TO_WALL_MM 29.5
+
+// Length of a fully retracted belt that hits its stop screw. The belt leaves through a slot in the
+// top rim and goes around the rim corner to the homing stop, an M3 thumb screw. The belt loop
+// stops on the far side of the screw head: 29.2 mm inside + 51.4 mm outside to the screw axis
+// + 5.55 mm head radius. Calculated from the model, not measured on printed parts yet. [mm]
+#define HOMED_STEP_OFFSET_MM 86.2
+
+#endif
