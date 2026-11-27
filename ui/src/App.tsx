@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
@@ -49,6 +49,7 @@ export default function App() {
   const [inputType, setInputType] = useState<'svg' | 'raster' | null>(null)
   const [selectedRenderer, setSelectedRenderer] = useState<RendererDefinition | null>(null)
   const [renderedCommands, setRenderedCommands] = useState<string | null>(null)
+  const renderedLines = useMemo(() => renderedCommands?.split('\n') ?? null, [renderedCommands])
   // Drawing library: the save request from the preview, and whether the image came from the library
   const [libraryRequest, setLibraryRequest] = useState<LibrarySaveRequest | null>(null)
   // The saved drawing that is open, the one whose settings are being edited, and whether
@@ -415,6 +416,8 @@ export default function App() {
     case 'BeginDrawing':
       currentScreen = (
         <BeginDrawingScreen
+          state={backendState!}
+          commands={renderedLines}
           onBegin={() => setUiPhase('DrawingBegan')}
           onReset={handleStateUpdate}
         />
