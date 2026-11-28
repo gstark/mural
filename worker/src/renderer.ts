@@ -2,9 +2,18 @@ import { Command, CoordinateCommand } from './types';
 import paper from 'paper';
 
 const EDGE_EPSILON = 1e-6;
+/** Gaps up to this length [mm] are bridged with the pen down instead of lifting (~0.9 s per lift). */
+export const PEN_JOIN_DISTANCE_MM = 0.5;
 
-export function renderPathsToCommands(paths: paper.Path[], width: number, height: number, onProgress: (fraction: number) => void): Command[] {
+export function renderPathsToCommands(
+    paths: paper.Path[],
+    width: number,
+    height: number,
+    onProgress: (fraction: number) => void,
+    joinDistanceMm = PEN_JOIN_DISTANCE_MM,
+): Command[] {
     const commands: Command[] = [];
+    let penDownAt: CoordinateCommand | null = null;
     for (const [pathIndex, p] of paths.entries()) {
         onProgress(pathIndex / paths.length);
         if (p.segments.length < 2) {
@@ -16,7 +25,6 @@ export function renderPathsToCommands(paths: paper.Path[], width: number, height
             points.push(p.firstSegment.point);
         }
 
-        let penDownAt: CoordinateCommand | null = null;
         for (let i = 0; i < points.length - 1; i++) {
             const clipped = clipSegment(points[i], points[i + 1], width, height);
             if (!clipped) {
@@ -25,8 +33,15 @@ export function renderPathsToCommands(paths: paper.Path[], width: number, height
             }
 
             const [start, end] = clipped;
-            if (!penDownAt || penDownAt.x !== start.x || penDownAt.y !== start.y) {
+            if (!penDownAt) {
                 commands.push('p0', start, 'p1');
+            } else {
+                const gap = Math.hypot(start.x - penDownAt.x, start.y - penDownAt.y);
+                if (gap > joinDistanceMm) {
+                    commands.push('p0', start, 'p1');
+                } else if (start.x !== penDownAt.x || start.y !== penDownAt.y) {
+                    commands.push(start);
+                }
             }
             commands.push(end);
             penDownAt = end;

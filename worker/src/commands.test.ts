@@ -4,7 +4,7 @@ import { trimCommands } from './trimmer'
 import { dedupeCommands } from './deduplicator'
 import { measureDistance } from './measurer'
 import { renderPathsToCommands } from './renderer'
-import { optimizePaths } from './optimizer'
+import { optimizePaths, twoOptPaths } from './optimizer'
 import { renderSvgJsonToCommands } from './toCommands'
 import { Command, InfilledPath } from './types'
 
@@ -97,6 +97,41 @@ describe('renderPathsToCommands', () => {
     const dot = new paper.Path([new paper.Point(10, 10)])
     expect(renderPathsToCommands([dot], 100, 100, () => {})).toEqual([])
   })
+
+  it('joins consecutive paths within 0.5 mm without lifting the pen, and lifts over larger gaps', () => {
+    const p1 = new paper.Path([new paper.Point(10, 10), new paper.Point(20, 10)])
+    const p2 = new paper.Path([new paper.Point(20.4, 10), new paper.Point(30, 10)])
+    const p3 = new paper.Path([new paper.Point(30.6, 10), new paper.Point(40, 10)])
+    const cmds = renderPathsToCommands([p1, p2, p3], 100, 100, () => {})
+
+    // Only 2 pen-down sequences: p1+p2 joined, then lifted before p3.
+    expect(cmds.filter((c) => c === 'p1')).toHaveLength(2)
+    expect(cmds).toEqual([
+      'p0',
+      { x: 10, y: 10 },
+      'p1',
+      { x: 20, y: 10 },
+      { x: 20.4, y: 10 },
+      { x: 30, y: 10 },
+      'p0',
+      { x: 30.6, y: 10 },
+      'p1',
+      { x: 40, y: 10 },
+    ])
+  })
+
+  it('still lifts the pen when a path leaves and re-enters the canvas near the exit point', () => {
+    const outAndBack = new paper.Path([
+      new paper.Point(10, 10),
+      new paper.Point(0, 10),
+      new paper.Point(-10, 10),
+      new paper.Point(-10, 10.2),
+      new paper.Point(0, 10.2),
+      new paper.Point(10, 10.2),
+    ])
+    const cmds = renderPathsToCommands([outAndBack], 100, 100, () => {})
+    expect(cmds.filter((c) => c === 'p1')).toHaveLength(2)
+  })
 })
 
 describe('optimizePaths', () => {
@@ -114,6 +149,30 @@ describe('optimizePaths', () => {
     expect(ordered[0].firstSegment.point.x).toBeCloseTo(10, 6)
     expect(ordered[0].lastSegment.point.x).toBeCloseTo(50, 6)
     expect(ordered[1].firstSegment.point.x).toBeCloseTo(200, 6)
+  })
+
+  it('uncrosses a suboptimal order with twoOptPaths and strictly reduces pen-up travel', () => {
+    // Crossing tour: (0,0) -> A(0,100) -> B(100,0) -> C(100,100) -> D(200,0)
+    const mkDot = (x: number, y: number) =>
+      new paper.Path([new paper.Point(x, y), new paper.Point(x + 1, y)])
+    const paths = [mkDot(0, 100), mkDot(100, 0), mkDot(100, 100), mkDot(200, 0)]
+
+    const travelOf = (list: paper.Path[]) => {
+      let d = 0
+      let prev = new paper.Point(0, 0)
+      for (const p of list) {
+        d += prev.getDistance(p.firstSegment.point)
+        prev = p.closed ? p.firstSegment.point : p.lastSegment.point
+      }
+      return d
+    }
+
+    const before = travelOf(paths)
+    const afterPaths = twoOptPaths(paths, 0, 0)
+    const after = travelOf(afterPaths)
+
+    expect(afterPaths).toHaveLength(4)
+    expect(after).toBeLessThan(before - 50)
   })
 })
 
