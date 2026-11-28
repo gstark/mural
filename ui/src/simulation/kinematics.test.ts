@@ -2,7 +2,16 @@ import fs from 'fs'
 import path from 'path'
 import { describe, expect, it } from 'vitest'
 import { beltLengths, DEFAULT_PULLEY_DIAMETER, makeGeometry } from './kinematics'
-import { buildTimeline, drawingSeconds, measureDrawing, poseAt, retime } from './timeline'
+import {
+  buildTimeline,
+  doneSvgPath,
+  drawingSeconds,
+  measureDrawing,
+  plannedSvgPath,
+  poseAt,
+  remainingDrawingWork,
+  retime,
+} from './timeline'
 
 const VECTORS_PATH = path.resolve(__dirname, '../../../test/kinematics_vectors.csv')
 
@@ -82,5 +91,43 @@ describe('timeline and measureDrawing consistency', () => {
     expect(endPose.x).toBeCloseTo(tl.geometry.width / 2, 6)
     expect(endPose.y).toBeCloseTo(350, 6)
     expect(endPose.progress).toBe(100)
+  })
+
+  it('tracks remaining time and done path across commandIndex and returningHome', async () => {
+    // Body commands: 0:p0, 1:100 100, 2:p1, 3:200 100, 4:200 200, 5:p0, (6: return home)
+    const commands = ['d200', 'h200', 'p0', '100 100', 'p1', '200 100', '200 200', 'p0']
+    const controller = new AbortController()
+    const tl = await buildTimeline(
+      { commands, topDistance: 1000, penMode: 'lift', speed: 650 },
+      () => {},
+      controller.signal,
+    )
+
+    const planned = plannedSvgPath(tl)
+    expect(planned.d).toBe('M100.0 100.0L200.0 100.0L200.0 200.0')
+    expect(planned.maxY).toBe(200)
+
+    // Before the first pen-down move finishes, partial live progress extends from (100,100) to (150,100).
+    const midFirst = doneSvgPath(tl, 3, { x: 150, y: 100, returningHome: false })
+    expect(midFirst.d).toBe('M100.0 100.0L150.0 100.0')
+
+    // After both pen-down moves finish, donePath equals plannedPath.
+    const afterDraw = doneSvgPath(tl, 5, { x: 200, y: 200, returningHome: false })
+    expect(afterDraw.d).toBe(planned.d)
+
+    // Remaining time decreases monotonically from start -> mid-draw -> returningHome -> home.
+    const tStart = drawingSeconds(remainingDrawingWork(tl, 0), 650)
+    const tMid = drawingSeconds(remainingDrawingWork(tl, 3, { x: 150, y: 100 }), 650)
+    const tHome = drawingSeconds(remainingDrawingWork(tl, 6, { x: 200, y: 200, returningHome: true }), 650)
+    const tDone = drawingSeconds(
+      remainingDrawingWork(tl, 6, { x: tl.geometry.width / 2, y: 350, returningHome: true }),
+      650,
+    )
+
+    expect(tStart).toBeCloseTo(tl.total, 6)
+    expect(tMid).toBeLessThan(tStart)
+    expect(tMid).toBeGreaterThan(tHome)
+    expect(tHome).toBeGreaterThan(0)
+    expect(tDone).toBeCloseTo(0, 6)
   })
 })

@@ -60,8 +60,16 @@ export default function App() {
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
-  const [followedDrawing, setFollowedDrawing] = useState<{ id: number | null } | null>(null)
-  const followedDrawingRef = useRef<{ id: number | null } | null>(null)
+  const [followedDrawing, setFollowedDrawing] = useState<{
+    id: number | null
+    commands?: string[] | null
+    speed?: number
+  } | null>(null)
+  const followedDrawingRef = useRef<{
+    id: number | null
+    commands?: string[] | null
+    speed?: number
+  } | null>(null)
   // A new key gives the drawing screen a new status listener for the next drawing, also on a page
   // that never left that screen.
   const [drawingScreenKey, setDrawingScreenKey] = useState(0)
@@ -476,10 +484,10 @@ export default function App() {
         <BeginDrawingScreen
           state={backendState!}
           commands={renderedLines}
-          onBegin={(drawingId) => {
+          onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++
-            const next = { id: drawingId }
+            const next = { id: drawingId, commands: renderedLines, speed }
             followedDrawingRef.current = next
             setFollowedDrawing(next)
             setDrawingScreenKey((k) => k + 1)
@@ -494,6 +502,9 @@ export default function App() {
         <DrawingBeganScreen
           key={drawingScreenKey}
           drawingId={followedDrawing?.id ?? null}
+          state={backendState}
+          commands={followedDrawing?.commands ?? null}
+          speed={followedDrawing?.speed ?? 650}
           onContinue={handleDrawingDone}
         />
       )

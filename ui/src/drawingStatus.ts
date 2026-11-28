@@ -16,6 +16,8 @@ export interface DrawingStatus {
   id: number
   /** Percent of the travel that is done. */
   progress: number
+  /** Number of drawing body commands finished so far. Absent on older firmware. */
+  commandIndex?: number
   /** Pen position in mm, from the top left corner of the drawing area. */
   x: number
   y: number

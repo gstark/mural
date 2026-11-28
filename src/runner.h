@@ -24,6 +24,7 @@ class Runner {
     // a restart or from an earlier drawing cannot match a newer one.
     uint32_t nextDrawingId = 0;
     std::atomic<uint32_t> drawingId{0};
+    std::atomic<uint32_t> commandIndex{0};
     File openedFile;
     double totalDistance;
     double height = 0;
@@ -57,6 +58,7 @@ class Runner {
     bool isPaused() { return paused; }
     bool isReturningHome() { return returningHome; }
     uint32_t getDrawingId() { return drawingId; }
+    uint32_t getCommandIndex() { return commandIndex; }
     int getProgress() { return progress < 0 ? 0 : progress; }   // percent of the travel
     double getHeight() { return height; }                       // height of the drawing in mm, from the file
     // Set before beforeIdle runs, so a /getState in the phase after BeginDrawing always has it.

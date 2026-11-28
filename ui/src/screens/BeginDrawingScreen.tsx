@@ -13,7 +13,7 @@ interface Props {
   state: BackendState
   /** The commands that this page sent to Mural. null after a reload: the board keeps them only on its SD card. */
   commands: string[] | null
-  onBegin: (drawingId: number | null) => void
+  onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
 
@@ -44,7 +44,7 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
       void showErrorAlert(e instanceof Error ? e.message : 'Failed to start the drawing')
       return
     }
-    onBegin(drawingId)
+    onBegin(drawingId, speed)
   }
 
   async function handleReset() {

@@ -112,8 +112,9 @@ void publishDrawingStatus() {
     if (events.count() == 0) return;   // after the time check: count() takes a lock, and loop() makes the steps
     const Movement::DebugSnapshot m = movement->debugSnapshot();
     char json[256];
-    snprintf(json, sizeof(json), "{\"id\":%lu,\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f,\"paused\":%s,\"returningHome\":%s}",
-             (unsigned long)runner->getDrawingId(), runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight(),
+    snprintf(json, sizeof(json), "{\"id\":%lu,\"progress\":%d,\"commandIndex\":%lu,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f,\"paused\":%s,\"returningHome\":%s}",
+             (unsigned long)runner->getDrawingId(), runner->getProgress(), (unsigned long)runner->getCommandIndex(),
+             m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight(),
              runner->isPaused() ? "true" : "false", runner->isReturningHome() ? "true" : "false");
     events.send(json, "drawing", now);
 }

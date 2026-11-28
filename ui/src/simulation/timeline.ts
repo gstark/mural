@@ -325,3 +325,94 @@ export function poseAt(tl: Timeline, time: number): Pose {
     progress: f >= 1 || i === 0 ? tl.progress[i] : tl.progress[i - 1],
   }
 }
+
+export interface LivePosition {
+  x: number
+  y: number
+  returningHome?: boolean
+}
+
+/** Remaining steps and pen-lift seconds from `commandIndex` to the end of the timeline
+ *  (including the return-home move). Pass the result to `drawingSeconds(work, speed)`. */
+export function remainingDrawingWork(tl: Timeline, commandIndex: number, live?: LivePosition): DrawingWork {
+  if (tl.count === 0) return { steps: 0, penSec: 0 }
+  const homeIdx = tl.count - 1
+
+  if (live?.returningHome) {
+    const dx = tl.x1[homeIdx] - tl.x0[homeIdx]
+    const dy = tl.y1[homeIdx] - tl.y0[homeIdx]
+    const segLen = Math.hypot(dx, dy)
+    const remLen = Math.hypot(tl.x1[homeIdx] - live.x, tl.y1[homeIdx] - live.y)
+    const frac = segLen > 0 ? Math.min(1, Math.max(0, remLen / segLen)) : 0
+    return { steps: tl.steps[homeIdx] * frac, penSec: 0 }
+  }
+
+  const startIdx = Math.min(Math.max(0, Math.floor(commandIndex)), tl.count)
+  let steps = 0
+  let penSec = 0
+
+  for (let i = startIdx; i < tl.count; i++) {
+    if (tl.kind[i] === MOVE) {
+      if (i === startIdx && live) {
+        const segLen = Math.hypot(tl.x1[i] - tl.x0[i], tl.y1[i] - tl.y0[i])
+        const remLen = Math.hypot(tl.x1[i] - live.x, tl.y1[i] - live.y)
+        const frac = segLen > 0 ? Math.min(1, Math.max(0, remLen / segLen)) : 0
+        steps += tl.steps[i] * frac
+      } else {
+        steps += tl.steps[i]
+      }
+    } else {
+      penSec += tl.penSec[i]
+    }
+  }
+  return { steps, penSec }
+}
+
+/** Builds an SVG path `d` string for all pen-down moves in `tl` up to `limit` (exclusive). */
+function strokesPathUpTo(tl: Timeline, limit: number, partialTo?: { x: number; y: number }): { d: string; maxY: number } {
+  const parts: string[] = []
+  let maxY = 0
+  let penX = NaN
+  let penY = NaN
+  const end = Math.min(Math.max(0, limit), tl.count)
+
+  const appendSeg = (x0: number, y0: number, x1: number, y1: number) => {
+    if (y0 > maxY) maxY = y0
+    if (y1 > maxY) maxY = y1
+    if (x0 !== penX || y0 !== penY) {
+      parts.push(`M${x0.toFixed(1)} ${y0.toFixed(1)}L${x1.toFixed(1)} ${y1.toFixed(1)}`)
+    } else {
+      parts.push(`L${x1.toFixed(1)} ${y1.toFixed(1)}`)
+    }
+    penX = x1
+    penY = y1
+  }
+
+  for (let i = 0; i < end; i++) {
+    if (tl.kind[i] === MOVE && tl.down[i] === 1) {
+      appendSeg(tl.x0[i], tl.y0[i], tl.x1[i], tl.y1[i])
+    } else {
+      penX = NaN
+      penY = NaN
+    }
+  }
+
+  if (partialTo && end < tl.count && tl.kind[end] === MOVE && tl.down[end] === 1) {
+    appendSeg(tl.x0[end], tl.y0[end], partialTo.x, partialTo.y)
+  }
+
+  return { d: parts.join(''), maxY }
+}
+
+/** Full planned pen-down path for the drawing, plus its lowest y coordinate. */
+export function plannedSvgPath(tl: Timeline): { d: string; maxY: number } {
+  return strokesPathUpTo(tl, tl.count)
+}
+
+/** Completed pen-down path through `commandIndex`, extended to `live` when mid-stroke. */
+export function doneSvgPath(tl: Timeline, commandIndex: number, live?: LivePosition): { d: string; maxY: number } {
+  const limit = Math.min(Math.max(0, Math.floor(commandIndex)), tl.count)
+  const partial = live && !live.returningHome ? { x: live.x, y: live.y } : undefined
+  return strokesPathUpTo(tl, limit, partial)
+}
+

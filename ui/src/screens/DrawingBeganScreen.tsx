@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ProgressBar } from '../components/ProgressBar'
@@ -6,16 +6,32 @@ import { showErrorAlert } from '../components/AlertModal'
 import { ApiError, pauseDrawing, resumeDrawing, stopDrawing } from '../api'
 import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
+import { formatDuration } from '../hooks/useDrawingTime'
+import {
+  buildTimeline,
+  doneSvgPath,
+  drawingSeconds,
+  plannedSvgPath,
+  remainingDrawingWork,
+  type Timeline,
+} from '../simulation/timeline'
+import type { BackendState } from '../types'
 
 interface Props {
   /** Board-issued ID of the drawing to follow, or null until the first /getState or status. */
   drawingId: number | null
+  /** Board state (geometry, pen mode) used to build the timeline on the uploading page. */
+  state: BackendState | null
+  /** Commands uploaded from this page. null on other devices or after a reload. */
+  commands: string[] | null
+  /** Speed [steps/s] selected when starting the drawing from this page. */
+  speed: number
   /** Mural is at home after the drawing: go on to the next drawing. Resolves when that is done or failed. */
   onContinue: (drawingId: number | null) => Promise<void>
 }
 
 // Shows what the board reports while it draws, with pause, resume and stop.
-export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
+export function DrawingBeganScreen({ drawingId, state, commands, speed, onContinue }: Props) {
   const view = useDrawingStatus(drawingId)
   const { status, end } = view
   const resync = useConnectionResync()
@@ -24,6 +40,32 @@ export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
   const [sending, setSending] = useState(false)
   // One continue at a time: a second answer would clear the drawing that the first one opened.
   const [continuing, setContinuing] = useState(false)
+  const [timeline, setTimeline] = useState<Timeline | null>(null)
+
+  const topDistance = state?.topDistance !== undefined && state.topDistance > 0 ? state.topDistance : null
+  const pulleyDiameter = state?.pulleyDiameter
+  const penMode = state?.penMode
+  const savedPenDistance = state?.savedPenDistance
+
+  useEffect(() => {
+    setTimeline(null)
+    if (!commands || !topDistance) return
+    const controller = new AbortController()
+    buildTimeline(
+      { commands, topDistance, pulleyDiameter, speed, penMode, penDownAngle: savedPenDistance },
+      () => {},
+      controller.signal,
+    )
+      .then((tl) => {
+        if (!controller.signal.aborted) setTimeline(tl)
+      })
+      .catch(() => {
+        // Aborted on unmount or change; fall back to live strokes.
+      })
+    return () => controller.abort()
+  }, [commands, topDistance, pulleyDiameter, speed, penMode, savedPenDistance])
+
+  const planned = useMemo(() => (timeline ? plannedSvgPath(timeline) : null), [timeline])
 
   useEffect(() => {
     if (resync !== initialResync.current) void checkEnded()
@@ -85,13 +127,25 @@ export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
 
   const returningHome = status?.returningHome === true
   const paused = status?.paused === true
+  const hasPlannedProgress = Boolean(timeline && planned && status && status.commandIndex !== undefined)
+  const remainingSec =
+    hasPlannedProgress && timeline && status && status.commandIndex !== undefined
+      ? drawingSeconds(remainingDrawingWork(timeline, status.commandIndex, status), speed)
+      : null
 
   return (
     <Card title={returningHome ? 'Mural goes home' : paused ? 'The drawing is paused' : 'Mural is drawing'}>
       {status ? (
         <>
           <div className="flex items-baseline justify-between gap-4">
-            <p className="text-[2.5rem] font-semibold leading-none tabular-nums text-ink">{status.progress}%</p>
+            <div>
+              <p className="text-[2.5rem] font-semibold leading-none tabular-nums text-ink">{status.progress}%</p>
+              {remainingSec !== null && (
+                <p className="mt-1 text-sm text-muted tabular-nums">
+                  about {formatDuration(remainingSec)} left
+                </p>
+              )}
+            </div>
             <p className="flex items-center gap-2 text-sm font-medium text-ink" role="status">
               <span
                 className={`h-3 w-3 rounded-full border-2 border-marker ${status.penDown ? 'bg-marker' : 'bg-transparent'}`}
@@ -100,7 +154,7 @@ export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
             </p>
           </div>
           <ProgressBar value={status.progress} />
-          <DrawingMap view={view} />
+          <DrawingMap view={view} timeline={timeline} planned={planned} />
           {!returningHome && (
             <div className="flex gap-3">
               {paused ? (
@@ -128,9 +182,11 @@ export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
           Waiting for the first status from Mural…
         </p>
       )}
-      <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
-        The lines appear from the moment this page started to listen.
-      </p>
+      {!hasPlannedProgress && (
+        <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
+          The lines appear from the moment this page started to listen.
+        </p>
+      )}
     </Card>
   )
 }
@@ -142,12 +198,23 @@ function endTitle(end: ViewEnd): string {
   return end.error ? 'The drawing stopped' : 'You stopped the drawing'
 }
 
-// The drawing area from above the wall: the lines so far, and the pen.
-function DrawingMap({ view }: { view: DrawingView }) {
+// The drawing area from above the wall: the full planned path when available (grey) and the
+// lines drawn so far (ink), plus the pen.
+function DrawingMap({
+  view,
+  timeline,
+  planned,
+}: {
+  view: DrawingView
+  timeline: Timeline | null
+  planned: { d: string; maxY: number } | null
+}) {
   const status = view.status!
   if (!(status.width > 0)) return null
+  const done =
+    timeline && status.commandIndex !== undefined ? doneSvgPath(timeline, status.commandIndex, status) : null
   // The home position can be below a short drawing, so the pen must stay inside the picture.
-  const height = Math.max(status.height, status.y, ...view.strokes.map(lowest))
+  const height = Math.max(status.height, status.y, planned?.maxY ?? 0, ...view.strokes.map(lowest))
   const pad = status.width * 0.03
   return (
     <svg
@@ -163,17 +230,40 @@ function DrawingMap({ view }: { view: DrawingView }) {
         strokeDasharray="6 4"
         vectorEffect="non-scaling-stroke"
       />
-      {view.strokes.map((points, i) => (
-        <polyline
-          key={i}
-          points={points.join(' ')}
-          className="fill-none stroke-ink"
-          strokeWidth="1.5"
+      {planned && planned.d && (
+        <path
+          d={planned.d}
+          className="fill-none stroke-line"
+          strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
           vectorEffect="non-scaling-stroke"
         />
-      ))}
+      )}
+      {done ? (
+        done.d && (
+          <path
+            d={done.d}
+            className="fill-none stroke-ink"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        )
+      ) : (
+        view.strokes.map((points, i) => (
+          <polyline
+            key={i}
+            points={points.join(' ')}
+            className="fill-none stroke-ink"
+            strokeWidth="1.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        ))
+      )}
       <circle
         cx={status.x}
         cy={status.y}

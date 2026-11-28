@@ -55,6 +55,7 @@ uint32_t Runner::start(int speed) {
     if (id == 0) id = 1;
     nextDrawingId = id;
     drawingId = id;
+    commandIndex = 0;
     pauseRequested = false;
     stopRequested = false;
     paused = false;
@@ -189,6 +190,9 @@ void Runner::run()
                     progress = newProgress;
                     display->showDrawing(progress);
                 }
+            }
+            if (!returningHome) {
+                commandIndex++;
             }
             delete currentTask;
             currentTask = NULL;
