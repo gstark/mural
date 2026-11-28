@@ -325,10 +325,13 @@ void setup()
         Pen::Position target = position == "up" ? Pen::Up : position == "load" ? Pen::Load : position == "fit" ? Pen::Fit : Pen::Down;
         if (position != "up" && position != "load" && position != "down" && position != "fit") {
             request->send(400, "text/plain", "position must be up, load, down or fit");
-        } else if (!pen->moveTo(target)) {
+            return;
+        }
+        int angle = pen->requestMoveTo(target);
+        if (angle < 0) {
             request->send(409, "text/plain", "Find the stop of the pen holder first");
         } else {
-            request->send(200, "text/plain", String(pen->getAngle()));
+            request->send(200, "text/plain", String(angle));
         }
     });
 #endif
@@ -409,15 +412,16 @@ void setup()
 void loop()
 {
     movement->runSteppers();
-    runner->run();
+    pen->update();
+    // Wait for a queued pen-up move from the web UI before a drawing starts moving.
+    if (!pen->isMoving()) {
+        runner->run();
+    }
     publishDrawingStatus();
     phaseManager->getCurrentPhase()->loopPhase();
-#if defined(PEN_HORN_LIFT)
-    pen->idle();
-#endif
 
     // An update blocks loop() for its whole transfer, so the steppers would stop mid-move.
-    if (!movement->isMoving()) {
+    if (!movement->isMoving() && !pen->isMoving()) {
         ArduinoOTA.handle();
     }
 }

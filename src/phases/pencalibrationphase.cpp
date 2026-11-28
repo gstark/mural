@@ -60,7 +60,7 @@ void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
     if (!numberParam(request, "angle", angle)) return;
     pen->setPenDistance(constrain(int(angle), 0, 180));
 #endif
-    pen->slowUp();
+    pen->requestSlowUp();
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);
 }
