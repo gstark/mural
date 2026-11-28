@@ -113,8 +113,14 @@ HOLE_INSET = 4.0
 BOARD_X0 = 0.0         # ESP32 end at x 90; standoffs of the mks-dlc32 bottom at x 4 and 86
 BOARD_Z0 = -65.5       # motor-connector edge; standoffs at z -61.5 and 0.5
 PLATE_TOP_Y = -3.0     # bottom plate top surface
-BOSS_TOP_Y = 0.0       # top of the bottom's board standoffs; PCB underside sits here
+# The standoffs of the mks-dlc32 bottom end at y 0. That left 3 mm under the board, and the wires
+# under it were pinched. A cylinder of BOSS_D on each standoff now goes from the plate up to
+# BOSS_TOP_Y, and a groove in the plate (CABLE_CHANNEL) runs under the board.
+BOSS_TOP_Y = 3.0       # top of the board standoffs; PCB underside sits here
 BOSS_D = 8.0           # board standoff diameter (keeps the through-hole blanket clear of it)
+# The groove on the centre line of the board, from 5 mm past its motor edge to the inner face of the
+# top wall: width, depth (it leaves a floor of 1 mm), and its z range after BASE_STRETCH.
+CABLE_CHANNEL = (10.0, 2.0, -60.5, 17.7)
 
 # Cover for the mks-dlc32 bottom. Measured on that bottom (STEP frame): bay x -11..101 (the STEP
 # bottom: -2..92), top end z 10.69 (12.49). The cover's section is constant from x 12 to 18, from
@@ -143,7 +149,14 @@ COVER_WINDOW = (-2.5, 1.5, -64.5, -30.0, 10.0)   # x0, x1, z0, z1 (section plane
 # through it and plugs into the DC jack from outside. The notch is open at the wall's lower edge.
 TOP_WALL_Z = (7.2, 11.2)            # cut range through the top wall (inner face z 7.7, outer 10.7)
 POWER_USB_OPENING_XS = (-77.0, -46.0)   # board STEP xs: DC jack (-75..-64.6) + USB (-60.5..-47.9) + margin
-POWER_USB_OPENING_TOP = 17.0        # y of the notch top (connectors reach y 12.7; PD clamp from y 19.4)
+POWER_USB_OPENING_TOP = 20.0        # y of the notch top (connectors reach y 15.7; PD clamp from y 29.4)
+# The taller heatsinks of the TMC2209 drivers did not fit under the cover plate. The cover is split
+# at y COVER_RAISE_Y, and the part above it moves up by COVER_RAISE. The gap is filled with the cover's
+# section, as for the base stretch. The plane is above the head seats of the screw tubes (y 8.2), so
+# the cover screws keep their length, and the cover has no step between y 9.94 and 12.94. The plate,
+# the PD trigger, its clamp and the OLED move up with it. The other cover values are before this raise.
+COVER_RAISE_Y = 11.5
+COVER_RAISE = 10.0
 
 # The PD adapter: a frame that holds a PDC004-PD board (the smaller PD trigger that replaces the
 # purple Usb-Pwr board) in the pocket that the cover has for the old 20 x 30.35 mm board. The new PCB
@@ -871,7 +884,8 @@ def insert_holes(b):
     filled and cut again. This comes after the base extension, because the extension is under
     half of each upper corner hole: before, those 2 holes were only 3 mm deep on that side."""
     holes = [(x, z) + CARRIER_SCREW_HOLE for x, z in CARRIER_SCREWS]
-    holes += [(x, z) + PLATE_INSERT_HOLE for x, z in CORNER_SCREWS + board_holes()]
+    holes += [(x, z) + PLATE_INSERT_HOLE for x, z in CORNER_SCREWS]
+    holes += [(x, z, BOSS_TOP_Y, PLATE_INSERT_HOLE[1]) for x, z in board_holes()]
     holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, depth) for x, z, y, depth in holes]
     b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - depth - 0.05, y) for x, z, y, depth in holes])
     return cut(b, fuse_many([insert_pocket(x, z, y, -1) for x, z, y, depth in holes]))
@@ -1075,7 +1089,7 @@ def pd_adapter():
     xt = cw / 2 + wall                                         # inner edge of a tie slot
     tie = [box(cx + sx * xt, ya - 1, zt - tz / 2, cx + sx * (xt + tx), yb + 1, zt + tz / 2) for sx in (-1, 1)]
     tie.append(box(cx - xt - tx, yb - groove, zt - tz / 2, cx + xt + tx, yb + 1, zt + tz / 2))
-    return cut(body, fuse_many([slot, channel] + tie))
+    return translate(cut(body, fuse_many([slot, channel] + tie)), dy=COVER_RAISE)
 
 
 def pd_adapter_on_bed():
@@ -1298,6 +1312,7 @@ def modify_cover(cover):
         c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
         c = fuse_many([c, translate(tube, dz=z - z_old)])
         c = cut(c, ycyl(x, z, COVER_HEAD_HOLE_R, py0 - 0.5, py1 + 0.1))  # the new hole for the head
+    c = stretch(c, 1, COVER_RAISE_Y, COVER_RAISE)
     # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
     # lets the cover drop over plugged cables).
     x0, x1 = (BOARD_X0 + BOARD_L + xs for xs in POWER_USB_OPENING_XS)
@@ -1324,6 +1339,8 @@ def place_others(others):
             continue  # not near the board bay
         if z0 > COVER_SHORTEN_Z0:
             s = translate(s, dz=-COVER_SHORTEN_DZ)   # mounted in the top of the cover (PD trigger and clamp)
+        if y0 >= COVER_RAISE_Y:
+            s = translate(s, dy=COVER_RAISE)         # mounted on the cover plate (PD trigger, clamp and OLED)
         X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
         if x0 >= X0 and z0 >= Z0 and x1 <= X1 and z1 <= Z1 and y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
             s = common(s, box(X0, OLED_PIN_CUT_Y, Z0, X1, Y1, Z1))   # an OLED pin, cut flush
@@ -1477,6 +1494,15 @@ def main():
 
     print("Adding the base extension and the roller pockets...")
     new_bottom = add_rollers(new_bottom)
+    print("Raising the board standoffs and cutting the cable channel...")
+    # The standoffs also fill the old insert holes, from their end. The extension strip of
+    # add_rollers covers the end of the channel, so the channel comes after it.
+    old_hole_end = PLATE_INSERT_HOLE[0] - PLATE_INSERT_HOLE[1] - 0.05
+    stretched_holes = [(x, z + BASE_STRETCH) if z >= BASE_STRETCH_Z else (x, z) for x, z in board_holes()]
+    new_bottom = fuse_many([new_bottom] + [ycyl(x, z, BOSS_D / 2, old_hole_end, BOSS_TOP_Y) for x, z in stretched_holes])
+    cw, cd, cz0, cz1 = CABLE_CHANNEL
+    cx = BOARD_X0 + BOARD_L / 2
+    new_bottom = cut(new_bottom, box(cx - cw / 2, PLATE_TOP_Y - cd, cz0, cx + cw / 2, PLATE_TOP_Y + 0.1, cz1))
     print("Cutting the heat-set insert pockets...")
     new_bottom = insert_holes(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
@@ -1555,6 +1581,7 @@ def main():
         "MKS DLC32 V2.1 enclosure report",
         f"bottom: upstream mks-dlc32; cover widened {COVER_WIDEN_D} mm each side, {COVER_SHORTEN_DZ} mm shorter",
         f"base: {BASE_STRETCH} mm longer at z {BASE_STRETCH_Z}; the board bay is {BASE_STRETCH} mm higher than the values below",
+        f"cover: {COVER_RAISE} mm taller at y {COVER_RAISE_Y}; board standoffs up to y {BOSS_TOP_Y}; cable channel {CABLE_CHANNEL[0]} x {CABLE_CHANNEL[1]} mm",
         f"motors: {MOTOR_DROP} mm closer to the wall; belt centre at y {sum(BELT_Y) / 2:.1f}, {sum(BELT_Y) / 2 + 6.0:.1f} mm from the wall face",
         f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (STEP bottom {volume(bottom)/1000:.1f})",
         f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
