@@ -5,6 +5,7 @@
 #include "pen.h"
 #include "display.h"
 #include "SD.h"
+#include <atomic>
 #include <functional>
 class Runner {
     private:
@@ -13,8 +14,11 @@ class Runner {
     Display *display;
     void initTaskProvider();
     Task* getNextTask();
+    Task* homeTask();
+    void goHome();
+    void finish(bool atHome);
     Task* currentTask;
-    bool stopped;
+    std::atomic<bool> stopped{true};
     File openedFile;
     double totalDistance;
     double height = 0;
@@ -23,18 +27,43 @@ class Runner {
     Movement::Point targetPosition;
     int progress;
     int speed;
-    Task *finishingSequence[1];
-    int sequenceIx = 0;
+    // The web server sets these, and run() acts on them between two moves.
+    std::atomic<bool> pauseRequested{false};
+    std::atomic<bool> stopRequested{false};
+    bool paused = false;
+    bool penDownBeforePause = false;
+    bool returningHome = false;   // the commands are done or stopped, and Mural moves to its home position
+    bool stoppedEarly = false;
+    String error;
+    // The result of the last drawing, for /getState. A page that missed the 'done' event reads it there.
+    std::atomic<bool> hasResult{false};
+    bool lastAtHome = true;
     public:
     Runner(Movement *movement, Pen *pen, Display *display);
+    // Reads the header of /commands. Throws std::invalid_argument for a missing or bad file.
+    // run() makes the first move, so the motors only start from loop().
     void start(int speed);
     void run();
+    void pause() { pauseRequested = true; }
+    void resume() { pauseRequested = false; }
+    void stop() { stopRequested = true; }
     // For the status that the web page shows. They read memory only.
     bool isRunning() { return !stopped; }
+    bool isPaused() { return paused; }
+    bool isReturningHome() { return returningHome; }
     int getProgress() { return progress < 0 ? 0 : progress; }   // percent of the travel
     double getHeight() { return height; }                       // height of the drawing in mm, from the file
-    // Called one time after the last task, just before the board restarts.
-    std::function<void()> onFinished;
-    void dryRun();
+    // Set before beforeIdle runs, so a /getState in the phase after BeginDrawing always has it.
+    bool hasLastResult() { return hasResult; }
+    bool lastStoppedEarly() { return stoppedEarly; }
+    bool lastReachedHome() { return lastAtHome; }
+    const String &lastError() { return error; }
+    // At the end, from loop(). beforeIdle runs while isRunning() is still true, so the web server
+    // still refuses other requests: it moves the phase on. onFinished runs after isRunning() is
+    // false: it tells the pages. stoppedEarly: the drawing did not finish, because of stop() or an
+    // error. atHome: false when the move home failed. error: why a move failed; empty when every
+    // move worked, after a finish or a stop.
+    std::function<void()> beforeIdle;
+    std::function<void(bool stoppedEarly, bool atHome, const String &error)> onFinished;
 };
 #endif

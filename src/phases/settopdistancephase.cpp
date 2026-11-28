@@ -7,8 +7,9 @@ SetTopDistancePhase::SetTopDistancePhase(PhaseManager* manager, Movement* moveme
 }
 
 void SetTopDistancePhase::setTopDistance(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int distance = p->value().toInt();
+    double value;
+    if (!numberParam(request, "distance", value)) return;
+    int distance = int(value);
     Serial.println("Setting distance");
     movement->setTopDistance(distance);
     // Distance, belts, home, then the drawing: homing never waits for the upload.
@@ -17,23 +18,24 @@ void SetTopDistancePhase::setTopDistance(AsyncWebServerRequest *request) {
 }
 
 void SetTopDistancePhase::setPulleyDiameter(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    double diameter = p->value().toDouble();
+    double diameter;
+    if (!numberParam(request, "diameter", diameter)) return;
     Serial.println("Setting pulley diameter to " + String(diameter));
     movement->setPulleyDiameter(diameter);
     request->send(200, "text/plain", "OK");
 }
 
 void SetTopDistancePhase::setServo(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int angle = p->value().toInt();
-    pen->setRawValue(angle);
-    request->send(200, "text/plain", "OK"); 
+    double angle;
+    if (!numberParam(request, "angle", angle)) return;
+    pen->setRawValue(constrain(int(angle), 0, 180));   // the range of the servo
+    request->send(200, "text/plain", "OK");
 }
 
 void SetTopDistancePhase::estepsCalibration(AsyncWebServerRequest* request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int distanceMm = p->value().toInt();
+    double value;
+    if (!numberParam(request, "distance", value)) return;
+    int distanceMm = int(value);
     Serial.println("Extending " + String(distanceMm) + "mm");
     movement->extendBelts(distanceMm);
     request->send(200, "text/plain", "OK");

@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { run, doneWithPhase } from '../api'
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
+import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
@@ -33,7 +34,14 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
 
   async function handleBegin() {
     setBusy(true)
-    await run(speed)
+    try {
+      await run(speed)
+    } catch (e) {
+      setBusy(false)
+      // showErrorAlert never resolves, so do not await it.
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start the drawing')
+      return
+    }
     onBegin()
   }
 

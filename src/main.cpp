@@ -35,16 +35,45 @@ Display *display;
 
 PhaseManager* phaseManager;
 
+// The screen that the display shows when Mural waits for the web UI.
+String readyIpAddress;
+bool readyInHotspot = false;
+void showReadyScreen() {
+    if (readyInHotspot) {
+        display->showHotspotReady(readyIpAddress);
+    } else {
+        display->showConnected(readyIpAddress);
+    }
+}
+
+void logRequest(AsyncWebServerRequest *request);
+
+// Pause, resume and stop answer 409 when no drawing runs. The page then reads /getState: the
+// drawing ended, and it missed the 'done' event.
+void handleDrawingControl(AsyncWebServerRequest *request, void (Runner::*action)()) {
+    logRequest(request);
+    if (!runner->isRunning()) {
+        request->send(409, "text/plain", "No drawing runs");
+        return;
+    }
+    (runner->*action)();
+    request->send(200, "text/plain", "OK");
+}
+
 void notFound(AsyncWebServerRequest *request)
 {
     request->send(404, "text/plain", "Not found");
 }
 
-// While Mural draws, the web server only reports. These requests are safe then: they change
-// nothing, and they do not read the SD card, which the runner reads the drawing from.
+// While Mural draws, the web server reports, and it takes pause, resume and stop. These requests
+// are safe then: they do not move the motors from the web server, and they do not read the SD
+// card, which the runner reads the drawing from.
 bool allowedWhileDrawing(AsyncWebServerRequest *request) {
-    if (request->method() != HTTP_GET) return false;
     const String &url = request->url();
+    if (request->method() == HTTP_POST) {
+        return url == "/pauseDrawing" || url == "/resumeDrawing" || url == "/stopDrawing";
+    }
+    if (request->method() != HTTP_GET) return false;
     return !url.startsWith("/lib") && !url.startsWith("/places") && !url.startsWith("/downloadCommands");
 }
 
@@ -57,9 +86,10 @@ void publishDrawingStatus() {
     lastMs = now;
     if (events.count() == 0) return;   // after the time check: count() takes a lock, and loop() makes the steps
     const Movement::DebugSnapshot m = movement->debugSnapshot();
-    char json[160];
-    snprintf(json, sizeof(json), "{\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f}",
-             runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight());
+    char json[224];
+    snprintf(json, sizeof(json), "{\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f,\"paused\":%s,\"returningHome\":%s}",
+             runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight(),
+             runner->isPaused() ? "true" : "false", runner->isReturningHome() ? "true" : "false");
     events.send(json, "drawing", now);
 }
 
@@ -229,8 +259,24 @@ void setup()
 
     runner = new Runner(movement, pen, display);
     Serial.println("Initialized runner");
-    // The page shows "finished" and expects the restart that follows.
-    runner->onFinished = [] { events.send("{\"done\":true}", "drawing", millis()); };
+    // Mural keeps its position: the next drawing needs no new homing. The commands of this drawing
+    // are done, so the next homing goes to the drawing step, not to the pen.
+    runner->beforeIdle = [] {
+        phaseManager->setCommandsReady(false);
+        phaseManager->setPhase(PhaseManager::SvgSelect);
+    };
+    runner->onFinished = [](bool stoppedEarly, bool atHome, const String &error) {
+        showReadyScreen();
+        DynamicJsonBuffer jsonBuffer;
+        JsonObject &root = jsonBuffer.createObject();
+        root["done"] = true;
+        root["stopped"] = stoppedEarly;
+        root["atHome"] = atHome;
+        if (!error.isEmpty()) root["error"] = error;
+        String json;
+        root.printTo(json);
+        events.send(json.c_str(), "drawing", millis());
+    };
 
     server.addMiddleware([](AsyncWebServerRequest *request, ArMiddlewareNext next) {
         if (runner->isRunning() && !allowedWhileDrawing(request)) {
@@ -296,6 +342,16 @@ void setup()
     server.on("/run", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->run(request); });
 
+    // While Mural draws. The runner acts on them between two moves of at most 1 mm.
+    server.on("/pauseDrawing", HTTP_POST, [](AsyncWebServerRequest *request)
+              { handleDrawingControl(request, &Runner::pause); });
+
+    server.on("/resumeDrawing", HTTP_POST, [](AsyncWebServerRequest *request)
+              { handleDrawingControl(request, &Runner::resume); });
+
+    server.on("/stopDrawing", HTTP_POST, [](AsyncWebServerRequest *request)
+              { handleDrawingControl(request, &Runner::stop); });
+
     server.on("/resume", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->resumeTopDistance(request); });
 
@@ -316,8 +372,8 @@ void setup()
     server.on(
         "/uploadCommands", HTTP_POST,
         [](AsyncWebServerRequest *request) {
-            handleGetState(request);
-        }, 
+            if (!phaseManager->answerFailedUpload(request)) handleGetState(request);
+        },
         handleUpload
     );
 
@@ -328,7 +384,8 @@ void setup()
         }
     );
 
-    Library::registerRoutes(server);
+    // A save while Mural draws would write to the SD card that the runner reads.
+    Library::registerRoutes(server, [] { return runner->isRunning(); });
     Places::registerRoutes(server);
 
     // Last: handlers match in the order they are added. Registered first, the static handler
@@ -344,11 +401,9 @@ void setup()
     server.begin();
     dlog("Server started");
 
-    if (hotspotMode) {
-        display->showHotspotReady(ipAddress);
-    } else {
-        display->showConnected(ipAddress);
-    }
+    readyIpAddress = ipAddress;
+    readyInHotspot = hotspotMode;
+    showReadyScreen();
 }
 
 void loop()

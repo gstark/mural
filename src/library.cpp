@@ -4,6 +4,8 @@
 #include "debuglog.h"
 
 namespace {
+    std::function<bool()> busy;   // true while Mural draws
+
     const char *ROOT = "/library";
 
     // Ids come from the UI: 4 to 16 lowercase hex characters. This also keeps paths safe.
@@ -84,6 +86,10 @@ namespace {
     void handleSaveUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data,
                           size_t len, bool final) {
         if (!index) {
+            if (busy && busy()) {
+                dlog("Library save refused: Mural is drawing");
+                return;
+            }
             const String id = request->hasParam("id") ? request->getParam("id")->value() : "";
             if (!validId(id) || !validFileName(filename)) {
                 dlog("Library save rejected: id=%s file=%s", id.c_str(), filename.c_str());
@@ -130,9 +136,17 @@ namespace {
             return;
         }
         meta["name"] = name;
-        File out = SD.open(path, FILE_WRITE);
+        // Write a new file, then swap it in, so a power cut cannot leave half a meta.json.
+        const String temp = path + ".tmp";
+        File out = SD.open(temp, FILE_WRITE);
+        if (!out) {
+            request->send(500, "text/plain", "Cannot write to the SD card");
+            return;
+        }
         meta.printTo(out);
         out.close();
+        SD.remove(path);
+        SD.rename(temp, path);
         dlog("Library rename %s -> %s", id.c_str(), name.c_str());
         request->send(200, "text/plain", "OK");
     }
@@ -149,7 +163,8 @@ namespace {
     }
 }
 
-void Library::registerRoutes(AsyncWebServer &server) {
+void Library::registerRoutes(AsyncWebServer &server, std::function<bool()> isBusy) {
+    busy = isBusy;
     server.on("/libraryList", HTTP_GET, handleList);
     server.on("/librarySave", HTTP_POST, handleSaveDone, handleSaveUpload);
     server.on("/libraryRename", HTTP_POST, handleRename);

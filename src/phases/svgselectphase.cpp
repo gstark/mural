@@ -20,7 +20,7 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
         if (!sdCardMounted()) {
             isLastChunk = false;
             dlog("Upload rejected: no SD card");
-            request->send(503, "text/plain", "No SD card. Put in a card and restart the Mural.");
+            manager->failUpload(503, "No SD card. Put in a card and restart the Mural.");
             return;
         }
 
@@ -40,11 +40,15 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
 
             if (SD.totalBytes() -  SD.usedBytes() < totalBytes) {
                 dlog("Upload rejected: not enough space on SD card");
-                request->send(400, "text/plain", "Not enough space for upload");
+                manager->failUpload(400, "Not enough space for upload");
                 return;
             }
 
             request->_tempFile = SD.open("/commands", "w");
+            if (!request->_tempFile) {
+                manager->failUpload(500, "Cannot write to the SD card");
+                return;
+            }
             dlog("Upload started: %u bytes", (unsigned)totalBytes);
         }
         else
@@ -52,19 +56,25 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
             request->_tempFile = SD.open("/commands", "r+");
             if (!request->_tempFile || !request->_tempFile.seek(offset)) {
                 Serial.println("Failed to seek to chunk offset, ask client to restart upload");
-                request->send(409, "text/plain", "Upload out of order, restart upload");
+                if (request->_tempFile) request->_tempFile.close();
+                manager->failUpload(409, "Upload out of order, restart upload");
                 return;
             }
         }
     }
 
-    if (len)
+    // No open file: this chunk failed above. Its later callbacks write nothing.
+    if (len && request->_tempFile)
     {
         // stream the incoming chunk to the opened file
-        request->_tempFile.write(data, len);
+        if (request->_tempFile.write(data, len) != len) {
+            dlog("Upload failed: SD write");
+            request->_tempFile.close();
+            manager->failUpload(500, "The SD card did not take the data. Upload again.");
+        }
     }
 
-    if (final)
+    if (final && request->_tempFile)
     {
         request->_tempFile.close();
         if (isLastChunk) {

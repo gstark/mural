@@ -41,9 +41,9 @@ void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
 }
 
 void PenCalibrationPhase::setServo(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int angle = p->value().toInt();
-    pen->setRawValue(angle);
+    double angle;
+    if (!numberParam(request, "angle", angle)) return;
+    pen->setRawValue(constrain(int(angle), 0, 180));   // the range of the servo
     request->send(200, "text/plain", "OK");
 }
 
@@ -56,9 +56,9 @@ void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
     }
     pen->setPenDistance(pen->getStop());
 #else
-    const AsyncWebParameter* p = request->getParam(0);
-    int angle = p->value().toInt();
-    pen->setPenDistance(angle);
+    double angle;
+    if (!numberParam(request, "angle", angle)) return;
+    pen->setPenDistance(constrain(int(angle), 0, 180));
 #endif
     pen->slowUp();
     manager->setPhase(PhaseManager::BeginDrawing);

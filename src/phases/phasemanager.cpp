@@ -50,6 +50,7 @@ Phase* PhaseManager::getCurrentPhase() {
 void PhaseManager::setPhase(PhaseNames name) {
     switch (name) {
         case PhaseNames::RetractBelts:
+            movement->clearStartedHoming();
             currentPhase = retractBeltsPhase;
             break;
         case PhaseNames::SetTopDistance:
@@ -70,11 +71,16 @@ void PhaseManager::setPhase(PhaseNames name) {
         default:
             throw std::invalid_argument("Invalid Phase");
     }
-    dlog("Phase -> %s (homed=%d, commands=%d)", currentPhase->getName(), homed, commandsReady);
+    dlog("Phase -> %s (homed=%d, commands=%d)", currentPhase.load()->getName(), homed, commandsReady);
 }
 
 void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
-    auto currentPhase = getCurrentPhase()->getName();
+    // The runner moves the phase on before it stops, so "drawing" counts only in BeginDrawing:
+    // a page must never see the next phase with drawing true.
+    const bool running = runner->isRunning();
+    Phase *phase = getCurrentPhase();
+    auto currentPhase = phase->getName();
+    const bool drawing = running && phase == beginDrawingPhase;
     auto moving = movement->isMoving();
     auto startedHoming = movement->hasStartedHoming();
     auto homePosition = movement->getHomeCoordinates();
@@ -98,7 +104,14 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["freeKb"] = cachedFreeKb;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
-    root["drawing"] = runner->isRunning();   // the page then shows the drawing status
+    root["drawing"] = drawing;   // the page then shows the drawing status
+    if (!drawing && runner->hasLastResult()) {
+        // For a page that missed the 'done' event of the last drawing.
+        JsonObject &last = root.createNestedObject("lastDrawing");
+        last["stopped"] = runner->lastStoppedEarly();
+        last["atHome"] = runner->lastReachedHome();
+        if (!runner->lastError().isEmpty()) last["error"] = runner->lastError();
+    }
     // Survive a restart (NVS): the UI offers them to skip homing and pen calibration.
     root["savedTopDistance"] = movement->getSavedTopDistance();
     root["savedPenDistance"] = pen->getSavedPenDistance();
@@ -131,7 +144,7 @@ namespace {
 
 void PhaseManager::goBack(AsyncWebServerRequest *request) {
     const String step = request->arg("step");
-    const int current = stepIndex(currentPhase->getName());
+    const int current = stepIndex(currentPhase.load()->getName());
     if (movement->isMoving()) {
         request->send(400, "text/plain", "Wait until the motors stop");
         return;

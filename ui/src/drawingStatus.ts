@@ -1,13 +1,15 @@
 // The status of a drawing, as the board sends it.
 //
-// While Mural draws, its web server only reports. The board pushes one 'drawing' event about
-// twice each second on GET /events (server-sent events): the progress, the pen position in image
-// coordinates, and whether the pen is down. The page sends nothing back. Just before the board
-// restarts at the end of the drawing, it sends {done: true}.
+// The board pushes one 'drawing' event about twice each second on GET /events (server-sent
+// events): the progress, the pen position in image coordinates, whether the pen is down, and
+// whether the drawing is paused. The page can pause, resume and stop the drawing (api.ts). When
+// Mural is back at its home position, the board sends {done: true}. It keeps its position, and it
+// is at the drawing step again.
 
 import { useEffect, useSyncExternalStore } from 'react'
-import { expectRestart, noteAlive } from './connection'
-import { isMockMode } from './api'
+import { noteAlive } from './connection'
+import { getState, isMockMode } from './api'
+import type { DrawingEnd } from './types'
 
 export interface DrawingStatus {
   /** Percent of the travel that is done. */
@@ -19,25 +21,37 @@ export interface DrawingStatus {
   /** Size of the drawing area and of the drawing, in mm. */
   width: number
   height: number
+  /** The pen is up and Mural waits for resume or stop. */
+  paused: boolean
+  /** The drawing is finished or stopped, and Mural moves to its home position. */
+  returningHome: boolean
 }
+
+export type { DrawingEnd }
+
+/** restarted: the board no longer draws and has no result, so it restarted and lost its position. */
+export type ViewEnd = DrawingEnd | { restarted: true }
 
 export interface DrawingView {
   /** null until the first status arrives. */
   status: DrawingStatus | null
   /** The lines drawn since this page started to listen: one list of x, y pairs for each pen stroke. */
   strokes: number[][]
-  /** The board sent its last status and restarts now. */
-  finished: boolean
-  /** True for RESTART_MS after that: no connection is normal while the board restarts. */
-  restarting: boolean
+  /** How the drawing ended. null while it draws. */
+  end: ViewEnd | null
 }
 
-const RESTART_MS = 60000
-const EMPTY: DrawingView = { status: null, strokes: [], finished: false, restarting: false }
+const EMPTY: DrawingView = { status: null, strokes: [], end: null }
+// The board sends a status about twice each second. After this long with none, ask /getState:
+// the drawing can have ended while this page did not listen, and the 'done' event is gone.
+const QUIET_CHECK_MS = 5000
 
 let view: DrawingView = EMPTY
 let source: EventSource | null = null
-let restartTimer: ReturnType<typeof setTimeout> | undefined
+// Goes up at each open() and close(), so an answer for an older screen is dropped.
+let session = 0
+let lastEventAt = 0
+let quietTimer: ReturnType<typeof setInterval> | undefined
 const listeners = new Set<() => void>()
 
 function subscribe(listener: () => void): () => void {
@@ -54,11 +68,12 @@ function set(next: DrawingView) {
 
 function onStatus(event: MessageEvent<string>) {
   noteAlive()
-  const data = JSON.parse(event.data) as DrawingStatus | { done: true }
+  lastEventAt = Date.now()
+  const data = JSON.parse(event.data) as DrawingStatus | ({ done: true } & DrawingEnd)
+  // A status that was on its way when /getState showed the end must not take the end away.
+  if (view.end) return
   if ('done' in data) {
-    set({ ...view, finished: true, restarting: true })
-    expectRestart()
-    restartTimer = setTimeout(() => set({ ...view, restarting: false }), RESTART_MS)
+    set({ ...view, end: { stopped: data.stopped, atHome: data.atHome, error: data.error } })
     return
   }
   // The stroke lists grow in place: a long drawing has many thousand points, and a new view
@@ -68,21 +83,52 @@ function onStatus(event: MessageEvent<string>) {
     if (view.status?.penDown && strokes.length > 0) strokes[strokes.length - 1].push(data.x, data.y)
     else strokes.push([data.x, data.y])
   }
-  set({ status: data, strokes, finished: false, restarting: false })
+  set({ status: data, strokes, end: null })
 }
 
 function open() {
   if (source || isMockMode()) return
-  set({ status: null, strokes: [], finished: false, restarting: false })
+  session++
+  // A new strokes list: onStatus adds to it in place.
+  set({ status: null, strokes: [], end: null })
   // An EventSource connects again by itself after an error.
   source = new EventSource('/events')
   source.addEventListener('drawing', onStatus)
+  // Each connection, also the first: the drawing can end before this page listens.
+  source.addEventListener('open', () => void checkEnded())
+  document.addEventListener('visibilitychange', onVisibility)
+  lastEventAt = Date.now()
+  quietTimer = setInterval(() => {
+    if (Date.now() - lastEventAt > QUIET_CHECK_MS) void checkEnded()
+  }, QUIET_CHECK_MS)
+}
+
+function onVisibility() {
+  if (!document.hidden) void checkEnded()
+}
+
+/** Shows the end of the drawing when the board no longer draws. */
+export async function checkEnded() {
+  if (view.end || !source) return
+  const mine = session
+  let s
+  try {
+    s = await getState()
+  } catch {
+    return // the connection monitor reports this
+  }
+  if (mine !== session || view.end) return
+  lastEventAt = Date.now()
+  if (s.drawing) return
+  set({ ...view, end: s.lastDrawing ?? { restarted: true } })
 }
 
 function close() {
+  session++
   source?.close()
   source = null
-  clearTimeout(restartTimer)
+  clearInterval(quietTimer)
+  document.removeEventListener('visibilitychange', onVisibility)
   set(EMPTY)
 }
 
@@ -93,9 +139,4 @@ export function useDrawingStatus(): DrawingView {
     return close
   }, [])
   return useSyncExternalStore(subscribe, () => view)
-}
-
-/** True after the last status of a drawing, while the board restarts. */
-export function useRestartAfterDrawing(): boolean {
-  return useSyncExternalStore(subscribe, () => view.restarting)
 }

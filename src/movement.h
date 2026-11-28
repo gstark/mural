@@ -121,6 +121,8 @@ public:
 
     bool isMoving();
     bool hasStartedHoming();
+    // The belts go back to the homing stops, so the next homing must set the origin again.
+    void clearStartedHoming();
     double getWidth();
     Point getCoordinates();
     void setTopDistance(const int distance);   // Also saves it, for resumeTopDistance after a restart.

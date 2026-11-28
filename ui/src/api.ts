@@ -110,6 +110,12 @@ export const postMotorCommand = (command: string, speed?: number): Promise<void>
 
 export const run = (speed: number): Promise<void> => post<void>('/run', { speed: String(speed) })
 
+// While Mural draws. The board acts on them between two moves of at most 1 mm.
+export const pauseDrawing = (): Promise<void> => post<void>('/pauseDrawing')
+export const resumeDrawing = (): Promise<void> => post<void>('/resumeDrawing')
+/** Lifts the pen and goes home. Mural keeps its position for the next drawing. */
+export const stopDrawing = (): Promise<void> => post<void>('/stopDrawing')
+
 const UPLOAD_CHUNK_SIZE = 32 * 1024
 const UPLOAD_MAX_RETRIES = 3
 const UPLOAD_RETRY_DELAY_MS = 500

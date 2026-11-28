@@ -1,6 +1,17 @@
 #ifndef Phase_h
 #define Phase_h
 #include <ESPAsyncWebServer.h>
+
+// The number in the form parameter `name`. Without it, answers 400 and returns false.
+inline bool numberParam(AsyncWebServerRequest *request, const char *name, double &value) {
+    if (!request->hasParam(name, true)) {
+        request->send(400, "text/plain", String("Missing parameter ") + name);
+        return false;
+    }
+    value = request->getParam(name, true)->value().toDouble();
+    return true;
+}
+
 class Phase {
     public:
     virtual void handleCommand(AsyncWebServerRequest *request) = 0;

@@ -9,11 +9,9 @@ const BADGE: Record<ConnectionStatus, { dot: string; label: string }> = {
   demo: { dot: 'bg-nail', label: 'Demo, no board' },
 }
 
-/** A small mark in the corner of every screen: is the board reachable now?
- *  restarting: the board restarts after a drawing, so no connection is normal for a few seconds. */
-export function ConnectionBadge({ status, restarting }: { status: ConnectionStatus; restarting: boolean }) {
-  const { dot, label } =
-    restarting && status === 'offline' ? { dot: 'bg-warn animate-pulse', label: 'Mural restarts' } : BADGE[status]
+/** A small mark in the corner of every screen: is the board reachable now? */
+export function ConnectionBadge({ status }: { status: ConnectionStatus }) {
+  const { dot, label } = BADGE[status]
   return (
     <div
       role="status"

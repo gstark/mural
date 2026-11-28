@@ -215,8 +215,9 @@ int Movement::extendToHome()
     setOrigin();
 
     auto homeCoordinates = getHomeCoordinates();
-    startedHoming = true;
     auto moveTime = beginLinearTravel(homeCoordinates.x, homeCoordinates.y, moveSpeedSteps);
+    // After the move starts: ExtendToHomePhase::loopPhase takes "started and not moving" as done.
+    startedHoming = true;
     return int(ceil(moveTime));
 };
 
@@ -442,8 +443,7 @@ Movement::Lengths Movement::getBeltLengths(const double x, const double y) {
 
 float Movement::beginLinearTravel(double x, double y, int speed)
 {
-    X = x;
-    Y = y;
+    // Check before X and Y change: after a throw, they must still be the position of the motors.
     if (topDistance == -1 || !homed) {
         Serial.println("Not ready");
         throw std::invalid_argument("not ready");
@@ -461,6 +461,8 @@ float Movement::beginLinearTravel(double x, double y, int speed)
         throw std::invalid_argument("Invalid y");
     }
 
+    X = x;
+    Y = y;
     auto lengths = getBeltLengths(x, y);
     auto leftLegSteps = lengths.left;
     auto rightLegSteps = lengths.right;
@@ -469,7 +471,12 @@ float Movement::beginLinearTravel(double x, double y, int speed)
     auto deltaRight = int(abs(abs(rightMotor->currentPosition()) - rightLegSteps));
 
     float leftSpeed, rightSpeed, moveTime;
-    if (deltaLeft >= deltaRight)
+    if (deltaLeft == 0 && deltaRight == 0)
+    {
+        // Nothing to move. The speeds would be 0 / 0.
+        leftSpeed = rightSpeed = moveTime = 0;
+    }
+    else if (deltaLeft >= deltaRight)
     {
         leftSpeed = speed;
         moveTime = deltaLeft / leftSpeed;
@@ -544,6 +551,10 @@ bool Movement::isMoving() {
 
 bool Movement::hasStartedHoming() {
     return startedHoming;
+}
+
+void Movement::clearStartedHoming() {
+    startedHoming = false;
 }
 
 int Movement::getTopDistance() {

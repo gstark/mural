@@ -1,4 +1,5 @@
 #include "begindrawingphase.h"
+#include <stdexcept>
 BeginDrawingPhase::BeginDrawingPhase(PhaseManager* manager, Runner* runner) {
     this->manager = manager;
     this->runner = runner;
@@ -10,9 +11,14 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
         speed = request->getParam("speed", true)->value().toInt();
         speed = max(300, min(3000, speed));
     }
-    // The web server stays on, so the page can show the drawing. From here the server only
-    // reports: main.cpp refuses every other request while the runner runs.
-    runner->start(speed);
+    // The web server stays on, so the page can show the drawing. From here the server reports and
+    // takes pause, resume and stop: main.cpp refuses every other request while the runner runs.
+    try {
+        runner->start(speed);
+    } catch (const std::exception &e) {
+        request->send(400, "text/plain", String("Cannot start the drawing: ") + e.what());
+        return;
+    }
     request->send(200, "text/plain", "OK");
 }
 

@@ -3,7 +3,7 @@ import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
 import { getState, enableMockMode, doneWithPhase, goBack } from './api'
-import { showErrorAlert } from './components/AlertModal'
+import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
 import type { RasterImageState } from './rasterControl'
@@ -38,7 +38,6 @@ import {
   useConnectionResync,
   useConnectionStatus,
 } from './connection'
-import { useRestartAfterDrawing } from './drawingStatus'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
@@ -59,6 +58,12 @@ export default function App() {
   const [quickDraw, setQuickDraw] = useState(false)
   // What the person is typing on the distance step, so the wall diagram follows it
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
+  // This page shows a drawing until the user chooses the next one. A resync after the drawing
+  // ended must not leave the drawing screen: it shows how the drawing ended.
+  const [followingDrawing, setFollowingDrawing] = useState(false)
+  // A new key gives the drawing screen a new status listener for the next drawing, also on a page
+  // that never left that screen.
+  const [drawingScreenKey, setDrawingScreenKey] = useState(0)
 
   // The URL picks the screen, within the step the board is at. A route for another step, or a
   // screen whose in-memory input is gone (after a reload), falls back to the step's first screen.
@@ -67,6 +72,7 @@ export default function App() {
 
   function resolvePhase(requested: UiPhase | null): UiPhase {
     if (!backendState) return 'loading'
+    if (followingDrawing) return 'DrawingBegan'
     const entry = entryPhase(backendState.phase, backendState.drawing)
     // While Mural draws, no other screen of the step can do anything.
     if (backendState.drawing) return entry
@@ -111,7 +117,6 @@ export default function App() {
 
   const connection = useConnectionStatus()
   const resync = useConnectionResync()
-  const restarting = useRestartAfterDrawing()
   // The board step that this page last saw, for the comparison after a reconnect.
   const boardPhase = useRef<BackendState['phase'] | null>(null)
   const content = useRef<HTMLDivElement>(null)
@@ -121,6 +126,11 @@ export default function App() {
   useEffect(() => {
     boardPhase.current = backendState?.phase ?? null
   }, [backendState])
+
+  // Also after a reload in the middle of a drawing.
+  useEffect(() => {
+    if (backendState?.drawing) setFollowingDrawing(true)
+  }, [backendState?.drawing])
 
   // Reads the board state when the page opens, and again each time the board comes back or
   // restarts (resync): the board can then be at another step.
@@ -152,6 +162,33 @@ export default function App() {
   function handleStateUpdate(s: BackendState) {
     setBackendState(s)
     setUiPhase(entryPhase(s.phase, s.drawing))
+  }
+
+  // Mural is at home after a drawing, and the board is at the drawing step again.
+  async function handleDrawingDone() {
+    // Read the board first: without an answer the page stays on the end card, and the button
+    // works again.
+    let s: BackendState
+    try {
+      s = await getState()
+    } catch (e) {
+      await showAlert(e instanceof Error ? e.message : 'Failed to retrieve state')
+      return
+    }
+    // The next drawing starts from the choice of the input. Nothing of this one stays, so an old
+    // route cannot upload it again.
+    // Another page can have started the next drawing: then follow that one.
+    setFollowingDrawing(Boolean(s.drawing))
+    setDrawingScreenKey((k) => k + 1)
+    startNew()
+    setSvgState(null)
+    setRasterState(null)
+    setSelectedRenderer(null)
+    setInputType(null)
+    setRenderedCommands(null)
+    setLibraryRequest(null)
+    setOpenEntry(null)
+    handleStateUpdate(s)
   }
 
   async function handleHomeNow() {
@@ -418,13 +455,17 @@ export default function App() {
         <BeginDrawingScreen
           state={backendState!}
           commands={renderedLines}
-          onBegin={() => setUiPhase('DrawingBegan')}
+          onBegin={() => {
+            // Browser Back must not leave the drawing screen while Mural draws.
+            setFollowingDrawing(true)
+            setUiPhase('DrawingBegan')
+          }}
           onReset={handleStateUpdate}
         />
       )
       break
     case 'DrawingBegan':
-      currentScreen = <DrawingBeganScreen />
+      currentScreen = <DrawingBeganScreen key={drawingScreenKey} onContinue={handleDrawingDone} />
       break
     default:
       currentScreen = (
@@ -432,8 +473,7 @@ export default function App() {
       )
   }
 
-  // The board restarts at the end of a drawing, so no connection is normal for a few seconds then.
-  const connectionLost = connection === 'offline' && !restarting
+  const connectionLost = connection === 'offline'
 
   // Nothing under the overlay can take a click or the keyboard focus.
   useEffect(() => {
@@ -466,7 +506,7 @@ export default function App() {
           Mural
         </a>
         <DebugPanel />
-        {!connectionLost && <ConnectionBadge status={connection} restarting={restarting} />}
+        {!connectionLost && <ConnectionBadge status={connection} />}
       </div>
       {connectionLost && <ConnectionLostOverlay />}
     </div>

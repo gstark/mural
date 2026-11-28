@@ -23,9 +23,6 @@ const PING_TIMEOUT_MS = 4000
 // A timeout that runs this much after its time means that the page was busy, not that the board is gone.
 const PING_TIMER_LATE_MS = 500
 const FAILURES_BEFORE_OFFLINE = 2
-// After the board said that it restarts: ask this often, and stop waiting after this time.
-const RESTART_PING_INTERVAL_MS = 1000
-const RESTART_WAIT_MS = 60000
 
 let status: ConnectionStatus = 'connecting'
 let resync = 0
@@ -35,7 +32,6 @@ let lastSeen: number | null = null
 let running = false
 let failures = 0
 let lastUptime: { ms: number; at: number } | null = null
-let restartExpectedSince: number | null = null
 let pinging = false
 let timer: ReturnType<typeof setTimeout> | undefined
 const listeners = new Set<() => void>()
@@ -109,13 +105,6 @@ export function checkConnectionNow() {
   void tick(true)
 }
 
-/** The board said that it restarts now, at the end of a drawing. The monitor then asks more often,
- *  and an uptime that started after this moment means that the restart is done. */
-export function expectRestart() {
-  restartExpectedSince = Date.now()
-  checkConnectionNow()
-}
-
 /** The dev server has no board: stop watching. */
 export function setDemoMode() {
   stop()
@@ -162,9 +151,8 @@ async function tick(force: boolean) {
   // A hidden tab does not ping: its timers are slow, and each ping is radio work on the board.
   // onVisibility starts the monitor again.
   if (document.hidden) return
-  if (restartExpectedSince !== null && Date.now() - restartExpectedSince > RESTART_WAIT_MS) restartExpectedSince = null
   const quiet = lastSeen === null ? Infinity : Date.now() - lastSeen
-  if (!force && restartExpectedSince === null && status === 'online' && quiet < PING_INTERVAL_MS) {
+  if (!force && status === 'online' && quiet < PING_INTERVAL_MS) {
     schedule(PING_INTERVAL_MS - quiet)
     return
   }
@@ -182,11 +170,8 @@ async function tick(force: boolean) {
     let restarted = false
     if (answer.uptime !== null) {
       if (lastUptime !== null && answer.uptime < lastUptime.ms + (now - lastUptime.at) - PING_TIMEOUT_MS) restarted = true
-      // The board started after it said that it restarts.
-      if (restartExpectedSince !== null && answer.uptime < now - restartExpectedSince + PING_TIMEOUT_MS) restarted = true
       lastUptime = { ms: answer.uptime, at: now }
     }
-    if (restarted) restartExpectedSince = null
     // A restart between 2 pings: the status stays 'online', but the board is at another step.
     if (restarted && status === 'online') {
       resync++
@@ -201,9 +186,7 @@ async function tick(force: boolean) {
     }
   }
   setChecking(false)
-  schedule(
-    restartExpectedSince !== null ? RESTART_PING_INTERVAL_MS : status === 'online' ? PING_INTERVAL_MS : RETRY_INTERVAL_MS,
-  )
+  schedule(status === 'online' ? PING_INTERVAL_MS : RETRY_INTERVAL_MS)
 }
 
 /** uptime: the board's milliseconds since its start, when the firmware has /ping. */

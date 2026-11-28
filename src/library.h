@@ -1,6 +1,7 @@
 #ifndef Library_h
 #define Library_h
 #include <ESPAsyncWebServer.h>
+#include <functional>
 
 // Drawing library on the SD card: one folder per drawing, /library/<id>/, with
 //   meta.json   written by the UI (name, date, type, renderer, params, transform)
@@ -15,8 +16,8 @@
 //   POST /libraryDelete  id         removes the folder
 //   GET  /lib/<id>/<file>           serves the stored files
 namespace Library {
-    // Register before the "/" static handler.
-    void registerRoutes(AsyncWebServer &server);
+    // Register before the "/" static handler. While busy() is true, a save writes nothing.
+    void registerRoutes(AsyncWebServer &server, std::function<bool()> busy);
 }
 
 #endif

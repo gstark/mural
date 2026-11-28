@@ -6,6 +6,16 @@ export type Phase =
   | 'SvgSelect'
   | 'BeginDrawing'
 
+/** How a drawing ended. */
+export interface DrawingEnd {
+  /** The drawing did not finish: someone stopped it, or Mural could not make a move. */
+  stopped: boolean
+  /** False when the move to the home position failed. */
+  atHome: boolean
+  /** Why Mural could not make a move. Absent when every move worked, after a finish or a stop. */
+  error?: string
+}
+
 export interface BackendState {
   phase: Phase
   topDistance?: number
@@ -20,6 +30,8 @@ export interface BackendState {
   homed?: boolean
   /** A drawing runs. The board then only reports, see drawingStatus.ts. */
   drawing?: boolean
+  /** How the last drawing ended, while no drawing runs. Absent before the first drawing. */
+  lastDrawing?: DrawingEnd
   freeKb?: number
   /** Saved on the board, survives a restart. -1 when never set. */
   savedTopDistance?: number
