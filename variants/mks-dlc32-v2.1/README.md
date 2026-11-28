@@ -422,6 +422,12 @@ Do the homing **next to the wall** where the Mural will draw, with the power cab
 4. Hang the belt loops on the wall tacks. Do not pull belt through the pulleys while you do this.
 5. Choose and upload the image. A homed Mural goes straight to **pen calibration**.
 
+## Drawing library
+
+Every uploaded drawing is saved on the SD card under `/library/<id>/` (checked by default on the preview screen, with an opt-out toggle). This applies to both the `mks_dlc32` and `esp32dev` builds.
+
+Each entry keeps the original SVG or raster file (`source.<ext>`), a preview thumbnail (`thumb.png`), and `meta.json` with its name, date, renderer, settings and placement transform. Pen commands are not stored: picking an entry from the **Library** gallery loads the original file and re-renders it in the browser for the current wall size. From the gallery you can filter by name, rename, delete, download the original, or open an entry to adjust or draw it again.
+
 ## Debugging
 
 The firmware logs what it does: every UI request with its parameters and phase, phase changes, every move with its targets and speeds, the end position of every move, homing, uploads and drawing progress. While a drawing runs, the per-move lines are off, so the log cannot slow the stepping.
