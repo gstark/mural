@@ -36,6 +36,10 @@ void NotSupportedPhase::run(AsyncWebServerRequest *request) {
     handleNotSupported(request);
 }
 
+void NotSupportedPhase::traceFrame(AsyncWebServerRequest *request) {
+    handleNotSupported(request);
+}
+
 void NotSupportedPhase::doneWithPhase(AsyncWebServerRequest *request) {
     handleNotSupported(request);
 }

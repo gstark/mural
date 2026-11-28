@@ -416,3 +416,63 @@ export function doneSvgPath(tl: Timeline, commandIndex: number, live?: LivePosit
   return strokesPathUpTo(tl, limit, partial)
 }
 
+/** Bounding box of a drawing in image coordinates [mm]. */
+export interface FrameBounds {
+  minX: number
+  minY: number
+  maxX: number
+  maxY: number
+}
+
+/** Tight bounding box of all pen-down strokes in `commands`, or of all move points if the
+ *  drawing has no pen-down commands. Returns null when there are no move commands. */
+export function drawingBounds(commands: string[]): FrameBounds | null {
+  let penDown = false
+  let hasCur = false
+  let curX = 0
+  let curY = 0
+
+  let penMinX = Infinity, penMinY = Infinity, penMaxX = -Infinity, penMaxY = -Infinity
+  let allMinX = Infinity, allMinY = Infinity, allMaxX = -Infinity, allMaxY = -Infinity
+
+  const addPen = (x: number, y: number) => {
+    if (x < penMinX) penMinX = x
+    if (y < penMinY) penMinY = y
+    if (x > penMaxX) penMaxX = x
+    if (y > penMaxY) penMaxY = y
+  }
+  const addAll = (x: number, y: number) => {
+    if (x < allMinX) allMinX = x
+    if (y < allMinY) allMinY = y
+    if (x > allMaxX) allMaxX = x
+    if (y > allMaxY) allMaxY = y
+  }
+
+  for (const raw of commands) {
+    const line = raw.trim()
+    if (!line || line[0] === 'd' || line[0] === 'h') continue
+    if (line[0] === 'p') {
+      penDown = line[1] === '1'
+      if (penDown && hasCur) addPen(curX, curY)
+      continue
+    }
+    const space = line.indexOf(' ')
+    if (space < 0) continue
+    const x = parseFloat(line.slice(0, space))
+    const y = parseFloat(line.slice(space + 1))
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    curX = x
+    curY = y
+    hasCur = true
+    addAll(x, y)
+    if (penDown) addPen(x, y)
+  }
+
+  if (Number.isFinite(penMinX)) {
+    return { minX: penMinX, minY: penMinY, maxX: penMaxX, maxY: penMaxY }
+  }
+  if (Number.isFinite(allMinX)) {
+    return { minX: allMinX, minY: allMinY, maxX: allMaxX, maxY: allMaxY }
+  }
+  return null
+}

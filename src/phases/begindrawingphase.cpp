@@ -1,11 +1,53 @@
 #include "begindrawingphase.h"
+#include "commandheader.h"
+#include "debuglog.h"
+#include "tasks/interpolatingmovementtask.h"
+#include "SD.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
 #include <stdexcept>
-BeginDrawingPhase::BeginDrawingPhase(PhaseManager* manager, Runner* runner) {
+
+namespace {
+bool parseFiniteParam(AsyncWebServerRequest *request, const char *name, double &out) {
+    if (!request->hasParam(name, true)) return false;
+    String raw = request->getParam(name, true)->value();
+    raw.trim();
+    if (raw.isEmpty()) return false;
+    char *end = nullptr;
+    double value = std::strtod(raw.c_str(), &end);
+    if (end == raw.c_str() || *end != '\0' || !std::isfinite(value)) return false;
+    out = value;
+    return true;
+}
+}
+
+BeginDrawingPhase::BeginDrawingPhase(PhaseManager* manager, Runner* runner, Movement* movement, Pen* pen) {
     this->manager = manager;
     this->runner = runner;
+    this->movement = movement;
+    this->pen = pen;
+}
+
+bool BeginDrawingPhase::isTracing() const {
+    return tracing.load(std::memory_order_acquire);
+}
+
+void BeginDrawingPhase::finishTrace() {
+    delete traceTask;
+    traceTask = nullptr;
+    traceIndex = 0;
+    traceCount = 0;
+    movement->setVerbose(true);
+    tracing.store(false, std::memory_order_release);
+    dlog("Trace frame finished");
 }
 
 void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
+    if (isTracing()) {
+        request->send(409, "text/plain", "Wait until the frame trace finishes");
+        return;
+    }
     int speed = 650;
     if (request->hasParam("speed", true)) {
         speed = request->getParam("speed", true)->value().toInt();
@@ -25,7 +67,136 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
     request->send(200, "application/json", body);
 }
 
+void BeginDrawingPhase::traceFrame(AsyncWebServerRequest *request) {
+    if (runner->isRunning() || isTracing() || movement->isMoving() || pen->isMoving()) {
+        request->send(409, "text/plain", "Mural is busy");
+        return;
+    }
+
+    double width = 0;
+    Movement::Point home;
+    try {
+        // Throws if top distance is not set, not homed, or motors are moving.
+        movement->getCoordinates();
+        width = movement->getWidth();
+        home = movement->getHomeCoordinates();
+    } catch (const std::exception &e) {
+        request->send(400, "text/plain", String("Cannot trace frame: ") + e.what());
+        return;
+    }
+
+    double minX = 0, minY = 0, maxX = width, maxY = 0;
+    const bool hasAnyBound = request->hasParam("minX", true) || request->hasParam("minY", true) ||
+                             request->hasParam("maxX", true) || request->hasParam("maxY", true);
+    if (hasAnyBound) {
+        if (!parseFiniteParam(request, "minX", minX) ||
+            !parseFiniteParam(request, "minY", minY) ||
+            !parseFiniteParam(request, "maxX", maxX) ||
+            !parseFiniteParam(request, "maxY", maxY)) {
+            request->send(400, "text/plain", "Invalid frame bounds");
+            return;
+        }
+        // Tolerate tiny floating-point overshoot from the worker and clamp to the safe width.
+        if (minX < -0.5 || minY < 0 || minX > maxX || minY > maxY || maxX > width + 1.0 || maxY > 100000.0) {
+            request->send(400, "text/plain", "Frame bounds out of range");
+            return;
+        }
+        minX = std::max(0.0, minX);
+        maxX = std::min(width, maxX);
+    } else {
+        // Fallback after a reload when the UI no longer holds the command list: trace the
+        // safe width by the height declared in the /commands header.
+        File f = SD.open("/commands");
+        if (!f || !f.available()) {
+            if (f) f.close();
+            request->send(400, "text/plain", "Cannot trace frame: No File");
+            return;
+        }
+        String dLine = f.readStringUntil('\n');
+        String hLine = f.readStringUntil('\n');
+        f.close();
+        try {
+            CommandHeader header = parseCommandHeader(dLine.c_str(), hLine.c_str());
+            maxY = header.height;
+        } catch (const std::exception &e) {
+            request->send(400, "text/plain", String("Cannot trace frame: ") + e.what());
+            return;
+        }
+    }
+
+    if (!pen->requestSlowUp()) {
+        request->send(409, "text/plain", "Cannot lift pen: calibrate pen first");
+        return;
+    }
+
+    traceCount = 0;
+    auto addWaypoint = [this](Movement::Point pt) {
+        if (traceCount > 0 &&
+            traceWaypoints[traceCount - 1].x == pt.x &&
+            traceWaypoints[traceCount - 1].y == pt.y) {
+            return;
+        }
+        traceWaypoints[traceCount++] = pt;
+    };
+    addWaypoint(Movement::Point(minX, minY));
+    addWaypoint(Movement::Point(maxX, minY));
+    addWaypoint(Movement::Point(maxX, maxY));
+    addWaypoint(Movement::Point(minX, maxY));
+    addWaypoint(Movement::Point(minX, minY));
+    addWaypoint(home);
+    traceIndex = 0;
+    traceTask = nullptr;
+
+    dlog("Trace frame (%.1f, %.1f) -> (%.1f, %.1f)", minX, minY, maxX, maxY);
+    tracing.store(true, std::memory_order_release);
+    manager->respondWithState(request);
+}
+
+void BeginDrawingPhase::loopPhase() {
+    if (!tracing.load(std::memory_order_acquire)) {
+        return;
+    }
+    if (pen->isMoving()) {
+        return;
+    }
+    if (traceTask == nullptr) {
+        if (traceIndex >= traceCount) {
+            finishTrace();
+            return;
+        }
+        if (traceIndex == 0) {
+            movement->setVerbose(false);
+        }
+        try {
+            traceTask = new InterpolatingMovementTask(movement, traceWaypoints[traceIndex], moveSpeedSteps);
+            traceTask->startRunning();
+        } catch (const std::exception &e) {
+            dlog("Trace frame failed: %s", e.what());
+            finishTrace();
+        }
+        return;
+    }
+
+    try {
+        if (traceTask->isDone()) {
+            delete traceTask;
+            traceTask = nullptr;
+            traceIndex++;
+            if (traceIndex >= traceCount) {
+                finishTrace();
+            }
+        }
+    } catch (const std::exception &e) {
+        dlog("Trace frame failed: %s", e.what());
+        finishTrace();
+    }
+}
+
 void BeginDrawingPhase::doneWithPhase(AsyncWebServerRequest *request) {
+    if (isTracing()) {
+        request->send(409, "text/plain", "Wait until the frame trace finishes");
+        return;
+    }
     manager->reset();
     manager->respondWithState(request);
 }

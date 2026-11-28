@@ -28,6 +28,8 @@ export interface BackendState {
   homeX?: number
   homeY?: number
   moving?: boolean
+  /** Mural is tracing the drawing frame with the pen up. */
+  tracing?: boolean
   startedHoming?: boolean
   homed?: boolean
   /** A drawing runs. The board then only reports, see drawingStatus.ts. */

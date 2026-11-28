@@ -7,6 +7,7 @@
 #include "display.h"
 #include <ESPAsyncWebServer.h>
 #include <atomic>
+class BeginDrawingPhase;
 class PhaseManager {
     private:
     // loop() and the runner set it, and the web server reads it.
@@ -16,7 +17,7 @@ class PhaseManager {
     Phase* extendToHomePhase;
     Phase* penCalibrationPhase;
     Phase* svgSelectPhase;
-    Phase* beginDrawingPhase;
+    BeginDrawingPhase* beginDrawingPhase;
     Movement* movement;
     Pen* pen;
     Display* display;
@@ -37,6 +38,7 @@ class PhaseManager {
     void setHomed();
     bool hasCommands();
     void setCommandsReady(bool ready);
+    bool isTracing() const;
     // Moves back to an earlier step: "distance", "belts", "drawing" or "pen". Answers with the
     // state, or 400 when the step is not earlier, is not allowed, or the motors are moving.
     void goBack(AsyncWebServerRequest *request);

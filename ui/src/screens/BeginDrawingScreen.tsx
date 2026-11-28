@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { run, doneWithPhase } from '../api'
+import { useState, useEffect, useMemo } from 'react'
+import { run, doneWithPhase, traceFrame, getState } from '../api'
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
-import { drawingSeconds } from '../simulation/timeline'
+import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 
 interface Props {
   state: BackendState
@@ -19,6 +19,7 @@ interface Props {
 
 export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props) {
   const [busy, setBusy] = useState(false)
+  const [tracing, setTracing] = useState(state.tracing === true)
   const [simulating, setSimulating] = useState(false)
   const topDistance = state.topDistance !== undefined && state.topDistance > 0 ? state.topDistance : null
   const [speed, setSpeed] = useState<number>(() =>
@@ -29,8 +30,43 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
     localStorage.setItem('muralSpeed', String(speed))
   }, [speed])
 
+  useEffect(() => {
+    if (state.tracing) setTracing(true)
+  }, [state.tracing])
+
+  useEffect(() => {
+    if (!tracing) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function poll() {
+      try {
+        const s = await getState()
+        if (cancelled) return
+        if (!s.tracing && !s.moving) {
+          setTracing(false)
+          return
+        }
+      } catch {
+        // Keep polling on transient network hiccups; the board stays safe.
+      }
+      if (!cancelled) {
+        timer = setTimeout(poll, 500)
+      }
+    }
+
+    timer = setTimeout(poll, 500)
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [tracing])
+
   // null after a reload: the page then has no commands to measure.
   const drawingWork = useDrawingWork(commands, state)
+  const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
+
+  const controlsDisabled = busy || tracing
 
   async function handleBegin() {
     setBusy(true)
@@ -45,6 +81,19 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
       return
     }
     onBegin(drawingId, speed)
+  }
+
+  async function handleTraceFrame() {
+    setTracing(true)
+    try {
+      const next = await traceFrame(bounds ?? undefined)
+      if (!next.tracing && !next.moving) {
+        setTracing(false)
+      }
+    } catch (e) {
+      setTracing(false)
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the drawing frame')
+    }
   }
 
   async function handleReset() {
@@ -69,11 +118,20 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
       {speed !== 650 && (
         <p className="text-sm text-warn">Speed control is experimental. 650 gives the best results.</p>
       )}
-      <Button onClick={handleBegin} disabled={busy}>
+      {tracing && (
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+          <span>Tracing the drawing frame with the pen up…</span>
+        </div>
+      )}
+      <Button onClick={handleBegin} disabled={controlsDisabled}>
         {busy ? 'Starting…' : 'Start drawing'}
       </Button>
+      <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+        {tracing ? 'Tracing frame…' : 'Trace frame (pen up)'}
+      </Button>
       {commands && topDistance && (
-        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={busy}>
+        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
           Preview drawing path
         </Button>
       )}
@@ -89,9 +147,10 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
           onClose={() => setSimulating(false)}
         />
       )}
-      <Button variant="quiet" onClick={handleReset} disabled={busy}>
+      <Button variant="quiet" onClick={handleReset} disabled={controlsDisabled}>
         Start over
       </Button>
     </Card>
   )
 }
+

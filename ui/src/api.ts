@@ -140,6 +140,23 @@ export const postMotorCommand = (
 
 export const run = (speed: number): Promise<{ id: number }> => post<{ id: number }>('/run', { speed: String(speed) })
 
+/** Traces the drawing frame (pen up) and returns home. Bounds are optional: without them the
+ *  firmware uses the safe width and the height from /commands. */
+export function traceFrame(bounds?: { minX: number; minY: number; maxX: number; maxY: number }): Promise<BackendState> {
+  if (_mockMode) {
+    return Promise.resolve(_mockState)
+  }
+  const body = bounds
+    ? {
+        minX: bounds.minX.toFixed(2),
+        minY: bounds.minY.toFixed(2),
+        maxX: bounds.maxX.toFixed(2),
+        maxY: bounds.maxY.toFixed(2),
+      }
+    : {}
+  return post<BackendState>('/traceFrame', body)
+}
+
 // While Mural draws. The board acts on them between two moves of at most 1 mm.
 // Each call sends the drawing ID, so an old page cannot control another drawing.
 export const pauseDrawing = (id: number): Promise<void> => post<void>('/pauseDrawing', { id: String(id) })

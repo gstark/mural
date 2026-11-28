@@ -18,7 +18,7 @@ PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display
     extendToHomePhase = new ExtendToHomePhase(this, movement);
     penCalibrationPhase = new PenCalibrationPhase(this, pen, movement, display);
     svgSelectPhase = new SvgSelectPhase(this);
-    beginDrawingPhase = new BeginDrawingPhase(this, runner);
+    beginDrawingPhase = new BeginDrawingPhase(this, runner, movement, pen);
 
     this->movement = movement;
     this->pen = pen;
@@ -81,6 +81,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     Phase *phase = getCurrentPhase();
     auto currentPhase = phase->getName();
     const bool drawing = running && phase == beginDrawingPhase;
+    const bool tracing = phase == beginDrawingPhase && beginDrawingPhase->isTracing();
     const uint32_t drawingId = runner->getDrawingId();
     auto moving = movement->isMoving();
     auto startedHoming = movement->hasStartedHoming();
@@ -95,6 +96,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
 
     root["phase"] = currentPhase;
     root["moving"] = moving;
+    root["tracing"] = tracing;
     root["topDistance"] = topDistance;
     root["pulleyDiameter"] = movement->getPulleyDiameter();
     root["safeWidth"] = safeWidth;
@@ -149,7 +151,7 @@ namespace {
 void PhaseManager::goBack(AsyncWebServerRequest *request) {
     const String step = request->arg("step");
     const int current = stepIndex(currentPhase.load()->getName());
-    if (movement->isMoving()) {
+    if (movement->isMoving() || beginDrawingPhase->isTracing()) {
         request->send(400, "text/plain", "Wait until the motors stop");
         return;
     }
@@ -184,4 +186,8 @@ bool PhaseManager::hasCommands() {
 
 void PhaseManager::setCommandsReady(bool ready) {
     commandsReady = ready;
+}
+
+bool PhaseManager::isTracing() const {
+    return beginDrawingPhase->isTracing();
 }

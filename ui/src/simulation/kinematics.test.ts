@@ -5,6 +5,7 @@ import { beltLengths, DEFAULT_PULLEY_DIAMETER, makeGeometry } from './kinematics
 import {
   buildTimeline,
   doneSvgPath,
+  drawingBounds,
   drawingSeconds,
   measureDrawing,
   plannedSvgPath,
@@ -130,4 +131,38 @@ describe('timeline and measureDrawing consistency', () => {
     expect(tHome).toBeGreaterThan(0)
     expect(tDone).toBeCloseTo(0, 6)
   })
+
+  it('computes tight pen-down bounding boxes via drawingBounds', () => {
+    // Pen-up excursion to (5, 10) is excluded once pen-down strokes exist.
+    const commands = [
+      'd300.0',
+      'h400.0',
+      'p0',
+      '5.0 10.0',
+      '100.0 120.0',
+      'p1',
+      '250.5 180.0',
+      '140.0 310.25',
+      'p0',
+      '500.0 5.0',
+    ]
+    expect(drawingBounds(commands)).toEqual({
+      minX: 100,
+      minY: 120,
+      maxX: 250.5,
+      maxY: 310.25,
+    })
+
+    // Falls back to all moves when no pen-down stroke occurs.
+    expect(drawingBounds(['d10', 'h20', 'p0', '20 30', '40 50'])).toEqual({
+      minX: 20,
+      minY: 30,
+      maxX: 40,
+      maxY: 50,
+    })
+
+    // Empty command list returns null.
+    expect(drawingBounds(['d0', 'h0', 'p0'])).toBeNull()
+  })
 })
+

@@ -338,18 +338,18 @@ void setup()
     // Horn-lift pen mechanism: find the stop, and move to a named position. Not while Mural moves.
     server.on("/penJog", HTTP_POST, [](AsyncWebServerRequest *request) {
         logRequest(request);
-        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        if (movement->isMoving() || phaseManager->isTracing()) { request->send(409, "text/plain", "Mural is moving"); return; }
         request->send(200, "text/plain", String(pen->jog(request->arg("delta").toInt())));
     });
     server.on("/penStop", HTTP_POST, [](AsyncWebServerRequest *request) {
         logRequest(request);
-        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        if (movement->isMoving() || phaseManager->isTracing()) { request->send(409, "text/plain", "Mural is moving"); return; }
         pen->setStopHere();
         handleGetState(request);
     });
     server.on("/penTo", HTTP_POST, [](AsyncWebServerRequest *request) {
         logRequest(request);
-        if (movement->isMoving()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        if (movement->isMoving() || phaseManager->isTracing()) { request->send(409, "text/plain", "Mural is moving"); return; }
         String position = request->arg("position");
         Pen::Position target = position == "up" ? Pen::Up : position == "load" ? Pen::Load : position == "fit" ? Pen::Fit : Pen::Down;
         if (position != "up" && position != "load" && position != "down" && position != "fit") {
@@ -373,6 +373,9 @@ void setup()
 
     server.on("/run", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->run(request); });
+
+    server.on("/traceFrame", HTTP_POST, [](AsyncWebServerRequest *request)
+              { logRequest(request); phaseManager->getCurrentPhase()->traceFrame(request); });
 
     // While Mural draws. The runner acts on them between two moves of at most 1 mm.
     server.on("/pauseDrawing", HTTP_POST, [](AsyncWebServerRequest *request)
@@ -450,7 +453,7 @@ void loop()
     phaseManager->getCurrentPhase()->loopPhase();
 
     // An update blocks loop() for its whole transfer, so the steppers would stop mid-move.
-    if (!movement->isMoving() && !pen->isMoving()) {
+    if (!movement->isMoving() && !pen->isMoving() && !phaseManager->isTracing()) {
         ArduinoOTA.handle();
     }
 }
