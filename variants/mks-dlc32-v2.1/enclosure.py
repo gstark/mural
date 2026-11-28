@@ -210,6 +210,7 @@ PD_TIE = (1.8, 3.2, 1.4, 1.2)       # cable tie slots: size across and along the
 INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
 INSERT_GRIP = 0.2                   # pocket diameter less than the insert diameter
 INSERT_DEPTH = 5.4                  # as the upstream hole: 1.4 mm below the insert, for displaced plastic
+CORNER_INSERT_DEPTH = 4.8           # corner pads sit at y 0 over the wall face (y -6): leaves 1.2 mm (6 layers) and 0.8 mm below the insert
 INSERT_CHAMFER = 0.3                # 45 degree lead-in at the opening
 # The insert holes of the upstream bottom, before the base stretch. insert_holes() fills each and cuts it again.
 UPSTREAM_INSERT_R = 2.7             # the mouth of the upstream hole, with its chamfer
@@ -291,14 +292,16 @@ CARRIER_SCREW_SEAT_Y = 28.3         # the heads of the 3 carrier screws lie on s
 MOTOR_BOSS = (11.0, 2.0)            # radius and height
 BOSS_POCKET = (11.15, 2.6)          # radius and depth: 0.15 mm around the boss and 0.6 mm below it (the drawing has no tolerance for the height)
 MOTOR_BOLT_HEAD = (3.3, 1.0)        # recess for the head of a motor bolt, on the guide side: an M3 x 8 bolt then has 3.0 mm in the motor (thread depth 3.0 mm or more)
-# The carrier prints with the top of its plate on the bed. So the floor of the boss pocket is a
-# ceiling in the print, and it has the hole for the pulley in it: the walls around that hole would
-# start in the air. The ceiling starts in 3 steps of one layer instead, and each step is a set of
-# straight bridges with both ends on plastic: a slot across the pocket, a square, an octagon. The
-# round hole starts on the octagon. BOSS_BRIDGE_HALF is half the width of the 3 openings: a little
-# more than the hole radius (7.5 mm), so no face is tangent to the hole.
+# The carrier prints with the top of its plate on the bed. So the floor of the boss pocket and the
+# 3 screw head seats are ceilings in the print: the walls around each hole would start in the air.
+# Each ceiling starts in steps of one layer instead, so every line is a straight bridge with both
+# ends on plastic. For the boss pocket, the slot runs along z, then an extra step closes the thin
+# side of the pocket wall, then a square, then an octagon, and the round pulley hole starts on the
+# octagon. For each screw head seat, a slot and a square precede the round hole. Each half-width is
+# slightly larger than the hole radius (7.5 and 1.7 mm), so no face is tangent to the hole.
 PRINT_LAYER = 0.2
 BOSS_BRIDGE_HALF = 7.7
+CARRIER_SCREW_BRIDGE_HALF = 1.8
 BELT_PITCH_R = 5.09                 # GT2 16 tooth pulley: 32 mm pitch circumference (the firmware has 10.15 mm diameter)
 BELT_Y = (BELT_CENTRE_Y0 - MOTOR_DROP - 3.0, BELT_CENTRE_Y0 - MOTOR_DROP + 3.0)   # the 6 mm belt after the drop
 BELT_T = 1.5
@@ -349,7 +352,7 @@ GUIDE_INTO_PLATE = 3.0
 PULLEY_WALL_R = 7.5                 # inner radius of the curved wall: the pulley hole of the plate (flange 6.5)
 INNER_WALL_Z0 = -129.7              # the inner wall starts 0.5 mm from the top rim
 HOOK_OUTER_FACE = 1.3               # pitch line of the strand to the outer wall. The tooth tips are at 1.0.
-HOOK_OUTER_WALL = (0.7, -125.5)     # thickness, and where it starts: the rim is 0.5 mm beside it
+HOOK_OUTER_WALL = (0.85, -125.5)    # thickness (> 2 x 0.42 mm walls with detect_thin_wall 0, 0.52 mm to rim) and start
 HOOK_FLOOR_T = 0.7                  # the lower flange of the pulley keeps the belt 0.1 mm above this floor
 FIN_Z = (-116.0, -111.0)            # the fin: below the corner of the rim, up to the pulley
 # The idler bearings (623ZZ, 10 x 4 mm) hold the back of the belt on the pulley. On a GT2 belt the
@@ -387,6 +390,7 @@ IDLER_BOLT_R = 1.7                  # behind the insert. The hole ends 4 layers 
 IDLER_GAP = 0.4                     # the walls stay this far from the bearing. With 0.8, the end of a new belt caught in the gap.
 IDLER_BOLT_HEAD = (3.5, 3.5)        # radius and height of the bolt head with a washer, below the bearing
 TUNNEL_X = (95.5, 118.4)            # from the pulley to 0.5 mm before the side wall
+TUNNEL_FLOOR_X0 = 96.8              # floor starts outside the r 7.5 pulley cut so its mouth edge bridges straight across both walls
 TUNNEL_FLOOR_Y = (16.5, 17.5)       # the floor closes the tunnel: 1.5 mm below the belt
 # The shoe: a wall between the 2 bearings, and between the 2 flanges of the pulley, near the back of
 # the belt. It turns the end of a new belt around the pulley, from one bearing to the other.
@@ -534,17 +538,17 @@ def zchamfer(x, y, r, z_face, c) -> TopoDS_Shape:
                                 r, r + c + 0.1, c + 0.1).Shape()
 
 
-def insert_pocket(x, z, y_face, direction):
+def insert_pocket(x, z, y_face, direction, depth=INSERT_DEPTH):
     """Tapered heat-set insert pocket that opens at y_face and goes in `direction` (+1 or -1)."""
-    def r(depth):
-        return (INSERT_D_TOP - INSERT_GRIP - (INSERT_D_TOP - INSERT_D_BOTTOM) * depth / INSERT_L) / 2
+    def r(d):
+        return (INSERT_D_TOP - INSERT_GRIP - (INSERT_D_TOP - INSERT_D_BOTTOM) * d / INSERT_L) / 2
 
     def cone(ra, rb, a, b):
         """Radius ra at depth a, rb at depth b."""
         ya, yb = y_face + direction * a, y_face + direction * b
         return ycone(x, z, ra, rb, ya, yb) if ya < yb else ycone(x, z, rb, ra, yb, ya)
     c, e = INSERT_CHAMFER, 0.01                                # e: the pieces go this far into each other, and past the face
-    y0, y1 = sorted((y_face + direction * (INSERT_L - e), y_face + direction * INSERT_DEPTH))
+    y0, y1 = sorted((y_face + direction * (INSERT_L - e), y_face + direction * depth))
     return fuse_many([
         cone(r(c) + c + e, r(c), -e, c),
         cone(r(c - e), r(INSERT_L), c - e, INSERT_L),
@@ -905,12 +909,12 @@ def insert_holes(b):
     """The finished bottom with tapered pockets for its 15 heat-set inserts: the upstream holes are
     filled and cut again. This comes after the base extension, because the extension is under
     half of each upper corner hole: before, those 2 holes were only 3 mm deep on that side."""
-    holes = [(x, z) + CARRIER_SCREW_HOLE for x, z in CARRIER_SCREWS]
-    holes += [(x, z) + PLATE_INSERT_HOLE for x, z in CORNER_SCREWS]
-    holes += [(x, z, BOSS_TOP_Y, PLATE_INSERT_HOLE[1]) for x, z in board_holes()]
-    holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, depth) for x, z, y, depth in holes]
-    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - depth - 0.05, y) for x, z, y, depth in holes])
-    return cut(b, fuse_many([insert_pocket(x, z, y, -1) for x, z, y, depth in holes]))
+    holes = [(x, z) + CARRIER_SCREW_HOLE + (INSERT_DEPTH,) for x, z in CARRIER_SCREWS]
+    holes += [(x, z) + PLATE_INSERT_HOLE + (CORNER_INSERT_DEPTH,) for x, z in CORNER_SCREWS]
+    holes += [(x, z, BOSS_TOP_Y, PLATE_INSERT_HOLE[1], INSERT_DEPTH) for x, z in board_holes()]
+    holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, fill, depth) for x, z, y, fill, depth in holes]
+    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - fill - 0.05, y) for x, z, y, fill, _ in holes])
+    return cut(b, fuse_many([insert_pocket(x, z, y, -1, depth) for x, z, y, _, depth in holes]))
 
 
 def _side(x0, x1, mirror):
@@ -990,11 +994,16 @@ def belt_guides(mirror):
         common(ring, box(mx - r1 - 1, y0 - 1, mz, mx, y1 + 1, mz + r1 + 1)),        # around the pulley, to the bearing
         box(xo, y0, oz, xo + ot, y1, FIN_Z[0]),                                     # outer side: thin wall beside the rim,
         box(xo, y0, FIN_Z[0], xa + w / 2 + t, y1, FIN_Z[1]),                        # then the fin
-        box(mx - r0, y0, oz, xo, y0 + HOOK_FLOOR_T, mz),                            # floor, up to the pulley
+        # Hook channel floor: stops with the fin so both walls support every bridge. Its first print
+        # layer (top in STEP y) is 1.3 mm cross-bars 0.9 mm apart, so all walls bridge straight across
+        # the channel instead of running along the thin outer wall; the rest of the floor is solid.
+        box(mx - r0, y0, oz, xo, y0 + HOOK_FLOOR_T - PRINT_LAYER, FIN_Z[1]),
+        *[box(mx - r0, y0 + HOOK_FLOOR_T - PRINT_LAYER - 0.01, oz + i * 2.2, xo, y0 + HOOK_FLOOR_T, min(FIN_Z[1], oz + i * 2.2 + 1.3))
+          for i in range(7)],
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], y1, zb - w / 2),          # tunnel for the slack strand
         yprism([(TUNNEL_X[1], zb + w / 2), (mx + FUNNEL[2], zb + w / 2), (mx + FUNNEL[0], zb + w / 2 + FUNNEL[1]),
                 (mx + FUNNEL[0], zb + w / 2 + t), (TUNNEL_X[1], zb + w / 2 + t)], f0, y1),   # with the funnel toward the bearing
-        box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
+        box(TUNNEL_FLOOR_X0, f0, zb - w / 2 - t, TUNNEL_X[1], f1, zb + w / 2 + t),
         post_rib(y0, y1),                                                           # behind the post; the rooms of the bearings cut it
         yprism([(mx + 4.0, mz + rt), (mx + rb, mz + rt), (mx + rb + zt - t - rt, mz + zt - t), (mx + 4.0, mz + zt - t)], y0, y1),   # thick wall behind the ramp
     ])
@@ -1139,20 +1148,32 @@ def make_carrier(carrier, mirror):
     ox, oz, orad = UPSTREAM_IDLER_HOLE
     plate = fuse_many([plate, ycyl(side(ox), oz, orad + 0.5, under, top)])
     # The pocket with the bridge steps of its ceiling (PRINT_LAYER), as one tool. The slot runs along
-    # z: its ends are at the first bearing and at the thin part of the pocket wall, so the first
-    # bridges have both ends on the thick parts of the wall.
+    # z so its first bridges anchor on the thick parts of the plate. The thin wall side (z < mz - h)
+    # closes in 2 steps of <= 1.8 mm (filled by straight bridge walls, no infill gap), then the
+    # octagon and the round pulley hole follow.
     mx, mz, h, floor = side(MOTOR_XZ[0]), MOTOR_XZ[1], BOSS_BRIDGE_HALF, top - pd
     pocket = ycyl(mx, mz, pr, floor - PRINT_LAYER, top + 1)
     for sx in (-1, 1):                                  # the last layer of the cylinder becomes the slot
         pocket = cut(pocket, box(mx + sx * h, floor - 1, -BIG, mx + sx * BIG, floor, BIG) if sx > 0 else
                              box(mx - BIG, floor - 1, -BIG, mx - h, floor, BIG))
-    square = box(mx - h, floor - 2 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
+    step1 = box(mx - h, floor - 2 * PRINT_LAYER, mz - 9.5, mx + h, floor, mz + h)
+    square = box(mx - h, floor - 3 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
     turn = gp_Trsf()
     turn.SetRotation(gp_Ax1(gp_Pnt(mx, 0, mz), gp_Dir(0, 1, 0)), np.pi / 4)
-    big_square = box(mx - h, floor - 3 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
+    big_square = box(mx - h, floor - 4 * PRINT_LAYER, mz - h, mx + h, floor, mz + h)
     octagon = common(big_square, BRepBuilderAPI_Transform(big_square, turn, True).Shape())
-    pocket = fuse_many([fuse_many([pocket, square, octagon])] +
-                       [ycyl(side(x), z, hr, under - 1, under + hd) for x, z in MOTOR_BOLTS])
+    # Bridge steps for the 3 carrier screw head seats (a 6 mm counterbore narrowing to a 3.4 mm
+    # hole at CARRIER_SCREW_SEAT_Y): a 1-layer slot, then a 1-layer square, then the round hole.
+    sh, seat = CARRIER_SCREW_BRIDGE_HALF, CARRIER_SCREW_SEAT_Y
+    screw_steps = []
+    for x, z in CARRIER_SCREWS:
+        if x > CARRIER_MIRROR_X:
+            sx = side(x)
+            screw_steps.append(box(sx - sh, seat - PRINT_LAYER, z - 2.6, sx + sh, seat + 0.05, z + 2.6))
+            screw_steps.append(box(sx - sh, seat - 2 * PRINT_LAYER, z - sh, sx + sh, seat + 0.05, z + sh))
+    pocket = fuse_many([fuse_many([pocket, step1, square, octagon])] +
+                       [ycyl(side(x), z, hr, under - 1, under + hd) for x, z in MOTOR_BOLTS] +
+                       screw_steps)
     # One fuse for each guide solid. As one compound, the fuse can lose the plate. As one fuse with
     # all the solids, the left carrier did not end when the bearings are less than 10.67 mm from the
     # motor axis (more than 20 minutes; one at a time takes 0.1 s).
