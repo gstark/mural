@@ -95,10 +95,12 @@ void notFound(AsyncWebServerRequest *request)
 // card, which the runner reads the drawing from.
 bool allowedWhileDrawing(AsyncWebServerRequest *request) {
     const String &url = request->url();
-    if (request->method() == HTTP_POST) {
+    // Qualify with AsyncWebRequestMethod: WiFiManager pulls in WebServer's enum http_method
+    // (HTTP_GET=1, HTTP_POST=3), whereas ESPAsyncWebServer uses bitmasks (1<<1, 1<<3).
+    if (request->method() == AsyncWebRequestMethod::HTTP_POST) {
         return url == "/pauseDrawing" || url == "/resumeDrawing" || url == "/stopDrawing";
     }
-    if (request->method() != HTTP_GET) return false;
+    if (request->method() != AsyncWebRequestMethod::HTTP_GET) return false;
     return !url.startsWith("/lib") && !url.startsWith("/places") && !url.startsWith("/downloadCommands");
 }
 
