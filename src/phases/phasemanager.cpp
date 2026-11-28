@@ -10,6 +10,7 @@
 #include "ArduinoJson.h"
 #include <stdexcept>
 #include "debuglog.h"
+#include "sdcard.h"
 
 PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display* display) {
     retractBeltsPhase = new RetractBeltsPhase(this, movement);
@@ -28,6 +29,10 @@ PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display
 }
 
 void PhaseManager::updateFreeKb() {
+    if (!sdCardMounted()) {
+        cachedFreeKb = 0;
+        return;
+    }
     size_t free = SD.totalBytes() - SD.usedBytes();
     if (SD.exists("/commands")) {
         File f = SD.open("/commands");

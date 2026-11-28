@@ -1,6 +1,7 @@
 #include "svgselectphase.h"
 #include "SD.h"
 #include "debuglog.h"
+#include "sdcard.h"
 
 SvgSelectPhase::SvgSelectPhase(PhaseManager* manager) {
     this->manager = manager;
@@ -15,6 +16,13 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
             ? strtoul(request->getParam("offset")->value().c_str(), nullptr, 10)
             : 0;
         isLastChunk = request->hasParam("final") && request->getParam("final")->value() == "true";
+
+        if (!sdCardMounted()) {
+            isLastChunk = false;
+            dlog("Upload rejected: no SD card");
+            request->send(503, "text/plain", "No SD card. Put in a card and restart the Mural.");
+            return;
+        }
 
         if (offset == 0)
         {

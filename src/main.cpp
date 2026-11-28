@@ -151,8 +151,9 @@ void setup()
     display->showStarting();
     Serial.println("Initialized display");
 
-    initSdCardOrHalt(display);
-    Serial.println("Initialized SD card");
+    if (initSdCard(display)) {
+        Serial.println("Initialized SD card");
+    }
 
     // initialize movement right away or the motors can start creeping due to floating output
     movement = new Movement(display);
