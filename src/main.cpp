@@ -17,6 +17,7 @@
 #include "shiftregister.h"
 #include "portalhtml.h"
 #include "phases/phasemanager.h"
+#include "phases/commandhandlingphase.h"
 #include "debuglog.h"
 #include "library.h"
 #include "places.h"
@@ -312,8 +313,10 @@ void setup()
     });
     server.addHandler(&events);
 
-    server.on("/command", HTTP_POST, [](AsyncWebServerRequest *request)
-              { logRequest(request); phaseManager->getCurrentPhase()->handleCommand(request); });
+    server.on("/command", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (!CommandHandlingPhase::isJogKeepAlive(request, movement)) logRequest(request);
+        phaseManager->getCurrentPhase()->handleCommand(request);
+    });
 
     server.on("/setTopDistance", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->setTopDistance(request); });

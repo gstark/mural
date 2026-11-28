@@ -94,6 +94,8 @@ void Movement::resumeTopDistance(int distance /* = d_pin in mm */) {
     X = homeCoordinates.x;
     Y = homeCoordinates.y;
 
+    clearJog(leftJog);
+    clearJog(rightJog);
     const Lengths lengths = getBeltLengths(homeCoordinates.x, homeCoordinates.y);
     leftMotor->setCurrentPosition(lengths.left);
     rightMotor->setCurrentPosition(lengths.right);
@@ -103,6 +105,8 @@ void Movement::resumeTopDistance(int distance /* = d_pin in mm */) {
 
 void Movement::setOrigin()
 {
+    clearJog(leftJog);
+    clearJog(rightJog);
     const int homedStepsOffset = int((homedStepOffsetMM / circumference) * stepsPerRotation);
     leftMotor->setCurrentPosition(homedStepsOffset);
     rightMotor->setCurrentPosition(homedStepsOffset);
@@ -110,52 +114,132 @@ void Movement::setOrigin()
     dlog("Origin set: both belts at %d steps (%.1f mm)", homedStepsOffset, homedStepOffsetMM);
 };
 
-void Movement::leftStepper(const int dir, const int speed)
+void Movement::clearJog(Jog &jog)
 {
-    dlog("Left motor jog: %s at %d steps/s", dir > 0 ? "extend" : dir < 0 ? "retract" : "stop", speed);
-    if (dir > 0)
+    portENTER_CRITICAL(&jogLock);
+    jog.dir = 0;
+    jog.speed = 0;
+    jog.pending = false;
+    portEXIT_CRITICAL(&jogLock);
+}
+
+bool Movement::isJogging(bool left, int dir, int speed)
+{
+    const int normalizedDir = dir > 0 ? 1 : dir < 0 ? -1 : 0;
+    if (normalizedDir == 0) return false;
+    Jog &jog = left ? leftJog : rightJog;
+    portENTER_CRITICAL(&jogLock);
+    const bool match = (jog.dir == normalizedDir && jog.speed == speed);
+    portEXIT_CRITICAL(&jogLock);
+    return match;
+}
+
+void Movement::jogMotor(Jog &jog, const char *label, const int dir, const int speed)
+{
+    const int normalizedDir = dir > 0 ? 1 : dir < 0 ? -1 : 0;
+    bool logChange = false;
+
+    portENTER_CRITICAL(&jogLock);
+    if (normalizedDir == 0)
     {
-        leftMotor->move(INFINITE_STEPS);
-        leftMotor->setSpeed(speed);
-    }
-    else if (dir < 0)
-    {
-        leftMotor->move(-INFINITE_STEPS);
-        leftMotor->setSpeed(speed);
+        logChange = (jog.dir != 0);
+        jog.dir = 0;
+        jog.speed = 0;
+        jog.pending = true;
     }
     else
     {
-        leftMotor->setAcceleration(acceleration);
-        leftMotor->stop();
+        if (jog.dir != normalizedDir || jog.speed != speed)
+        {
+            logChange = true;
+            jog.dir = normalizedDir;
+            jog.speed = speed;
+            jog.pending = true;
+        }
+        jog.lastRefreshMs = millis();
     }
+    portEXIT_CRITICAL(&jogLock);
 
-    moving = true;
+    if (logChange)
+    {
+        if (normalizedDir == 0)
+        {
+            dlog("%s motor jog: stop", label);
+        }
+        else
+        {
+            dlog("%s motor jog: %s at %d steps/s", label,
+                 normalizedDir > 0 ? "extend" : "retract", speed);
+        }
+    }
+}
+
+void Movement::updateJog(Jog &jog, AccelStepper *motor, const char *label)
+{
+    bool apply = false;
+    bool timedOut = false;
+    int dir = 0;
+    int speed = 0;
+
+    portENTER_CRITICAL(&jogLock);
+    if (jog.pending)
+    {
+        apply = true;
+        dir = jog.dir;
+        speed = jog.speed;
+        jog.pending = false;
+    }
+    else if (jog.dir != 0 && (long)(millis() - jog.lastRefreshMs) >= (long)JOG_TIMEOUT_MS)
+    {
+        timedOut = true;
+        jog.dir = 0;
+        jog.speed = 0;
+    }
+    portEXIT_CRITICAL(&jogLock);
+
+    if (apply)
+    {
+        if (dir > 0)
+        {
+            motor->move(INFINITE_STEPS);
+            motor->setSpeed(speed);
+            moving = true;
+        }
+        else if (dir < 0)
+        {
+            motor->move(-INFINITE_STEPS);
+            motor->setSpeed(speed);
+            moving = true;
+        }
+        else
+        {
+            motor->setAcceleration(acceleration);
+            motor->move(0);
+            motor->setSpeed(0);
+        }
+    }
+    else if (timedOut)
+    {
+        motor->setAcceleration(acceleration);
+        motor->move(0);
+        motor->setSpeed(0);
+        dlog("%s motor jog timed out", label);
+    }
+}
+
+void Movement::leftStepper(const int dir, const int speed)
+{
+    jogMotor(leftJog, "Left", dir, speed);
 };
 
 void Movement::rightStepper(const int dir, const int speed)
 {
-    dlog("Right motor jog: %s at %d steps/s", dir > 0 ? "extend" : dir < 0 ? "retract" : "stop", speed);
-    if (dir > 0)
-    {
-        rightMotor->move(INFINITE_STEPS);
-        rightMotor->setSpeed(speed);
-    }
-    else if (dir < 0)
-    {
-        rightMotor->move(-INFINITE_STEPS);
-        rightMotor->setSpeed(speed);
-    }
-    else
-    {
-        rightMotor->setAcceleration(acceleration);
-        rightMotor->stop();
-    }
-
-    moving = true;
+    jogMotor(rightJog, "Right", dir, speed);
 };
 
 void Movement::beltPulse(bool left, int dir)
 {
+    clearJog(left ? leftJog : rightJog);
     AccelStepper *motor = left ? leftMotor : rightMotor;
     const long steps = long((beltPulseMM / circumference) * stepsPerRotation);
     motor->move(dir < 0 ? -steps : steps);  // negative retracts, as in leftStepper(-1)
@@ -195,7 +279,7 @@ Movement::DebugSnapshot Movement::debugSnapshot() {
     s.rightTarget = rightMotor->targetPosition();
     s.leftSpeed = leftMotor->speed();
     s.rightSpeed = rightMotor->speed();
-    s.moving = moving;
+    s.moving = isMoving();
     s.homed = homed;
     s.x = X;
     s.y = Y;
@@ -223,6 +307,9 @@ int Movement::extendToHome()
 
 void Movement::runSteppers()
 {
+    updateJog(leftJog, leftMotor, "Left");
+    updateJog(rightJog, rightMotor, "Right");
+
     if (moving)
     {
         leftMotor->runSpeedToPosition();
@@ -495,6 +582,8 @@ float Movement::beginLinearTravel(double x, double y, int speed)
              x, y, leftMotor->currentPosition(), (long)leftLegSteps, leftSpeed,
              rightMotor->currentPosition(), (long)rightLegSteps, rightSpeed, moveTime);
     }
+    clearJog(leftJog);
+    clearJog(rightJog);
     leftMotor->moveTo(leftLegSteps);
     leftMotor->setSpeed(leftSpeed);
     
@@ -529,6 +618,8 @@ Movement::Point Movement::getCoordinates() {
 }
 
 void Movement::extendBelts(int distanceMm) {
+    clearJog(leftJog);
+    clearJog(rightJog);
     const int steps = int((distanceMm / circumference) * stepsPerRotation);
 
     leftMotor->move(steps);
@@ -546,7 +637,10 @@ void Movement::disableMotors() {
 }
 
 bool Movement::isMoving() {
-    return moving;
+    portENTER_CRITICAL(&jogLock);
+    const bool jogging = leftJog.dir != 0 || rightJog.dir != 0 || leftJog.pending || rightJog.pending;
+    portEXIT_CRITICAL(&jogLock);
+    return moving || jogging;
 }
 
 bool Movement::hasStartedHoming() {

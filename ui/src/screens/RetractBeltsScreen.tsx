@@ -1,11 +1,7 @@
 import { useState } from 'react'
 import {
-  leftRetractDown,
-  leftStop,
   leftRetractPulse,
   leftExtendPulse,
-  rightRetractDown,
-  rightStop,
   rightRetractPulse,
   rightExtendPulse,
   doneWithPhase,
@@ -16,7 +12,8 @@ import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
 import { ChoiceOption } from '../components/ChoiceOption'
-import { SpeedSelector, DEFAULT_JOG_SPEED } from '../components/SpeedSelector'
+import { SpeedSelector } from '../components/SpeedSelector'
+import { useBeltJog } from '../hooks/useBeltJog'
 
 interface Props {
   /** Distance between the nails that was just set [mm] */
@@ -61,34 +58,24 @@ function MotorColumn({ label, running, onRun, onPulseIn, onPulseOut }: MotorColu
 }
 
 export function RetractBeltsScreen({ distance, onDone }: Props) {
-  const [leftOn, setLeftOn] = useState(false)
-  const [rightOn, setRightOn] = useState(false)
   const [busy, setBusy] = useState(false)
   const [choice, setChoice] = useState<'home' | 'retract' | null>(null)
-  const [speed, setSpeed] = useState(DEFAULT_JOG_SPEED)
+  const { leftDir, rightDir, speed, setLeft, setRight, setSpeed, stopBoth } = useBeltJog(choice === 'retract')
+  const leftOn = leftDir !== 0
+  const rightOn = rightDir !== 0
 
   function handleLeft(on: boolean) {
-    setLeftOn(on)
-    on ? leftRetractDown(speed) : leftStop()
+    setLeft(on ? -1 : 0)
   }
 
   function handleRight(on: boolean) {
-    setRightOn(on)
-    on ? rightRetractDown(speed) : rightStop()
-  }
-
-  // A running motor switches to the new speed at once.
-  function handleSpeed(steps: number) {
-    setSpeed(steps)
-    if (leftOn) leftRetractDown(steps)
-    if (rightOn) rightRetractDown(steps)
+    setRight(on ? -1 : 0)
   }
 
   async function finish(action: () => Promise<BackendState>) {
     setBusy(true)
     try {
-      await leftStop()
-      await rightStop()
+      await stopBoth()
       onDone(await action())
     } catch (err) {
       setBusy(false)
@@ -128,7 +115,7 @@ export function RetractBeltsScreen({ distance, onDone }: Props) {
           title="Retract the belts"
           subtitle="Place the belt loops on the homing screws. Run each motor until its loop is close to the screw, then use In 5 mm until the motor stalls. Out 5 mm backs off if a loop went too far. Do not let a motor stall for long."
         >
-          <SpeedSelector value={speed} onChange={handleSpeed} />
+          <SpeedSelector value={speed} onChange={setSpeed} />
           <div className="grid grid-cols-2 gap-4">
             <MotorColumn label="Left motor" running={leftOn} onRun={handleLeft} onPulseIn={leftRetractPulse} onPulseOut={leftExtendPulse} />
             <MotorColumn label="Right motor" running={rightOn} onRun={handleRight} onPulseIn={rightRetractPulse} onPulseOut={rightExtendPulse} />

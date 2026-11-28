@@ -16,6 +16,7 @@ constexpr int  moveSpeedSteps = 2000;
 constexpr long INFINITE_STEPS = 999999999;
 constexpr long acceleration = 999999999;  // Essentially infinite, causing instant stop / start
 constexpr int stepsPerRotation = 200 * 8; // 1/8 microstepping
+constexpr unsigned long JOG_TIMEOUT_MS = 1500; // A continuous jog stops if no keep-alive arrives in this time.
 
 // Geometry parameters:
 // Effective diameter of the pulley+belts. Settable from the UI (see Movement::setPulleyDiameter);
@@ -101,6 +102,19 @@ private:
     void getBeltForces(const double phi_L, const double phi_R, double& F_L, double&F_R) const;
     double solveTorqueEquilibrium(const double phi_L, const double phi_R, const double F_L, const double F_R, const double gamma_start) const;
     double getDilationCorrectedBeltLength(double belt_length, double F_belt) const;
+
+    struct Jog {
+        int dir = 0;                // -1 retract, 0 stopped, 1 extend
+        int speed = 0;              // [steps/s]
+        unsigned long lastRefreshMs = 0;
+        bool pending = false;       // set by web handler, applied by runSteppers()
+    };
+    portMUX_TYPE jogLock = portMUX_INITIALIZER_UNLOCKED;
+    Jog leftJog;
+    Jog rightJog;
+    void jogMotor(Jog &jog, const char *label, int dir, int speed);
+    void updateJog(Jog &jog, AccelStepper *motor, const char *label);
+    void clearJog(Jog &jog);
     
 public:
     Movement(Display *display);
@@ -131,9 +145,11 @@ public:
     int getTopDistance();
     double getPulleyDiameter();
     void setPulleyDiameter(const double diameter);
-    // Jog: dir > 0 extends, < 0 retracts, 0 stops. speed in steps/s.
+    // Jog: dir > 0 extends, < 0 retracts, 0 stops. speed in steps/s. Repeat within JOG_TIMEOUT_MS to keep running.
     void leftStepper(const int dir, const int speed = printSpeedSteps);
     void rightStepper(const int dir, const int speed = printSpeedSteps);
+    // True when that motor already jogs in this direction at this speed.
+    bool isJogging(bool left, int dir, int speed);
     void beltPulse(bool left, int dir); // Move one belt by beltPulseMM (dir < 0 retracts), then stop.
     // Boot check: moves each belt out a little and back, one motor at a time. Without motor
     // power (a 5 V supply) nothing moves. Blocks for about 1 s, so call it only from setup().

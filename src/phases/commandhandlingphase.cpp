@@ -1,16 +1,32 @@
 #include "commandhandlingphase.h"
 
+namespace {
+    int parseJogSpeed(AsyncWebServerRequest *request) {
+        if (!request->hasArg("speed")) return printSpeedSteps;
+        return constrain(request->arg("speed").toInt(), 50, 3000);
+    }
+}
+
 CommandHandlingPhase::CommandHandlingPhase(Movement* movement) {
     this->movement = movement;
+}
+
+bool CommandHandlingPhase::isJogKeepAlive(AsyncWebServerRequest *request, Movement *movement) {
+    const String command = request->arg("command");
+    const int speed = parseJogSpeed(request);
+    if (command == "l-ret") return movement->isJogging(true, -1, speed);
+    if (command == "l-ext") return movement->isJogging(true, 1, speed);
+    if (command == "r-ret") return movement->isJogging(false, -1, speed);
+    if (command == "r-ext") return movement->isJogging(false, 1, speed);
+    if (command == "b-ret") return movement->isJogging(true, -1, speed) && movement->isJogging(false, -1, speed);
+    if (command == "b-ext") return movement->isJogging(true, 1, speed) && movement->isJogging(false, 1, speed);
+    return false;
 }
 
 void CommandHandlingPhase::handleCommand(AsyncWebServerRequest *request) {
     auto command = request->arg("command");
     // Optional jog speed in steps/s, for diagnosis (default: the drawing speed).
-    int speed = printSpeedSteps;
-    if (request->hasArg("speed")) {
-        speed = constrain(request->arg("speed").toInt(), 50, 3000);
-    }
+    const int speed = parseJogSpeed(request);
     if (command == "l-ret")
     {
         movement->leftStepper(-1, speed);

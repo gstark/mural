@@ -1,11 +1,5 @@
 import { useEffect, useState } from 'react'
 import {
-  leftRetractDown,
-  leftExtendDown,
-  leftStop,
-  rightRetractDown,
-  rightExtendDown,
-  rightStop,
   setServo,
   penTo,
   estepsCalibration,
@@ -15,30 +9,32 @@ import {
 import { showAlert } from './AlertModal'
 import type { PenPosition } from '../types'
 import { Button } from './Button'
-import { SpeedSelector, DEFAULT_JOG_SPEED } from './SpeedSelector'
+import { SpeedSelector } from './SpeedSelector'
+import { useBeltJog, type JogDir } from '../hooks/useBeltJog'
 
 interface ToolsModalProps {
   isOpen: boolean
   onClose: () => void
 }
 
+function toJogDir(value: number): JogDir {
+  if (value <= -1) return -1
+  if (value >= 1) return 1
+  return 0
+}
+
 export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
-  const [leftMotor, setLeftMotor] = useState(0)
-  const [rightMotor, setRightMotor] = useState(0)
-  const [speed, setSpeed] = useState(DEFAULT_JOG_SPEED)
+  const {
+    leftDir: leftMotor,
+    rightDir: rightMotor,
+    speed,
+    setLeft,
+    setRight,
+    setSpeed: handleSpeed,
+  } = useBeltJog(isOpen)
   const [extendDistance, setExtendDistance] = useState(1000)
   const [pulleyDiameter, setPulleyDiameterInput] = useState('')
   const [penLift, setPenLift] = useState(false)
-
-  // Stop motors when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      leftStop()
-      rightStop()
-      setLeftMotor(0)
-      setRightMotor(0)
-    }
-  }, [isOpen])
 
   // Load the current pulley diameter whenever the modal is opened
   useEffect(() => {
@@ -65,33 +61,12 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
     setPulleyDiameter(parsed)
   }
 
-  function driveLeft(v: number, steps: number) {
-    if (v <= -1) leftRetractDown(steps)
-    else if (v >= 1) leftExtendDown(steps)
-    else leftStop()
-  }
-
-  function driveRight(v: number, steps: number) {
-    if (v <= -1) rightRetractDown(steps)
-    else if (v >= 1) rightExtendDown(steps)
-    else rightStop()
-  }
-
   function handleLeftMotor(v: number) {
-    setLeftMotor(v)
-    driveLeft(v, speed)
+    setLeft(toJogDir(v))
   }
 
   function handleRightMotor(v: number) {
-    setRightMotor(v)
-    driveRight(v, speed)
-  }
-
-  // A running motor switches to the new speed at once.
-  function handleSpeed(steps: number) {
-    setSpeed(steps)
-    if (leftMotor !== 0) driveLeft(leftMotor, steps)
-    if (rightMotor !== 0) driveRight(rightMotor, steps)
+    setRight(toJogDir(v))
   }
 
   async function handleEstepsCalibration() {

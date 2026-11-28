@@ -8,5 +8,7 @@ class CommandHandlingPhase : public NotSupportedPhase {
     public:
     CommandHandlingPhase(Movement* movement);
     void handleCommand(AsyncWebServerRequest *request);
+    // True when the request repeats a jog that already runs at the same direction and speed.
+    static bool isJogKeepAlive(AsyncWebServerRequest *request, Movement *movement);
 };
 #endif

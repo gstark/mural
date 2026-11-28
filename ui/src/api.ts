@@ -27,23 +27,41 @@ export class ApiError extends Error {
   }
 }
 
-async function post<T = BackendState>(url: string, body: Record<string, unknown> = {}): Promise<T> {
+export interface MotorCommandOptions {
+  /** Skip the success entry in the debug log, for periodic keep-alives. */
+  silent?: boolean
+  /** Abort the request if the board does not answer within this time [ms]. */
+  timeoutMs?: number
+}
+
+async function post<T = BackendState>(
+  url: string,
+  body: Record<string, unknown> = {},
+  options?: MotorCommandOptions,
+): Promise<T> {
   const params = new URLSearchParams(body as Record<string, string>).toString()
+  const abort = options?.timeoutMs !== undefined ? new AbortController() : undefined
+  const timer = abort ? setTimeout(() => abort.abort(), options!.timeoutMs) : undefined
   let res: Response
   try {
     res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: params,
+      signal: abort?.signal,
     })
   } catch (e) {
     addDebugEntry('ui', `POST ${url} ${params} -> network error: ${e instanceof Error ? e.message : String(e)}`)
     reportTrouble()
     throw e
+  } finally {
+    if (timer !== undefined) clearTimeout(timer)
   }
   noteAlive()
   const text = await res.text()
-  addDebugEntry('ui', `POST ${url}${params ? ' ' + params : ''} -> ${res.status} ${text.slice(0, 120)}`)
+  if (!options?.silent || !res.ok) {
+    addDebugEntry('ui', `POST ${url}${params ? ' ' + params : ''} -> ${res.status} ${text.slice(0, 120)}`)
+  }
   if (!res.ok) throw new ApiError(res.status, text || `${url} failed: ${res.status}`)
   try {
     return JSON.parse(text) as T
@@ -113,8 +131,12 @@ export const estepsCalibration = (distanceMm: number): Promise<void> =>
   post<void>('/estepsCalibration', { distance: String(distanceMm) })
 
 // speed: optional jog speed in steps/s (the firmware defaults to the drawing speed, 650).
-export const postMotorCommand = (command: string, speed?: number): Promise<void> =>
-  post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) })
+export const postMotorCommand = (
+  command: string,
+  speed?: number,
+  options?: MotorCommandOptions,
+): Promise<void> =>
+  post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) }, options)
 
 export const run = (speed: number): Promise<{ id: number }> => post<{ id: number }>('/run', { speed: String(speed) })
 
@@ -264,13 +286,26 @@ export function downloadCommands(
 export const raiseBot = (): Promise<number> => post<number>('/command', { command: 'raise' })
 export const lowerBot = (): Promise<number> => post<number>('/command', { command: 'lower' })
 
-export const leftRetractDown = (speed?: number) => postMotorCommand('l-ret', speed)
-export const leftExtendDown = (speed?: number) => postMotorCommand('l-ext', speed)
+export const leftRetractDown = (speed?: number, options?: MotorCommandOptions) =>
+  postMotorCommand('l-ret', speed, options)
+export const leftExtendDown = (speed?: number, options?: MotorCommandOptions) =>
+  postMotorCommand('l-ext', speed, options)
 export const leftStop = () => postMotorCommand('l-0')
-export const rightRetractDown = (speed?: number) => postMotorCommand('r-ret', speed)
+export const rightRetractDown = (speed?: number, options?: MotorCommandOptions) =>
+  postMotorCommand('r-ret', speed, options)
 export const leftRetractPulse = () => postMotorCommand('l-pulse-ret')
 export const leftExtendPulse = () => postMotorCommand('l-pulse-ext')
 export const rightRetractPulse = () => postMotorCommand('r-pulse-ret')
 export const rightExtendPulse = () => postMotorCommand('r-pulse-ext')
-export const rightExtendDown = (speed?: number) => postMotorCommand('r-ext', speed)
+export const rightExtendDown = (speed?: number, options?: MotorCommandOptions) =>
+  postMotorCommand('r-ext', speed, options)
 export const rightStop = () => postMotorCommand('r-0')
+
+// Best-effort stop as the tab closes. The firmware jog timeout is the fallback.
+export function stopBeltsOnUnload() {
+  if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
+    navigator.sendBeacon('/command', new URLSearchParams({ command: 'b-0' }))
+  } else {
+    void postMotorCommand('b-0').catch(() => {})
+  }
+}
