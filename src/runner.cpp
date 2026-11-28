@@ -1,5 +1,6 @@
 #include "debuglog.h"
 #include "runner.h"
+#include "commandheader.h"
 #include "tasks/movementtask.h"
 #include "tasks/interpolatingmovementtask.h"
 #include "tasks/pentask.h"
@@ -29,31 +30,16 @@ void Runner::initTaskProvider() {
         throw std::invalid_argument("No File");
     }
 
-    // readStringUntil() removes the '\n'. toDouble() ignores a '\r' at the end.
+    // readStringUntil() removes the '\n'. parseCommandHeader() ignores a trailing '\r'.
     auto line = openedFile.readStringUntil('\n');
-    if (line.charAt(0) == 'd') {
-        totalDistance = line.substring(1).toDouble();
-        if (!std::isfinite(totalDistance) || totalDistance < 0) {
-            openedFile.close();
-            throw std::invalid_argument("bad distance");
-        }
-    } else {
-        Serial.println("Bad file - no distance");
-        openedFile.close();
-        throw std::invalid_argument("bad file");
-    }
-
     auto heightLine = openedFile.readStringUntil('\n');
-    if (heightLine.charAt(0) == 'h') {
-        height = heightLine.substring(1).toDouble();
-        if (!std::isfinite(height) || height < 0 || height > 100000) {
-            openedFile.close();
-            throw std::invalid_argument("bad height");
-        }
-    } else {
-        Serial.println("Bad file - no height");
+    try {
+        const CommandHeader header = parseCommandHeader(line.c_str(), heightLine.c_str());
+        totalDistance = header.totalDistance;
+        height = header.height;
+    } catch (const std::invalid_argument &) {
         openedFile.close();
-        throw std::invalid_argument("bad file");
+        throw;
     }
 
     Serial.println("Total distance to travel: " + String(totalDistance));
@@ -93,16 +79,18 @@ Task *Runner::getNextTask()
     if (returningHome) {
         return NULL;
     }
-    if (openedFile.available())
+    while (openedFile.available())
     {
         auto line = openedFile.readStringUntil('\n');
-        if (line.charAt(0) == 'p')
-        {
-            return new PenTask(line.charAt(1) != '1', pen);
+        const ParsedCommand cmd = parseCommandLine(line.c_str());
+        if (cmd.type == ParsedCommand::Empty) {
+            continue;
         }
-        auto x = line.substring(0, line.indexOf(" ")).toDouble();
-        auto y = line.substring(line.indexOf(" ") + 1).toDouble();
-        targetPosition = Movement::Point(x, y);
+        if (cmd.type == ParsedCommand::Pen)
+        {
+            return new PenTask(cmd.penUp, pen);
+        }
+        targetPosition = Movement::Point(cmd.x, cmd.y);
         return new InterpolatingMovementTask(movement, targetPosition, speed);
     }
     // All commands are done: lift the pen and go home.

@@ -24,6 +24,7 @@ const GAMMA_DONE = 0.25 * DEG
 
 export interface Geometry {
   topDistance: number
+  midPulleyToWall: number
   /** [mm] q: offset of each belt tangent point from its pulley center, in x and in y. */
   q: number
   /** [mm] distance between the tangent points. */
@@ -39,11 +40,16 @@ export interface Geometry {
   width: number
 }
 
-export function makeGeometry(topDistance: number, pulleyDiameter = DEFAULT_PULLEY_DIAMETER): Geometry {
+export function makeGeometry(
+  topDistance: number,
+  pulleyDiameter = DEFAULT_PULLEY_DIAMETER,
+  midPulleyToWall = MID_PULLEY_TO_WALL,
+): Geometry {
   const q = pulleyDiameter / (2 * Math.SQRT2)
   const offsetX = SAFE_X_FRACTION * topDistance
   return {
     topDistance,
+    midPulleyToWall,
     q,
     dt: PULLEY_AXIS_DISTANCE - 2 * q,
     dp: q,
@@ -120,8 +126,8 @@ export function beltLengths(g: Geometry, x: number, y: number, lastGamma: number
   const t = tangentPoints(g, fx, fy, gamma)
   const leftFlat = Math.hypot(t.lx, t.ly)
   const rightFlat = Math.hypot(g.topDistance - t.rx, t.ry)
-  const left = Math.hypot(leftFlat, MID_PULLEY_TO_WALL) / (1 + BELT_ELONGATION * fL)
-  const right = Math.hypot(rightFlat, MID_PULLEY_TO_WALL) / (1 + BELT_ELONGATION * fR)
+  const left = Math.hypot(leftFlat, g.midPulleyToWall) / (1 + BELT_ELONGATION * fL)
+  const right = Math.hypot(rightFlat, g.midPulleyToWall) / (1 + BELT_ELONGATION * fR)
   return {
     left: Math.trunc((left / g.circumference) * STEPS_PER_ROTATION),
     right: Math.trunc((right / g.circumference) * STEPS_PER_ROTATION),
