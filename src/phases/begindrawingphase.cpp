@@ -13,13 +13,16 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
     }
     // The web server stays on, so the page can show the drawing. From here the server reports and
     // takes pause, resume and stop: main.cpp refuses every other request while the runner runs.
+    uint32_t id = 0;
     try {
-        runner->start(speed);
+        id = runner->start(speed);
     } catch (const std::exception &e) {
         request->send(400, "text/plain", String("Cannot start the drawing: ") + e.what());
         return;
     }
-    request->send(200, "text/plain", "OK");
+    char body[32];
+    snprintf(body, sizeof(body), "{\"id\":%lu}", (unsigned long)id);
+    request->send(200, "application/json", body);
 }
 
 void BeginDrawingPhase::doneWithPhase(AsyncWebServerRequest *request) {

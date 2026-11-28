@@ -1,29 +1,38 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ProgressBar } from '../components/ProgressBar'
 import { showErrorAlert } from '../components/AlertModal'
-import { pauseDrawing, resumeDrawing, stopDrawing } from '../api'
+import { ApiError, pauseDrawing, resumeDrawing, stopDrawing } from '../api'
+import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
 
 interface Props {
+  /** Board-issued ID of the drawing to follow, or null until the first /getState or status. */
+  drawingId: number | null
   /** Mural is at home after the drawing: go on to the next drawing. Resolves when that is done or failed. */
-  onContinue: () => Promise<void>
+  onContinue: (drawingId: number | null) => Promise<void>
 }
 
 // Shows what the board reports while it draws, with pause, resume and stop.
-export function DrawingBeganScreen({ onContinue }: Props) {
-  const view = useDrawingStatus()
+export function DrawingBeganScreen({ drawingId, onContinue }: Props) {
+  const view = useDrawingStatus(drawingId)
   const { status, end } = view
+  const resync = useConnectionResync()
+  const initialResync = useRef(resync)
   // The request that waits for its answer. The status from the board then shows the result.
   const [sending, setSending] = useState(false)
   // One continue at a time: a second answer would clear the drawing that the first one opened.
   const [continuing, setContinuing] = useState(false)
 
+  useEffect(() => {
+    if (resync !== initialResync.current) void checkEnded()
+  }, [resync])
+
   async function handleContinue() {
     setContinuing(true)
     try {
-      await onContinue()
+      await onContinue(view.drawingId)
     } finally {
       setContinuing(false)
     }
@@ -34,8 +43,8 @@ export function DrawingBeganScreen({ onContinue }: Props) {
     try {
       await request()
     } catch (e) {
-      // 409: no drawing runs. It ended, and this page missed the 'done' event.
-      if (e instanceof Error && e.message === 'No drawing runs') void checkEnded()
+      // 409: no drawing runs, or another drawing runs. This drawing ended, and this page missed it.
+      if (e instanceof ApiError && e.status === 409) void checkEnded()
       // showErrorAlert never resolves, so do not await it.
       else void showErrorAlert(e instanceof Error ? e.message : 'Mural did not answer')
     } finally {
@@ -44,8 +53,10 @@ export function DrawingBeganScreen({ onContinue }: Props) {
   }
 
   function handleStop() {
+    if (!status) return
+    const id = status.id
     if (!window.confirm('Stop the drawing? Mural lifts the pen and goes home. You cannot continue this drawing.')) return
-    void send(stopDrawing)
+    void send(() => stopDrawing(id))
   }
 
   if (end) {
@@ -54,6 +65,8 @@ export function DrawingBeganScreen({ onContinue }: Props) {
         <p className="text-muted leading-relaxed max-w-[60ch]">
           {'restarted' in end ? (
             'Mural restarted during the drawing and lost its position. Home it again before the next drawing.'
+          ) : 'ended' in end ? (
+            'Another drawing started after this one, so this page cannot show how it ended.'
           ) : (
             <>
               {end.error && <>Mural could not make a move ({end.error}). </>}
@@ -64,7 +77,7 @@ export function DrawingBeganScreen({ onContinue }: Props) {
           )}
         </p>
         <Button onClick={() => void handleContinue()} disabled={continuing}>
-          {'restarted' in end ? 'Home Mural again' : 'Choose the next drawing'}
+          {'restarted' in end ? 'Home Mural again' : 'ended' in end ? 'Continue' : 'Choose the next drawing'}
         </Button>
       </Card>
     )
@@ -91,11 +104,11 @@ export function DrawingBeganScreen({ onContinue }: Props) {
           {!returningHome && (
             <div className="flex gap-3">
               {paused ? (
-                <Button onClick={() => void send(resumeDrawing)} disabled={sending}>
+                <Button onClick={() => void send(() => resumeDrawing(status.id))} disabled={sending}>
                   Resume
                 </Button>
               ) : (
-                <Button variant="secondary" onClick={() => void send(pauseDrawing)} disabled={sending}>
+                <Button variant="secondary" onClick={() => void send(() => pauseDrawing(status.id))} disabled={sending}>
                   Pause
                 </Button>
               )}
@@ -124,6 +137,7 @@ export function DrawingBeganScreen({ onContinue }: Props) {
 
 function endTitle(end: ViewEnd): string {
   if ('restarted' in end) return 'Mural restarted'
+  if ('ended' in end) return 'This drawing ended'
   if (!end.stopped) return 'The drawing is finished'
   return end.error ? 'The drawing stopped' : 'You stopped the drawing'
 }

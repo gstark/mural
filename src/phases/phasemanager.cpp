@@ -81,6 +81,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     Phase *phase = getCurrentPhase();
     auto currentPhase = phase->getName();
     const bool drawing = running && phase == beginDrawingPhase;
+    const uint32_t drawingId = runner->getDrawingId();
     auto moving = movement->isMoving();
     auto startedHoming = movement->hasStartedHoming();
     auto homePosition = movement->getHomeCoordinates();
@@ -105,9 +106,12 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
     root["drawing"] = drawing;   // the page then shows the drawing status
-    if (!drawing && runner->hasLastResult()) {
+    if (drawing) {
+        root["drawingId"] = drawingId;
+    } else if (runner->hasLastResult()) {
         // For a page that missed the 'done' event of the last drawing.
         JsonObject &last = root.createNestedObject("lastDrawing");
+        last["id"] = drawingId;
         last["stopped"] = runner->lastStoppedEarly();
         last["atHome"] = runner->lastReachedHome();
         if (!runner->lastError().isEmpty()) last["error"] = runner->lastError();

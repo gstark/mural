@@ -6,6 +6,7 @@
 #include "pen.h"
 #include "display.h"
 #include "SD.h"
+#include <esp_system.h>
 #include <stdexcept>
 #include <cmath>
 #include <algorithm>
@@ -16,6 +17,7 @@ Runner::Runner(Movement *movement, Pen *pen, Display *display) {
     this->movement = movement;
     this->pen = pen;
     this->display = display;
+    nextDrawingId = esp_random();
 }
 
 void Runner::initTaskProvider() {
@@ -60,9 +62,13 @@ void Runner::initTaskProvider() {
     progress = -1; // so 0% appears right away
 }
 
-void Runner::start(int speed) {
+uint32_t Runner::start(int speed) {
     this->speed = speed;
     initTaskProvider();
+    uint32_t id = nextDrawingId + 1;
+    if (id == 0) id = 1;
+    nextDrawingId = id;
+    drawingId = id;
     pauseRequested = false;
     stopRequested = false;
     paused = false;
@@ -73,8 +79,9 @@ void Runner::start(int speed) {
     lastAtHome = true;
     currentTask = NULL;
     movement->setVerbose(false);   // one log line per segment would slow the stepping
-    dlog("Drawing started at %d steps/s", speed);
+    dlog("Drawing %lu started at %d steps/s", (unsigned long)id, speed);
     stopped = false;
+    return id;
 }
 
 Task *Runner::homeTask() {
@@ -131,10 +138,13 @@ void Runner::finish(bool atHome) {
     lastAtHome = atHome;
     hasResult = true;   // last: a /getState that sees it also sees the values above
     movement->setVerbose(true);
-    dlog("Drawing %s, Mural is %s", stoppedEarly ? "stopped" : "finished", atHome ? "at home" : "not at home");
+    const uint32_t finishedId = drawingId.load();
+    const bool wasStopped = stoppedEarly;
+    const String finishError = error;
+    dlog("Drawing %lu %s, Mural is %s", (unsigned long)finishedId, wasStopped ? "stopped" : "finished", atHome ? "at home" : "not at home");
     if (beforeIdle) beforeIdle();
     stopped = true;
-    if (onFinished) onFinished(stoppedEarly, atHome, error);
+    if (onFinished) onFinished(finishedId, wasStopped, atHome, finishError);
 }
 
 void Runner::run()

@@ -21,6 +21,8 @@
 #include "library.h"
 #include "places.h"
 #include "ArduinoJson.h"
+#include <cerrno>
+#include <cstdint>
 
 AsyncWebServer server(80);
 // Server-sent events: the board sends the drawing status to every open web page. The page sends
@@ -48,12 +50,34 @@ void showReadyScreen() {
 
 void logRequest(AsyncWebServerRequest *request);
 
-// Pause, resume and stop answer 409 when no drawing runs. The page then reads /getState: the
-// drawing ended, and it missed the 'done' event.
+// Reads a positive 32-bit decimal ID. Returns false for an empty, non-numeric, zero or too large value.
+bool parseDrawingId(const String &raw, uint32_t &out) {
+    if (raw.isEmpty()) return false;
+    const char *s = raw.c_str();
+    if (*s < '0' || *s > '9') return false;
+    errno = 0;
+    char *end = nullptr;
+    unsigned long v = strtoul(s, &end, 10);
+    if (errno != 0 || end == s || *end != '\0' || v == 0 || v > UINT32_MAX) return false;
+    out = (uint32_t)v;
+    return true;
+}
+
+// Pause, resume and stop take the drawing ID and answer 409 when no drawing runs or another drawing
+// runs. A stale page then reads /getState instead of acting on someone else's drawing.
 void handleDrawingControl(AsyncWebServerRequest *request, void (Runner::*action)()) {
     logRequest(request);
+    uint32_t id = 0;
+    if (!parseDrawingId(request->arg("id"), id)) {
+        request->send(400, "text/plain", "Missing or invalid drawing ID");
+        return;
+    }
     if (!runner->isRunning()) {
         request->send(409, "text/plain", "No drawing runs");
+        return;
+    }
+    if (id != runner->getDrawingId()) {
+        request->send(409, "text/plain", "Another drawing runs");
         return;
     }
     (runner->*action)();
@@ -86,9 +110,9 @@ void publishDrawingStatus() {
     lastMs = now;
     if (events.count() == 0) return;   // after the time check: count() takes a lock, and loop() makes the steps
     const Movement::DebugSnapshot m = movement->debugSnapshot();
-    char json[224];
-    snprintf(json, sizeof(json), "{\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f,\"paused\":%s,\"returningHome\":%s}",
-             runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight(),
+    char json[256];
+    snprintf(json, sizeof(json), "{\"id\":%lu,\"progress\":%d,\"x\":%.1f,\"y\":%.1f,\"penDown\":%s,\"width\":%.1f,\"height\":%.1f,\"paused\":%s,\"returningHome\":%s}",
+             (unsigned long)runner->getDrawingId(), runner->getProgress(), m.x, m.y, pen->isDown() ? "true" : "false", movement->getWidth(), runner->getHeight(),
              runner->isPaused() ? "true" : "false", runner->isReturningHome() ? "true" : "false");
     events.send(json, "drawing", now);
 }
@@ -265,10 +289,11 @@ void setup()
         phaseManager->setCommandsReady(false);
         phaseManager->setPhase(PhaseManager::SvgSelect);
     };
-    runner->onFinished = [](bool stoppedEarly, bool atHome, const String &error) {
+    runner->onFinished = [](uint32_t id, bool stoppedEarly, bool atHome, const String &error) {
         showReadyScreen();
         DynamicJsonBuffer jsonBuffer;
         JsonObject &root = jsonBuffer.createObject();
+        root["id"] = id;
         root["done"] = true;
         root["stopped"] = stoppedEarly;
         root["atHome"] = atHome;

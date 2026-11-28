@@ -58,9 +58,10 @@ export default function App() {
   const [quickDraw, setQuickDraw] = useState(false)
   // What the person is typing on the distance step, so the wall diagram follows it
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
-  // This page shows a drawing until the user chooses the next one. A resync after the drawing
-  // ended must not leave the drawing screen: it shows how the drawing ended.
-  const [followingDrawing, setFollowingDrawing] = useState(false)
+  // This page shows one drawing until the user continues from its end card. A resync after the
+  // drawing ended must not leave the drawing screen or switch it to another drawing.
+  const [followedDrawing, setFollowedDrawing] = useState<{ id: number | null } | null>(null)
+  const followedDrawingRef = useRef<{ id: number | null } | null>(null)
   // A new key gives the drawing screen a new status listener for the next drawing, also on a page
   // that never left that screen.
   const [drawingScreenKey, setDrawingScreenKey] = useState(0)
@@ -72,7 +73,7 @@ export default function App() {
 
   function resolvePhase(requested: UiPhase | null): UiPhase {
     if (!backendState) return 'loading'
-    if (followingDrawing) return 'DrawingBegan'
+    if (followedDrawing) return 'DrawingBegan'
     const entry = entryPhase(backendState.phase, backendState.drawing)
     // While Mural draws, no other screen of the step can do anything.
     if (backendState.drawing) return entry
@@ -119,6 +120,10 @@ export default function App() {
   const resync = useConnectionResync()
   // The board step that this page last saw, for the comparison after a reconnect.
   const boardPhase = useRef<BackendState['phase'] | null>(null)
+  // Goes up on every state transition so a late resync /getState answer is dropped.
+  const stateVersion = useRef(0)
+  // Drawing IDs this page already dismissed: a late /getState must not open them again.
+  const dismissedDrawingIds = useRef(new Set<number>())
   const content = useRef<HTMLDivElement>(null)
 
   useEffect(() => startConnectionMonitor(), [])
@@ -127,18 +132,25 @@ export default function App() {
     boardPhase.current = backendState?.phase ?? null
   }, [backendState])
 
-  // Also after a reload in the middle of a drawing.
   useEffect(() => {
-    if (backendState?.drawing) setFollowingDrawing(true)
-  }, [backendState?.drawing])
+    followedDrawingRef.current = followedDrawing
+  }, [followedDrawing])
 
   // Reads the board state when the page opens, and again each time the board comes back or
   // restarts (resync): the board can then be at another step.
   useEffect(() => {
+    const version = ++stateVersion.current
     getState()
       .then((s) => {
+        if (version !== stateVersion.current) return
         if (!s?.phase) throw new Error('No backend')
-        if (boardPhase.current !== null && boardPhase.current !== s.phase) {
+        if (s.drawing && s.drawingId !== undefined && dismissedDrawingIds.current.has(s.drawingId)) return
+        if (s.drawing && followedDrawingRef.current === null) {
+          const next = { id: s.drawingId ?? null }
+          followedDrawingRef.current = next
+          setFollowedDrawing(next)
+        }
+        if (followedDrawingRef.current === null && boardPhase.current !== null && boardPhase.current !== s.phase) {
           handleStateUpdate(s)
         } else {
           // No navigation: a reload keeps its route when the board is still at that step.
@@ -146,7 +158,7 @@ export default function App() {
         }
       })
       .catch(() => {
-        if (boardPhase.current !== null) return
+        if (version !== stateVersion.current || boardPhase.current !== null) return
         if (import.meta.env.DEV) {
           const mock = { phase: 'SvgSelect' as const, topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25 }
           enableMockMode(mock)
@@ -160,12 +172,18 @@ export default function App() {
   }, [resync])
 
   function handleStateUpdate(s: BackendState) {
+    stateVersion.current++
+    if (s.drawing && followedDrawingRef.current === null) {
+      const next = { id: s.drawingId ?? null }
+      followedDrawingRef.current = next
+      setFollowedDrawing(next)
+    }
     setBackendState(s)
     setUiPhase(entryPhase(s.phase, s.drawing))
   }
 
   // Mural is at home after a drawing, and the board is at the drawing step again.
-  async function handleDrawingDone() {
+  async function handleDrawingDone(dismissedId: number | null) {
     // Read the board first: without an answer the page stays on the end card, and the button
     // works again.
     let s: BackendState
@@ -175,10 +193,14 @@ export default function App() {
       await showAlert(e instanceof Error ? e.message : 'Failed to retrieve state')
       return
     }
+    const id = dismissedId ?? followedDrawingRef.current?.id ?? null
+    if (id !== null) dismissedDrawingIds.current.add(id)
     // The next drawing starts from the choice of the input. Nothing of this one stays, so an old
     // route cannot upload it again.
     // Another page can have started the next drawing: then follow that one.
-    setFollowingDrawing(Boolean(s.drawing))
+    const next = s.drawing ? { id: s.drawingId ?? null } : null
+    followedDrawingRef.current = next
+    setFollowedDrawing(next)
     setDrawingScreenKey((k) => k + 1)
     startNew()
     setSvgState(null)
@@ -320,8 +342,7 @@ export default function App() {
   }
 
   function handleUploadDone(s: BackendState) {
-    setBackendState(s)
-    setUiPhase(entryPhase(s.phase, s.drawing))
+    handleStateUpdate(s)
     saveUploadToLibrary()
   }
 
@@ -455,9 +476,13 @@ export default function App() {
         <BeginDrawingScreen
           state={backendState!}
           commands={renderedLines}
-          onBegin={() => {
+          onBegin={(drawingId) => {
             // Browser Back must not leave the drawing screen while Mural draws.
-            setFollowingDrawing(true)
+            stateVersion.current++
+            const next = { id: drawingId }
+            followedDrawingRef.current = next
+            setFollowedDrawing(next)
+            setDrawingScreenKey((k) => k + 1)
             setUiPhase('DrawingBegan')
           }}
           onReset={handleStateUpdate}
@@ -465,7 +490,13 @@ export default function App() {
       )
       break
     case 'DrawingBegan':
-      currentScreen = <DrawingBeganScreen key={drawingScreenKey} onContinue={handleDrawingDone} />
+      currentScreen = (
+        <DrawingBeganScreen
+          key={drawingScreenKey}
+          drawingId={followedDrawing?.id ?? null}
+          onContinue={handleDrawingDone}
+        />
+      )
       break
     default:
       currentScreen = (

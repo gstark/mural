@@ -19,6 +19,14 @@ export function isMockMode() { return _mockMode }
 
 // ---------------------------------------------------------------------------
 
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
 async function post<T = BackendState>(url: string, body: Record<string, unknown> = {}): Promise<T> {
   const params = new URLSearchParams(body as Record<string, string>).toString()
   let res: Response
@@ -36,7 +44,7 @@ async function post<T = BackendState>(url: string, body: Record<string, unknown>
   noteAlive()
   const text = await res.text()
   addDebugEntry('ui', `POST ${url}${params ? ' ' + params : ''} -> ${res.status} ${text.slice(0, 120)}`)
-  if (!res.ok) throw new Error(text || `${url} failed: ${res.status}`)
+  if (!res.ok) throw new ApiError(res.status, text || `${url} failed: ${res.status}`)
   try {
     return JSON.parse(text) as T
   } catch {
@@ -56,7 +64,7 @@ async function get<T = BackendState>(url: string): Promise<T> {
   const text = await res.text()
   if (!res.ok) {
     addDebugEntry('ui', `GET ${url} -> ${res.status} ${text.slice(0, 120)}`)
-    throw new Error(text || `${url} failed: ${res.status}`)
+    throw new ApiError(res.status, text || `${url} failed: ${res.status}`)
   }
   try {
     return JSON.parse(text) as T
@@ -108,13 +116,14 @@ export const estepsCalibration = (distanceMm: number): Promise<void> =>
 export const postMotorCommand = (command: string, speed?: number): Promise<void> =>
   post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) })
 
-export const run = (speed: number): Promise<void> => post<void>('/run', { speed: String(speed) })
+export const run = (speed: number): Promise<{ id: number }> => post<{ id: number }>('/run', { speed: String(speed) })
 
 // While Mural draws. The board acts on them between two moves of at most 1 mm.
-export const pauseDrawing = (): Promise<void> => post<void>('/pauseDrawing')
-export const resumeDrawing = (): Promise<void> => post<void>('/resumeDrawing')
+// Each call sends the drawing ID, so an old page cannot control another drawing.
+export const pauseDrawing = (id: number): Promise<void> => post<void>('/pauseDrawing', { id: String(id) })
+export const resumeDrawing = (id: number): Promise<void> => post<void>('/resumeDrawing', { id: String(id) })
 /** Lifts the pen and goes home. Mural keeps its position for the next drawing. */
-export const stopDrawing = (): Promise<void> => post<void>('/stopDrawing')
+export const stopDrawing = (id: number): Promise<void> => post<void>('/stopDrawing', { id: String(id) })
 
 const UPLOAD_CHUNK_SIZE = 32 * 1024
 const UPLOAD_MAX_RETRIES = 3

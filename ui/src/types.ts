@@ -8,6 +8,8 @@ export type Phase =
 
 /** How a drawing ended. */
 export interface DrawingEnd {
+  /** Board-issued ID of the drawing. */
+  id: number
   /** The drawing did not finish: someone stopped it, or Mural could not make a move. */
   stopped: boolean
   /** False when the move to the home position failed. */
@@ -30,6 +32,8 @@ export interface BackendState {
   homed?: boolean
   /** A drawing runs. The board then only reports, see drawingStatus.ts. */
   drawing?: boolean
+  /** Board-issued ID of the drawing that runs. Absent when no drawing runs. */
+  drawingId?: number
   /** How the last drawing ended, while no drawing runs. Absent before the first drawing. */
   lastDrawing?: DrawingEnd
   freeKb?: number

@@ -6,6 +6,7 @@
 #include "display.h"
 #include "SD.h"
 #include <atomic>
+#include <cstdint>
 #include <functional>
 class Runner {
     private:
@@ -19,6 +20,10 @@ class Runner {
     void finish(bool atHome);
     Task* currentTask;
     std::atomic<bool> stopped{true};
+    // Seeded randomly at boot and incremented on each start(), skipping 0, so a page from before
+    // a restart or from an earlier drawing cannot match a newer one.
+    uint32_t nextDrawingId = 0;
+    std::atomic<uint32_t> drawingId{0};
     File openedFile;
     double totalDistance;
     double height = 0;
@@ -40,9 +45,9 @@ class Runner {
     bool lastAtHome = true;
     public:
     Runner(Movement *movement, Pen *pen, Display *display);
-    // Reads the header of /commands. Throws std::invalid_argument for a missing or bad file.
-    // run() makes the first move, so the motors only start from loop().
-    void start(int speed);
+    // Reads the header of /commands and assigns a new drawing ID. Throws std::invalid_argument for
+    // a missing or bad file. run() makes the first move, so the motors only start from loop().
+    uint32_t start(int speed);
     void run();
     void pause() { pauseRequested = true; }
     void resume() { pauseRequested = false; }
@@ -51,6 +56,7 @@ class Runner {
     bool isRunning() { return !stopped; }
     bool isPaused() { return paused; }
     bool isReturningHome() { return returningHome; }
+    uint32_t getDrawingId() { return drawingId; }
     int getProgress() { return progress < 0 ? 0 : progress; }   // percent of the travel
     double getHeight() { return height; }                       // height of the drawing in mm, from the file
     // Set before beforeIdle runs, so a /getState in the phase after BeginDrawing always has it.
@@ -64,6 +70,6 @@ class Runner {
     // error. atHome: false when the move home failed. error: why a move failed; empty when every
     // move worked, after a finish or a stop.
     std::function<void()> beforeIdle;
-    std::function<void(bool stoppedEarly, bool atHome, const String &error)> onFinished;
+    std::function<void(uint32_t id, bool stoppedEarly, bool atHome, const String &error)> onFinished;
 };
 #endif
