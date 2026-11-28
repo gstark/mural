@@ -2,10 +2,10 @@
 // to find a hole that slips over an M3 thumb screw head (measured 11.10 mm) used as the
 // homing stop. Each loop has a snap-off tag with its hole size.
 //
-// Source: upstream_belt_loop.stl, extracted unchanged from STLs/white parts.3mf.
+// Source: ../../upstream_belt_loop.stl (the left loop), extracted unchanged from STLs/white parts.3mf.
 // Upstream: 15 mm wide ring, 1.0 mm thick, 11.0 mm hole.
 //
-// Render: openscad -o belt_loop_test.stl belt_loop_test.scad
+// Render: openscad --backend=manifold --export-format binstl -o belt_loop_test.stl belt_loop_test.scad
 
 include <BOSL2/std.scad>
 
@@ -27,16 +27,19 @@ TEXT_H = 0.4;           // raised label height
 // Upstream loop in print position: ring flat on the bed (z = 0..1), belt tab upward,
 // hole centered at (0, HOLE_Y), ring bottom edge at y = 12.
 module upstream_loop() {
-    up(3.5) xrot(90) import("upstream_belt_loop.stl");
+    up(3.5) xrot(90) import("../../upstream_belt_loop.stl");
 }
 
 module loop(hole) {
     difference() {
         union() {
             upstream_loop();
-            // Thicker ring: the part's own footprint at ring height, extruded to RING_T.
-            // The belt tab above is straight-sided, so this does not change it.
-            linear_extrude(RING_T) projection(cut = true) down(0.5) upstream_loop();
+            // Thicker ring: the ring's footprint, extruded to RING_T. Only y > -3.5: the belt slot
+            // of the tab (y -12..-3) starts at z 1, and an extrusion over the tab would fill it.
+            linear_extrude(RING_T) intersection() {
+                projection(cut = true) down(0.5) upstream_loop();
+                translate([-20, -3.5]) square([40, 40]);
+            }
         }
         // Hole: through everything, 1 mm extra on both sides.
         translate([0, HOLE_Y, -1]) cylinder(d = hole, h = RING_T + 9);

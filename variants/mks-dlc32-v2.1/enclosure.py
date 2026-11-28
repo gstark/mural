@@ -43,7 +43,7 @@ Run:  uv run variants/mks-dlc32-v2.1/enclosure.py   (the first run downloads the
                                  upstream STEP, about 2 min; both are cached in .cache)
 
 Coordinates (upstream STEP frame): x = across the bot (pen centre at x=45), y = height away from
-the wall (bottom plate top at y=-3), z = vertical on the wall (+z = up, towards the belt pins).
+the wall (bottom plate top at y=-3), z = vertical on the wall (+z = down, away from the belt pins: the top rim is at z -134).
 
 Board placement, as on the upstream mks-dlc32 bottom: the board lies flat, 90 mm side along x
 (across the bot), 70 mm side along z, parts facing away from the wall. The DC/USB/SD edge faces the
@@ -168,6 +168,17 @@ POWER_USB_OPENING_TOP = 20.0        # y of the notch top (connectors reach y 15.
 # the PD trigger, its clamp and the OLED move up with it. The other cover values are before this raise.
 COVER_RAISE_Y = 11.5
 COVER_RAISE = 10.0
+
+# Vents in the cover plate for the 2 driver heatsinks, which have no fan. On the wall +z is down, so
+# air comes in at the slots below the heatsinks (larger z), goes up past them and out at the slots
+# above them. Each group is VENT_SLOTS slots across x, centred on a heatsink. The plate prints on the
+# bed, so the slots need no supports. Values after BASE_STRETCH. The z ranges are plain plate: no
+# rib, tube or pocket touches them on either face (checked in add_cover_vents).
+VENT_SLOT = (14.0, 2.0)             # length along x, width along z
+VENT_PITCH = 4.0                    # along z
+VENT_SLOTS = 3
+VENT_INLET_Z = -22.0                # centre of the group below the heatsinks (heatsink centres z -36.9)
+VENT_OUTLET_Z = -64.0               # centre of the group above them
 
 # The PD adapter: a frame that holds a PDC004-PD board (the smaller PD trigger that replaces the
 # purple Usb-Pwr board) in the pocket that the cover has for the old 20 x 30.35 mm board. The new PCB
@@ -372,7 +383,7 @@ IDLER_BOSS_R = 3.5                  # as the boss of the insert test. Upstream: 
 IDLER_BOSS_CHAMFER = 0.3            # the flat face is 6.4 mm, so the boss cannot touch the shield or the outer ring of the bearing
 PULLEY_FLANGE_R = 6.5               # flange and hub of the pulley (STEP)
 BOSS_PULLEY_ROOM = 0.7              # a boss stays this far from the flange and the hub
-IDLER_BOLT_R = 1.7                  # behind the insert, through the plate: the end of the M3 x 10 bolt is 0.1 mm past the pocket
+IDLER_BOLT_R = 1.7                  # behind the insert. The hole ends 4 layers below the boss pocket (y 29.9). With a 0.5 mm washer the end of the M3 x 10 bolt is at y 29.5; without it, at y 30.0, 0.1 mm past the end
 IDLER_GAP = 0.4                     # the walls stay this far from the bearing. With 0.8, the end of a new belt caught in the gap.
 IDLER_BOLT_HEAD = (3.5, 3.5)        # radius and height of the bolt head with a washer, below the bearing
 TUNNEL_X = (95.5, 118.4)            # from the pulley to 0.5 mm before the side wall
@@ -439,7 +450,7 @@ BASE_STRETCH = 10.0
 # end of the body, ball 0.100 above the flange. The drawing shows a steel unit, so the pocket has
 # 3 crush ribs and spare depth.
 # A roller goes in from the wall side, and the wall pushes it onto the seat of its flange. Its body
-# needs a boss inside the case, and there are only 3 mm under the board. So 2 rollers are under the
+# needs a boss inside the case, and there are only 6 mm under the board. So 2 rollers are under the
 # motors, and 2 are on a strip of plate below the cover, BASE_EXTENSION long. The hang simulation
 # (experiments/hang_sim, cases/rollers.txt) needs rollers near the lower edge: with all of them in
 # the upper half the bot rocks, and the pen distance changes by 0.6 mm.
@@ -1339,6 +1350,31 @@ def modify_cover(cover):
     return parts[0]
 
 
+def heatsink_centres_x():
+    """x of each used driver heatsink in the Mural frame (the board STEP x + BOARD_L)."""
+    return [BOARD_X0 + BOARD_L + sum(DRIVER_SOCKETS_XS[s]) / 2 for s in USED_SOCKETS]
+
+
+def add_cover_vents(cover):
+    """Convection slots through the cover plate, below and above each driver heatsink. Call it after
+    BASE_STRETCH. Each slot must cut only the plate: a slot that also cut a rib or a tube would remove
+    more than its plate volume."""
+    py0, py1 = (y + COVER_RAISE for y in COVER_PLATE_Y)
+    length, width = VENT_SLOT
+    slots = []
+    for xc in heatsink_centres_x():
+        for zc in (VENT_INLET_Z, VENT_OUTLET_Z):
+            for i in range(VENT_SLOTS):
+                z = zc + (i - (VENT_SLOTS - 1) / 2) * VENT_PITCH
+                slots.append(box(xc - length / 2, py0 - 0.01, z - width / 2, xc + length / 2, py1 + 0.01, z + width / 2))
+    plate_only = length * width * (py1 - py0)
+    for slot in slots:
+        removed = volume(common(cover, slot))
+        if abs(removed - plate_only) > 0.05:
+            raise SystemExit(f"cover vent at {bbox(slot)}: cuts {removed:.2f} mm3, the plate alone is {plate_only:.2f} mm3")
+    return cut(cover, fuse_many(slots))
+
+
 def place_others(others):
     """Upstream components to clear, moved like the part they're mounted on."""
     keep = []
@@ -1498,6 +1534,7 @@ def main():
     print("Making the base longer...")
     new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
     new_cover = stretch(new_cover, 2, BASE_STRETCH_Z, BASE_STRETCH)
+    new_cover = add_cover_vents(new_cover)
     for s in comps:
         if bbox(s)[2] < BASE_STRETCH_Z - 0.01 < BASE_STRETCH_Z + 0.01 < bbox(s)[5]:
             raise SystemExit(f"a component crosses the stretch plane: z {bbox(s)[2]:.1f}..{bbox(s)[5]:.1f}")
