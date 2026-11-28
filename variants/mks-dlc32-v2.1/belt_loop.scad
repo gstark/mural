@@ -26,8 +26,13 @@ module upstream_loop() {
     up(3.5) xrot(90) import("upstream_belt_loop.stl");
 }
 
+// The imported bed face lands at z 0.000002, not 0, after the transform. A cut at BED_CUT puts the
+// bed faces of the upstream part and of the ring extrusion on one plane: without it, the STL has
+// vertex pairs 0.000002 mm apart, and a slicer that merges close vertices finds 72 bad edges.
+BED_CUT = 0.01;
+
 module loop() {
-    difference() {
+    down(BED_CUT) difference() {
         union() {
             upstream_loop();
             // Thicker ring: the footprint of the ring, extruded to RING_T. Only y > RING_Y0: the belt
@@ -38,6 +43,7 @@ module loop() {
             }
         }
         translate([0, HOLE_Y, -1]) cylinder(d = HOLE, h = RING_T + 9);
+        translate([-50, -50, -1]) cube([100, 100, 1 + BED_CUT]);
     }
 }
 
