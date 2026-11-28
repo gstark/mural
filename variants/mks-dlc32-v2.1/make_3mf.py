@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#   "bambu3mf @ git+https://github.com/gstark/bambu3mf",
+#   "bambu3mf>=0.1.0",
 # ]
 # ///
 """Build output/3mf/mural-dlc32-v2.1.3mf: one Bambu Studio project with every part this variant prints.

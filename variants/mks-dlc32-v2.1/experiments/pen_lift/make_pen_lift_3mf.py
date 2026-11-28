@@ -1,7 +1,7 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#   "bambu3mf @ git+https://github.com/gstark/bambu3mf",
+#   "bambu3mf>=0.1.0",
 # ]
 # ///
 """Build pen_lift.3mf: the horn-lift test rig, the new pen holder and the stand for the rig.

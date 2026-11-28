@@ -134,6 +134,14 @@ COVER_SHORTEN_DZ = 1.8
 # with a 3.6 mm hole from y 0.25. The lower pair moves 6.2 mm up from where the widening puts it.
 CORNER_SCREWS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
 COVER_TUBE_R, COVER_TUBE_Y = 5.0, (0.25, 27.3)   # tube below the cover plate (inner face y 27.3)
+# The end of a tube is at y 0. A cut that started at y 0.15 left a skin 0.15 mm thick and thin walls
+# where the lower tubes were, and the base stretch made them 10 mm longer.
+COVER_TUBE_END_Y = 0.0
+# The old tube is taken out with a cylinder 0.1 mm larger than the tube. Its axis is 0.018 mm from the
+# screw position (see COVER_HEAD_HOLE_R), so a cut of 5.0 left a crescent of the tube wall up to
+# 0.036 mm thick, a sheet from y 0 to the plate. The tube that moves is taken at 5.0: at 5.1 its new
+# place goes 0.1 mm below BASE_STRETCH_Z, and the stretch makes that a sheet 10 mm long.
+COVER_TUBE_CUT_R = COVER_TUBE_R + 0.1
 # The hole for the screw head in the plate above a moved tube. The bore of the tube is 3.0, and its
 # axis in the STEP is 0.018 mm from the screw position that the move uses. A hole of 3.0 left a
 # crescent of face 0.004 mm wide between the 2 circles. That face got no triangles, so the STL had
@@ -145,6 +153,9 @@ PCB_CLEARANCE = 0.5                 # cover material is cleared around the PCB u
 # controller's ports; the STEP bottom filled it with a port block. The mks-dlc32 bottom has no block,
 # so the wall's section just above the window is extruded down over it. Values before the widening.
 COVER_WINDOW = (-2.5, 1.5, -64.5, -30.0, 10.0)   # x0, x1, z0, z1 (section plane), y top
+# Above that window, the STEP cover has a wedge on the inner face of the left wall: x -8 to 0.8 after
+# the widening, from y 9.94 up to y 18. It holds nothing here, so it is cut away: x0, x1, y0, y1, z0, z1.
+COVER_LEDGE = (-8.0, 1.5, 9.0, 20.0, -63.7, -29.9)
 # Notch in the top wall at the board's DC/USB edge. The PD trigger's barrel lead leaves the case
 # through it and plugs into the DC jack from outside. The notch is open at the wall's lower edge.
 TOP_WALL_Z = (7.2, 11.2)            # cut range through the top wall (inner face z 7.7, outer 10.7)
@@ -1301,14 +1312,15 @@ def modify_cover(cover):
     if not faces:
         raise SystemExit("cover: no wall section found above the old port window")
     c = fuse_many([c] + faces)
+    c = cut(c, box(*(COVER_LEDGE[i] for i in (0, 2, 4, 1, 3, 5))))
     # The lower screw tubes: the widening put them at the new x, 6.2 mm below the new screws.
     r = COVER_TUBE_R
     ty0, ty1 = COVER_TUBE_Y
     py0, py1 = COVER_PLATE_Y
     for x, z in CORNER_SCREWS[:2]:
         z_old = z - 6.2
-        tube = common(c, ycyl(x, z_old, r, ty0 - 0.1, ty1))
-        c = cut(c, ycyl(x, z_old, r, ty0 - 0.1, ty1))
+        tube = common(c, ycyl(x, z_old, r, COVER_TUBE_END_Y, ty1))
+        c = cut(c, ycyl(x, z_old, COVER_TUBE_CUT_R, COVER_TUBE_END_Y, ty1))
         c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
         c = fuse_many([c, translate(tube, dz=z - z_old)])
         c = cut(c, ycyl(x, z, COVER_HEAD_HOLE_R, py0 - 0.5, py1 + 0.1))  # the new hole for the head
