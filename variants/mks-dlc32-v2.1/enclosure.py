@@ -18,7 +18,8 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     1.8 mm shorter at the top (COVER_SHORTEN_*), and its lower screw tubes moved to the bottom's new
     corner screws (CORNER_SCREWS). The upstream branch has no cover for this bottom.
   * Cuts a top-wall notch for the DC barrel plug and USB (POWER_USB_OPENING_*).
-  * Keeps the upstream OLED window and holder; the OLED connects to the board's I2C header J2.
+  * Moves the upstream OLED window and screen-holder bosses down (+z, OLED_SHIFT_Z) to just above
+    the PD pocket; the OLED connects to the board's I2C header J2.
   * Makes the PD adapter: a frame that holds a PDC004-PD board in the cover's pocket for the old PD
     trigger, under the upstream PD clamp (PD_*).
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
@@ -169,16 +170,24 @@ POWER_USB_OPENING_TOP = 20.0        # y of the notch top (connectors reach y 15.
 COVER_RAISE_Y = 11.5
 COVER_RAISE = 10.0
 
+# Move the OLED window, its 4 corner studs and its 2 screen-holder screw bosses down (+z) so the
+# display sits just above the PD pocket rim (z -24.06 before BASE_STRETCH). The patch (x0, x1, z0, z1)
+# is plain plate around those features; the moved lower boss ends at z -25.35 (1.29 mm clear of the rim).
+# Values before COVER_RAISE and BASE_STRETCH.
+OLED_PATCH = (24.0, 68.5, -65.5, -38.0)
+OLED_SHIFT_Z = 13.5
+
 # Vents in the cover plate for the 2 driver heatsinks, which have no fan. On the wall +z is down, so
-# air comes in at the slots below the heatsinks (larger z), goes up past them and out at the slots
-# above them. Each group is VENT_SLOTS slots across x, centred on a heatsink. The plate prints on the
-# bed, so the slots need no supports. Values after BASE_STRETCH. The z ranges are plain plate: no
-# rib, tube or pocket touches them on either face (checked in add_cover_vents).
+# air comes in at the lower slots (flanking the PD pocket symmetrically), goes up past the heatsinks
+# and out at the upper slots (centred on each heatsink). Each group is VENT_SLOTS slots across x. The
+# plate prints on the bed, so the slots need no supports. Values after BASE_STRETCH. The ranges are
+# plain plate: no rib, tube or pocket touches them on either face (checked in add_cover_vents).
 VENT_SLOT = (14.0, 2.0)             # length along x, width along z
 VENT_PITCH = 4.0                    # along z
 VENT_SLOTS = 3
-VENT_INLET_Z = -22.0                # centre of the group below the heatsinks (heatsink centres z -36.9)
-VENT_OUTLET_Z = -64.0               # centre of the group above them
+VENT_INLET_X = (16.2, 73.8)         # symmetric across cover centre x 45, flanking the PD pocket (x 32.8..57.2)
+VENT_INLET_Z = -6.0                 # centre of the lower groups beside the PD pocket (slots z -11..-1)
+VENT_OUTLET_Z = -64.0               # centre of the upper groups above the heatsinks (heatsink centres z -36.9)
 
 # The PD adapter: a frame that holds a PDC004-PD board (the smaller PD trigger that replaces the
 # purple Usb-Pwr board) in the pocket that the cover has for the old 20 x 30.35 mm board. The new PCB
@@ -1357,6 +1366,12 @@ def modify_cover(cover):
         c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
         c = fuse_many([c, translate(tube, dz=z - z_old)])
         c = cut(c, ycyl(x, z, COVER_HEAD_HOLE_R, py0 - 0.5, py1 + 0.1))  # the new hole for the head
+    # Move the OLED window, its 4 corner studs and its 2 screen-holder screw bosses down (+z) to
+    # just above the PD pocket rim. Both old and new patches sit in plain plate above BASE_STRETCH_Z.
+    ox0, ox1, oz0, oz1 = OLED_PATCH
+    oled_patch = common(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1))
+    c = cut(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1 + OLED_SHIFT_Z))
+    c = fuse_many([c, box(ox0, py0, oz0, ox1, py1, oz0 + OLED_SHIFT_Z), translate(oled_patch, dz=OLED_SHIFT_Z)])
     c = stretch(c, 1, COVER_RAISE_Y, COVER_RAISE)
     # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
     # lets the cover drop over plugged cables).
@@ -1378,17 +1393,17 @@ def heatsink_centres_x():
 
 
 def add_cover_vents(cover):
-    """Convection slots through the cover plate, below and above each driver heatsink. Call it after
-    BASE_STRETCH. Each slot must cut only the plate: a slot that also cut a rib or a tube would remove
-    more than its plate volume."""
+    """Convection slots through the cover plate: lower inlets flanking the PD pocket, and upper
+    outlets above each driver heatsink. Call it after BASE_STRETCH. Each slot must cut only the
+    plate: a slot that also cut a rib or a tube would remove more than its plate volume."""
     py0, py1 = (y + COVER_RAISE for y in COVER_PLATE_Y)
     length, width = VENT_SLOT
+    groups = [(xc, VENT_INLET_Z) for xc in VENT_INLET_X] + [(xc, VENT_OUTLET_Z) for xc in heatsink_centres_x()]
     slots = []
-    for xc in heatsink_centres_x():
-        for zc in (VENT_INLET_Z, VENT_OUTLET_Z):
-            for i in range(VENT_SLOTS):
-                z = zc + (i - (VENT_SLOTS - 1) / 2) * VENT_PITCH
-                slots.append(box(xc - length / 2, py0 - 0.01, z - width / 2, xc + length / 2, py1 + 0.01, z + width / 2))
+    for xc, zc in groups:
+        for i in range(VENT_SLOTS):
+            z = zc + (i - (VENT_SLOTS - 1) / 2) * VENT_PITCH
+            slots.append(box(xc - length / 2, py0 - 0.01, z - width / 2, xc + length / 2, py1 + 0.01, z + width / 2))
     plate_only = length * width * (py1 - py0)
     for slot in slots:
         removed = volume(common(cover, slot))
@@ -1409,11 +1424,14 @@ def place_others(others):
             continue  # not near the board bay
         if z0 > COVER_SHORTEN_Z0:
             s = translate(s, dz=-COVER_SHORTEN_DZ)   # mounted in the top of the cover (PD trigger and clamp)
+        X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
+        in_oled = x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
         if y0 >= COVER_RAISE_Y:
             s = translate(s, dy=COVER_RAISE)         # mounted on the cover plate (PD trigger, clamp and OLED)
-        X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
-        if x0 >= X0 and z0 >= Z0 and x1 <= X1 and z1 <= Z1 and y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
-            s = common(s, box(X0, OLED_PIN_CUT_Y, Z0, X1, Y1, Z1))   # an OLED pin, cut flush
+        if in_oled:
+            if y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
+                s = common(s, box(X0, OLED_PIN_CUT_Y + COVER_RAISE, Z0, X1, Y1 + COVER_RAISE, Z1))   # an OLED pin, cut flush
+            s = translate(s, dz=OLED_SHIFT_Z)
         keep.append(s)
     return keep
 
