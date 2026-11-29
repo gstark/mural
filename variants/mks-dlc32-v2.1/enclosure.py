@@ -172,10 +172,30 @@ COVER_RAISE = 10.0
 
 # Move the OLED window, its 4 corner studs and its 2 screen-holder screw bosses down (+z) so the
 # display sits just above the PD pocket rim (z -24.06 before BASE_STRETCH). The patch (x0, x1, z0, z1)
-# is plain plate around those features; the moved lower boss ends at z -25.35 (1.29 mm clear of the rim).
-# Values before COVER_RAISE and BASE_STRETCH.
+# is plain plate around those features; the new r = 4.1 mm lower M3 insert boss ends at z -25.20
+# (1.14 mm clear of the rim). Values before COVER_RAISE and BASE_STRETCH.
 OLED_PATCH = (24.0, 68.5, -65.5, -38.0)
-OLED_SHIFT_Z = 13.5
+OLED_SHIFT_Z = 12.0
+
+# M3 heat-set inserts in the cover: 2 on the PD clamp bosses and 2 on the OLED screen-holder bosses.
+# Each boss face sits at COVER_INSERT_FACE_Y (3.0 mm below COVER_PLATE_Y[0] = 27.3), giving 6.0 mm
+# to the cover outer face (30.3), the same as the bottom's corner pads: a CORNER_INSERT_DEPTH
+# (4.8 mm) tapered pocket leaves 0.8 mm below the 4.0 mm insert and 1.2 mm (6 layers) of outer wall.
+COVER_INSERT_FACE_Y = 24.3          # boss face (34.3 after COVER_RAISE; matches upstream PD clamp seat)
+PD_CLAMP_SCREWS = [(31.3, 4.1873), (58.7, 4.1873)]   # upstream PD clamp M3 clearance holes
+PD_CLAMP_BOSS_PAD = 1.0             # extra wall on the free outer (-x/+x) and -z sides of each PD boss
+# Old upstream OLED bosses & blind holes (before OLED_SHIFT_Z) to remove/fill, and new symmetric M3
+# insert boss centres (after OLED_SHIFT_Z = 12.0): r = 4.1 mm gives 1.7 mm walls (4 perimeters),
+# 0.4 mm clear of the OLED PCB (z -45.9..-33.8 pre-stretch) and 1.14 mm clear of the PD pocket rim.
+OLED_OLD_BOSS_X = (43.8, 51.5)
+OLED_OLD_BOSS_ZS = [(-65.0, -58.3), (-45.4, -38.7)]
+OLED_OLD_HOLE_XZ = [(47.65, -61.125), (47.65, -42.6642)]
+OLED_SCREWS = [(47.65, -50.4), (47.65, -29.3)]       # after OLED_SHIFT_Z, before BASE_STRETCH
+OLED_INSERT_BOSS_R = 4.1
+SCREEN_HOLDER_X = (38.78, 56.52)    # same width as upstream screen holder
+SCREEN_HOLDER_THICK = 3.0           # y 31.3..34.3 after COVER_RAISE; M3 x 6 engages 3 mm of the 4 mm insert
+SCREEN_HOLDER_PCB_Y = 34.73         # back of the OLED PCB after COVER_RAISE (clamp pads rise 0.43 mm)
+SCREEN_HOLDER_HOLE_R = 1.75         # 3.5 mm M3 clearance hole, as upstream
 
 # Vents in the cover plate for the 2 driver heatsinks, which have no fan. On the wall +z is down, so
 # air comes in at the lower slots (flanking the PD pocket symmetrically), goes up past the heatsinks
@@ -1142,6 +1162,43 @@ def pd_adapter_on_bed():
     return translate(s, -b[0], -b[1], -b[2])
 
 
+def screen_holder():
+    """OLED clamp that screws into the cover's 2 M3 heat-set insert bosses (pre-BASE_STRETCH,
+    post-COVER_RAISE). Rests on the boss faces at y 34.3 with an open centre over the OLED SMDs
+    and 2 pads rising 0.43 mm to press on the flat bare rails of the OLED PCB (y 34.73)."""
+    x0, x1 = SCREEN_HOLDER_X
+    (cx, z0), (_, z1) = OLED_SCREWS
+    r = OLED_INSERT_BOSS_R
+    yt = COVER_INSERT_FACE_Y + COVER_RAISE
+    yb = yt - SCREEN_HOLDER_THICK
+    # Frame spanning the OLED PCB with rounded M3 screw tabs matching the r = 4.1 bosses.
+    body = fuse_many([
+        box(x0, yb, z0, x1, yt, z1),
+        ycyl(cx, z0, r, yb, yt),
+        ycyl(cx, z1, r, yb, yt),
+    ])
+    # Open centre over the OLED PCB's SMD resistors/capacitors (x 43.95..51.35, z -45.5..-34.1).
+    body = cut(body, box(43.4, yb - 0.1, z0 + r, 51.9, yt + 0.1, z1 - r))
+    # Two pads rising 0.43 mm to clamp the flat bare back of the OLED PCB (clear of SMDs and bosses).
+    pad_z0, pad_z1 = z0 + r + 0.9, z1 - r - 0.9
+    pads = [
+        box(x0, yt - 0.01, pad_z0, 43.2, SCREEN_HOLDER_PCB_Y, pad_z1),
+        box(52.1, yt - 0.01, pad_z0, x1, SCREEN_HOLDER_PCB_Y, pad_z1),
+    ]
+    body = fuse_many([body] + pads)
+    holes = [ycyl(x, z, SCREEN_HOLDER_HOLE_R, yb - 0.1, yt + 0.1) for x, z in OLED_SCREWS]
+    return cut(body, fuse_many(holes))
+
+
+def screen_holder_on_bed():
+    """The OLED screen holder with its flat back face on the bed (clamp pads print upward)."""
+    turn = gp_Trsf()
+    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)         # y up -> z up
+    s = BRepBuilderAPI_Transform(screen_holder(), turn, True).Shape()
+    b = bbox(s)
+    return translate(s, -b[0], -b[1], -b[2])
+
+
 def make_carrier(carrier, mirror):
     """The upstream motor carrier for the lower motor, in the upstream STEP axes: the plate, thicker
     by CARRIER_PLATE_EXTRA and with a pocket for the boss of the motor, nothing above it, and the
@@ -1372,6 +1429,21 @@ def modify_cover(cover):
     oled_patch = common(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1))
     c = cut(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1 + OLED_SHIFT_Z))
     c = fuse_many([c, box(ox0, py0, oz0, ox1, py1, oz0 + OLED_SHIFT_Z), translate(oled_patch, dz=OLED_SHIFT_Z)])
+    # Replace the 2 small upstream OLED bosses (2 mm tall, 3.2 mm holes) with 3 mm tall r = 4.1 mm
+    # M3 heat-set insert bosses, and beef up the free sides of the 2 PD clamp bosses for M3 inserts.
+    bx0, bx1 = OLED_OLD_BOSS_X
+    c = cut(c, fuse_many([box(bx0, 20.0, bz0 + OLED_SHIFT_Z, bx1, py0, bz1 + OLED_SHIFT_Z) for bz0, bz1 in OLED_OLD_BOSS_ZS]))
+    old_oled_fills = [ycyl(x, z + OLED_SHIFT_Z, 1.45, py0 - 0.05, py0 + 2.05) for x, z in OLED_OLD_HOLE_XZ]
+    new_oled_bosses = [ycyl(x, z, OLED_INSERT_BOSS_R, COVER_INSERT_FACE_Y, py0 + 0.05) for x, z in OLED_SCREWS]
+    p = PD_CLAMP_BOSS_PAD
+    pd_boss_pads = [
+        box(27.8 - p, COVER_INSERT_FACE_Y, 0.6873 - p, 34.8, py0 + 0.05, 7.6873),
+        box(55.2, COVER_INSERT_FACE_Y, 0.6873 - p, 62.2 + p, py0 + 0.05, 7.6873),
+    ]
+    old_pd_fills = [ycyl(x, z, 1.75, COVER_INSERT_FACE_Y, py0 + 0.05) for x, z in PD_CLAMP_SCREWS]
+    c = fuse_many([c] + old_oled_fills + new_oled_bosses + pd_boss_pads + old_pd_fills)
+    c = cut(c, fuse_many([insert_pocket(x, z, COVER_INSERT_FACE_Y, +1, CORNER_INSERT_DEPTH)
+                          for x, z in PD_CLAMP_SCREWS + OLED_SCREWS]))
     c = stretch(c, 1, COVER_RAISE_Y, COVER_RAISE)
     # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
     # lets the cover drop over plugged cables).
@@ -1420,6 +1492,8 @@ def place_others(others):
         if any(x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
                for X0, Y0, Z0, X1, Y1, Z1 in DROPPED_COMPONENT_BOXES.values()):
             continue  # replaced by the DLC32
+        if _matches((x0, y0, z0, x1, y1, z1), (17.74, 3.51, 24.0), 0.2):
+            continue  # replaced by screen_holder() for the M3 heat-set insert bosses
         if x1 < -5 or x0 > 95 or y0 > 32 or z1 < -80 or z0 > 13:
             continue  # not near the board bay
         if z0 > COVER_SHORTEN_Z0:
@@ -1560,7 +1634,7 @@ def main():
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
     env = make_envelope()
-    print("Making the PD adapter...")
+    print("Making the PD adapter and OLED screen holder...")
     adapter = pd_adapter()
     pd_clamp = [s for s in comps if _matches(bbox(s), (34.4, 4.85, 7.0), 0.1)]
     if len(pd_clamp) != 1:
@@ -1570,6 +1644,14 @@ def main():
             raise SystemExit(f"the PD adapter overlaps the {name}")
     if len(list(solids(adapter))) != 1:
         raise SystemExit("the PD adapter is not one solid")
+    sh = screen_holder()
+    if len(list(solids(sh))) != 1:
+        raise SystemExit("the screen holder is not one solid")
+    if volume(common(sh, new_cover)) > 0.01:
+        raise SystemExit("the screen holder overlaps the cover")
+    for s in comps:
+        if volume(common(sh, s)) > 0.01:
+            raise SystemExit(f"the screen holder overlaps an OLED component at {bbox(s)}")
 
     print("Making the base longer...")
     new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
@@ -1597,7 +1679,12 @@ def main():
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid with the rollers")
 
-    targets = {"bottom (new)": new_bottom, "cover (new)": new_cover, "PD adapter (new)": translate(adapter, dz=BASE_STRETCH)}
+    targets = {
+        "bottom (new)": new_bottom,
+        "cover (new)": new_cover,
+        "PD adapter (new)": translate(adapter, dz=BASE_STRETCH),
+        "screen holder (new)": translate(sh, dz=BASE_STRETCH),
+    }
     for i, s in enumerate(comps):
         x0, y0, z0, x1, y1, z1 = bbox(s)
         targets[f"component#{i} x[{x0:.0f},{x1:.0f}] y[{y0:.0f},{y1:.0f}] z[{z0:.0f},{z1:.0f}]"] = s
@@ -1658,6 +1745,7 @@ def main():
     write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
     write_stl(pd_adapter_on_bed(), os.path.join(STL_OUT, "pd_adapter.stl"))
+    write_stl(screen_holder_on_bed(), os.path.join(STL_OUT, "screen_holder.stl"))
     print("Checking the pen mechanism...")
     scene = pen_lift.Scene(new_bottom, holder, others)
     pen_lines, pen_worst = pen_lift.check(scene)

@@ -62,12 +62,12 @@ PARTS = [
     ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(STL, "right_motor_carrier.stl")),
     ("black parts.3mf", "pd clamp.stl", None),
     ("black parts.3mf", "pen.stl", os.path.join(STL, "pen_holder.stl")),
-    ("black parts.3mf", "screen holder.stl", None),
+    ("black parts.3mf", "screen holder.stl", os.path.join(STL, "screen_holder.stl")),
     ("white parts.3mf", "bottom.stl", os.path.join(STL, "bottom.stl")),
     ("white parts.3mf", "left belt loop.stl", os.path.join(STL, "left_belt_loop.stl")),     # belt_loop.scad
     ("white parts.3mf", "right belt loop.stl", os.path.join(STL, "right_belt_loop.stl")),
 ]
-ON_BED = {"pen.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
+ON_BED = {"pen.stl", "screen holder.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
 NEW_PARTS = [
     ("PD adapter - DLC32 V2.1.stl", os.path.join(STL, "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
