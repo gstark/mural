@@ -260,21 +260,39 @@ PEN_SLOT_X_END = 57.47              # outer end of the slot walls
 PEN_GUIDE_Y = (-3.0, 31.0)          # plate top to above the top of the guide (30.5)
 PEN_GUIDE_GROW = 0.3
 
-# Servo ear posts. The servo screws go in along z, parallel to the print layers. Upstream has a
-# 1.0 mm pilot hole: a 2 mm self-tapping screw wedges the layers apart, and near the end of the
-# left hole only about 0.6 mm of plastic separates it from the pen guide bore. These holes are
-# filled and cut again at 1.6 mm (the usual pilot for a 2 mm self-tapping screw in plastic) with a
-# lead-in chamfer. The left hole stops where 2 mm of wall remains to the opened pen guide bore.
-# Tested in the servo rig for the upstream gear and rack, PETG HF, 2026-11-23.
-EAR_FACE_Z = -90.1                  # top of both posts: the servo ears rest here
+# Servo mount: the upstream MG90S ears took two tiny horizontal 2 mm self-tapping screws into the
+# ear posts along z (parallel to the print layers, cramped next to the pen tower). Instead, the old
+# horizontal pilot holes are filled solid so both posts act as front ear stops at EAR_FACE_Z, the
+# servo bed at y 3.4 is extended under the full servo body, and two vertical M3 heat-set insert
+# bosses straddle the servo outside its mounting ears (so the servo still slides straight forward
+# under the carrier-screw shelf). A removable top-down clamp (servo_clamp.stl) bolts straight down
+# with 2 vertical M3 x 6, M3 x 8, or M3 x 9 screws, capturing both sides of the body and trapping
+# the right mounting ear against its front stop.
+EAR_FACE_Z = -90.1                  # front face of both posts: the servo ears rest here
 OLD_HOLE_R = 0.5
-PILOT_D = 1.6
-PILOT_CHAMFER = 0.3
-# (x, y, old hole bottom z, new hole bottom z)
+# (x, y, old hole bottom z) to fill solid
 SERVO_POSTS = [
-    (53.4, 9.5, -96.1, -93.85),     # left post, next to the pen guide bore: 3.75 mm deep
-    (81.1, 9.5, -95.9, -95.9),      # right post: through, as upstream
+    (53.4, 9.5, -96.1),             # left post, next to the pen guide bore
+    (81.1, 9.5, -95.9),             # right post
 ]
+SERVO_BED_Y = 3.4                   # matches the upstream raised servo platform (z -95.9..-80.9)
+SERVO_BED_X = (55.0, 79.5)          # extended flat support under the full MG90S body
+SERVO_BED_Z = (-81.5, -69.5)        # stops cleanly below BASE_STRETCH_Z (-69.3)
+SERVO_CLAMP_SCREWS = [(46.5, -78.0), (88.0, -78.0)]   # symmetric about servo x 67.26, clear of the 32.5 mm ear span
+SERVO_BOSS_R = 4.1                  # 8.2 mm OD -> 1.70 mm wall (4 perimeters) at the 4.8 mm insert mouth
+SERVO_BOSS_TOP_Y = 15.0             # 0.60 mm below nominal MG90S top (15.60) so tightening always clamps down on the servo
+SERVO_INSERT_DEPTH = 7.5            # 4.0 mm insert + 3.5 mm spare depth: accepts M3 x 6, M3 x 8, M3 x 9, or M3 x 10
+SERVO_PLINTH_Z = (-81.5, -74.5)     # monolithically ties both insert boss bases to the y 3.4 servo bed
+SERVO_CLAMP_Y0 = 15.62              # 0.02 mm nominal clearance to STEP servo top (15.60); pulls flat when tightened
+SERVO_CLAMP_Y1 = 18.62              # 3.0 mm bridge; M3 socket head ends at y ~21.6 (5.7 mm below right carrier plate)
+SERVO_CLAMP_BRIDGE_Z = (-82.0, -74.0)
+SERVO_CLAMP_CHEEK_Y0 = 6.0          # locating cheeks reach 9.6 mm down the servo sides, 2.6 mm above the bed
+SERVO_CLAMP_LEFT_X = (52.80, 55.65) # 0.24 mm clear of STEP servo body (x 55.89)
+SERVO_CLAMP_RIGHT_X = (78.85, 81.70)   # 0.21 mm clear of STEP servo body (x 78.64)
+SERVO_CLAMP_RIGHT_Z1 = -75.0        # stops 0.58 mm before the STEP wire grommet (-74.43) and clear of the real wire exit
+SERVO_CLAMP_TAB_X = (78.85, 83.50)  # right ear-lock tab drops behind the right ear (x 79.0..83.5, z -90.1..-87.35)
+SERVO_CLAMP_TAB_Z0 = -87.15         # 0.20 mm behind STEP ear (-87.35), 0.35 mm behind measured 2.6 mm ear (-87.5)
+SERVO_CLAMP_HOLE_R = 1.75           # 3.5 mm M3 clearance holes
 
 SERVO_AXIS_XY = (72.641, 9.5)       # the servo shaft, along z
 
@@ -926,24 +944,29 @@ def modify_bottom(b):
     y0, y1 = PEN_GUIDE_Y
     b = cut(b, ycyl(x, z, PEN_BORE_D / 2 + g, y0, y1))
     b = cut(b, box(x, y0, PEN_SLOT_Z[0] - g, PEN_SLOT_X_END, y1, PEN_SLOT_Z[1] + g))
-    # 2) servo ear posts: fill the 1.0 mm pilot holes, cut 1.6 mm ones with a lead-in
-    r = PILOT_D / 2
-    for x, y, old_bottom, new_bottom in SERVO_POSTS:
-        b = fuse_many([b, zcyl(x, y, OLD_HOLE_R + 0.05, old_bottom, EAR_FACE_Z)])
-        b = cut(b, zcyl(x, y, r, new_bottom, EAR_FACE_Z + 0.1))
-        b = cut(b, zchamfer(x, y, r, EAR_FACE_Z, PILOT_CHAMFER))
-    return b
+    # 2) servo cradle: fill the old horizontal 1.0 mm pilot holes solid (both posts become front ear
+    # stops at EAR_FACE_Z), extend the y 3.4 servo bed under the full MG90S body, and add the two
+    # vertical M3 heat-set insert bosses that anchor servo_clamp.stl.
+    fills = [zcyl(x, y, OLD_HOLE_R + 0.05, old_bottom, EAR_FACE_Z) for x, y, old_bottom in SERVO_POSTS]
+    sx0, sx1 = SERVO_CLAMP_SCREWS[0][0], SERVO_CLAMP_SCREWS[1][0]
+    bed = box(SERVO_BED_X[0], PLATE_TOP_Y - 0.05, SERVO_BED_Z[0], SERVO_BED_X[1], SERVO_BED_Y, SERVO_BED_Z[1])
+    plinth = box(sx0, PLATE_TOP_Y - 0.05, SERVO_PLINTH_Z[0], sx1, SERVO_BED_Y, SERVO_PLINTH_Z[1])
+    bosses = [ycyl(x, z, SERVO_BOSS_R, PLATE_TOP_Y - 0.05, SERVO_BOSS_TOP_Y) for x, z in SERVO_CLAMP_SCREWS]
+    return fuse_many([b] + fills + [bed, plinth] + bosses)
 
 
 def insert_holes(b):
-    """The finished bottom with tapered pockets for its 15 heat-set inserts: the upstream holes are
-    filled and cut again. This comes after the base extension, because the extension is under
-    half of each upper corner hole: before, those 2 holes were only 3 mm deep on that side."""
+    """The finished bottom with tapered pockets for its 17 heat-set inserts: the 15 upstream holes
+    are filled and cut again, plus the 2 vertical servo clamp bosses. This comes after the base
+    extension, because the extension is under half of each upper corner hole: before, those 2 holes
+    were only 3 mm deep on that side."""
     holes = [(x, z) + CARRIER_SCREW_HOLE + (INSERT_DEPTH,) for x, z in CARRIER_SCREWS]
     holes += [(x, z) + PLATE_INSERT_HOLE + (CORNER_INSERT_DEPTH,) for x, z in CORNER_SCREWS]
     holes += [(x, z, BOSS_TOP_Y, PLATE_INSERT_HOLE[1], INSERT_DEPTH) for x, z in board_holes()]
+    holes += [(x, z, SERVO_BOSS_TOP_Y, 0.0, SERVO_INSERT_DEPTH) for x, z in SERVO_CLAMP_SCREWS]
     holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, fill, depth) for x, z, y, fill, depth in holes]
-    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - fill - 0.05, y) for x, z, y, fill, _ in holes])
+    fills = [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - fill - 0.05, y) for x, z, y, fill, _ in holes if fill > 0]
+    b = fuse_many([b] + fills)
     return cut(b, fuse_many([insert_pocket(x, z, y, -1, depth) for x, z, y, _, depth in holes]))
 
 
@@ -1195,6 +1218,42 @@ def screen_holder_on_bed():
     turn = gp_Trsf()
     turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)         # y up -> z up
     s = BRepBuilderAPI_Transform(screen_holder(), turn, True).Shape()
+    b = bbox(s)
+    return translate(s, -b[0], -b[1], -b[2])
+
+
+def servo_clamp():
+    """Top-down MG90S servo clamp that bolts straight down into the two vertical M3 heat-set insert
+    bosses on bottom.stl. Bridges across the top of the servo body (y 15.62..18.62), locates both
+    sides with downward cheeks (clear of the servo wire exit), and drops a forward tab behind the
+    right mounting ear (z -87.15) to lock the servo against the solid front ear stops (z -90.1)."""
+    (x0, zc), (x1, _) = SERVO_CLAMP_SCREWS
+    r = SERVO_BOSS_R
+    y0, y1 = SERVO_CLAMP_Y0, SERVO_CLAMP_Y1
+    bz0, bz1 = SERVO_CLAMP_BRIDGE_Z
+    cy0 = SERVO_CLAMP_CHEEK_Y0
+    lx0, lx1 = SERVO_CLAMP_LEFT_X
+    rx0, rx1 = SERVO_CLAMP_RIGHT_X
+    tx0, tx1 = SERVO_CLAMP_TAB_X
+    parts = [
+        box(x0, y0, bz0, x1, y1, bz1),                                      # top bridge across servo body
+        ycyl(x0, zc, r, y0, y1),                                            # left screw ear
+        ycyl(x1, zc, r, y0, y1),                                            # right screw ear
+        box(lx0, cy0, bz0, lx1, y0 + 0.05, bz1),                            # left side locating cheek
+        box(rx0, cy0, bz0, rx1, y0 + 0.05, SERVO_CLAMP_RIGHT_Z1),           # right cheek (clear of wire exit)
+        box(tx0, cy0, SERVO_CLAMP_TAB_Z0, tx1, y1, bz0 + 0.1),              # right ear-lock tab (+z stop)
+    ]
+    body = fuse_many(parts)
+    holes = [ycyl(x, z, SERVO_CLAMP_HOLE_R, y0 - 0.1, y1 + 0.1) for x, z in SERVO_CLAMP_SCREWS]
+    return cut(body, fuse_many(holes))
+
+
+def servo_clamp_on_bed():
+    """The servo clamp upside-down with its flat top bridge (y 18.62) on the bed so the cheeks and
+    ear-lock tab print straight upward with no supports."""
+    turn = gp_Trsf()
+    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), -np.pi / 2)        # y down -> z up
+    s = BRepBuilderAPI_Transform(servo_clamp(), turn, True).Shape()
     b = bbox(s)
     return translate(s, -b[0], -b[1], -b[2])
 
@@ -1634,7 +1693,7 @@ def main():
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
     env = make_envelope()
-    print("Making the PD adapter and OLED screen holder...")
+    print("Making the PD adapter, OLED screen holder, and servo clamp...")
     adapter = pd_adapter()
     pd_clamp = [s for s in comps if _matches(bbox(s), (34.4, 4.85, 7.0), 0.1)]
     if len(pd_clamp) != 1:
@@ -1652,6 +1711,13 @@ def main():
     for s in comps:
         if volume(common(sh, s)) > 0.01:
             raise SystemExit(f"the screen holder overlaps an OLED component at {bbox(s)}")
+    sc = servo_clamp()
+    if len(list(solids(sc))) != 1:
+        raise SystemExit("the servo clamp is not one solid")
+    servo_all = compound([others[i] for i in pen_lift.SERVO])
+    for name, part in (("bottom", new_bottom), ("cover", new_cover), ("MG90S servo", servo_all)):
+        if volume(common(sc, part)) > 0.01:
+            raise SystemExit(f"the servo clamp overlaps the {name}")
 
     print("Making the base longer...")
     new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
@@ -1684,6 +1750,7 @@ def main():
         "cover (new)": new_cover,
         "PD adapter (new)": translate(adapter, dz=BASE_STRETCH),
         "screen holder (new)": translate(sh, dz=BASE_STRETCH),
+        "servo clamp (new)": sc,
     }
     for i, s in enumerate(comps):
         x0, y0, z0, x1, y1, z1 = bbox(s)
@@ -1705,7 +1772,7 @@ def main():
         raise SystemExit(f"the boss of the motor is at y {boss_face:.2f}, but the pulley ends at y {PULLEY_Y[1]:.2f}")
     moving = {"left belt strands": compound(belt_paths(True, False)), "right belt strands": compound(belt_paths(False, False)),
               "motors, shafts and pulleys": compound(motor_parts)}
-    motor_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover}
+    motor_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover, "servo clamp (new)": sc}
     for i, x in enumerate(others):
         if motor_mask[i] or x is left_carrier or x is right_carrier or i == pen_lift.PEN_HOLDER:
             continue
@@ -1725,7 +1792,7 @@ def main():
         # the full carrier, with its plate: it lies on its seats in the bottom, so only an overlap counts
         cb = bbox(c)
         zone = box(cb[0] - 1, cb[1] - 1, cb[2] - 1, cb[3] + 1, cb[4] + 1, cb[5] + 1)
-        for tname in ("bottom (new)", "cover (new)"):
+        for tname in ("bottom (new)", "cover (new)", "servo clamp (new)"):
             inter = common(c, common(zone, motor_targets[tname]))
             if volume(inter) > 1e-3:
                 ib = bbox(inter)
@@ -1746,6 +1813,7 @@ def main():
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
     write_stl(pd_adapter_on_bed(), os.path.join(STL_OUT, "pd_adapter.stl"))
     write_stl(screen_holder_on_bed(), os.path.join(STL_OUT, "screen_holder.stl"))
+    write_stl(servo_clamp_on_bed(), os.path.join(STL_OUT, "servo_clamp.stl"))
     print("Checking the pen mechanism...")
     scene = pen_lift.Scene(new_bottom, holder, others)
     pen_lines, pen_worst = pen_lift.check(scene)

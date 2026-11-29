@@ -71,6 +71,7 @@ ON_BED = {"pen.stl", "screen holder.stl", "left belt loop.stl", "right belt loop
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
 NEW_PARTS = [
     ("PD adapter - DLC32 V2.1.stl", os.path.join(STL, "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
+    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (105.00, 45.00)), # above pen & screen holder
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
