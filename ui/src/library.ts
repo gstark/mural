@@ -3,6 +3,7 @@
 import type { AffineTransform } from './svgControl'
 import type { RendererParamValue } from './renderers/index'
 import { addDebugEntry } from './debugLog'
+import { isMockMode } from './api'
 
 export interface LibraryMeta {
   id: string
@@ -27,7 +28,23 @@ export interface LibrarySaveRequest {
 
 const THUMB_WIDTH = 320
 
+interface MockLibraryEntry {
+  meta: LibraryMeta
+  source: File
+  sourceUrl: string
+  thumbUrl: string | null
+}
+
+const mockLibrary = new Map<string, MockLibraryEntry>()
+
 export function libraryFileUrl(meta: LibraryMeta, file: string): string {
+  if (isMockMode()) {
+    const entry = mockLibrary.get(meta.id)
+    if (!entry) return ''
+    if (file === 'thumb.png') return entry.thumbUrl ?? ''
+    if (file === meta.source) return entry.sourceUrl
+    return ''
+  }
   return `/lib/${meta.id}/${file}`
 }
 
@@ -69,6 +86,9 @@ async function check(res: Response, what: string) {
 }
 
 export async function listLibrary(): Promise<LibraryMeta[]> {
+  if (isMockMode()) {
+    return Array.from(mockLibrary.values(), (e) => e.meta).sort((a, b) => b.created.localeCompare(a.created))
+  }
   const res = await fetch('/libraryList')
   await check(res, 'Library list')
   const entries = (await res.json()) as LibraryMeta[]
@@ -93,6 +113,20 @@ export async function saveToLibrary(
     params: request.params,
     transform,
   }
+  if (isMockMode()) {
+    const prev = mockLibrary.get(meta.id)
+    const sourceUrl = URL.createObjectURL(file)
+    let thumbUrl = prev?.thumbUrl ?? null
+    if (request.previewDataUrl) {
+      const nextThumbUrl = URL.createObjectURL(await makeThumbnail(request.previewDataUrl))
+      if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl)
+      thumbUrl = nextThumbUrl
+    }
+    if (prev?.sourceUrl) URL.revokeObjectURL(prev.sourceUrl)
+    mockLibrary.set(meta.id, { meta, source: file, sourceUrl, thumbUrl })
+    addDebugEntry('ui', `${existing ? 'Updated' : 'Saved'} "${meta.name}" in the library (${meta.id})`)
+    return meta
+  }
   const form = new FormData()
   form.append('meta', new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'meta.json')
   form.append('source', file, meta.source)
@@ -106,6 +140,12 @@ export async function saveToLibrary(
 }
 
 export async function renameLibraryEntry(meta: LibraryMeta, name: string): Promise<void> {
+  if (isMockMode()) {
+    const entry = mockLibrary.get(meta.id)
+    if (!entry) throw new Error('Rename failed: 400 Bad rename request')
+    entry.meta = { ...entry.meta, name }
+    return
+  }
   const res = await fetch('/libraryRename', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -115,6 +155,14 @@ export async function renameLibraryEntry(meta: LibraryMeta, name: string): Promi
 }
 
 export async function deleteLibraryEntry(meta: LibraryMeta): Promise<void> {
+  if (isMockMode()) {
+    const entry = mockLibrary.get(meta.id)
+    if (!entry) throw new Error('Delete failed: 400 Bad delete request')
+    URL.revokeObjectURL(entry.sourceUrl)
+    if (entry.thumbUrl) URL.revokeObjectURL(entry.thumbUrl)
+    mockLibrary.delete(meta.id)
+    return
+  }
   const res = await fetch('/libraryDelete', {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -125,6 +173,12 @@ export async function deleteLibraryEntry(meta: LibraryMeta): Promise<void> {
 
 /** Downloads the original from the board as a File, named after the entry. */
 export async function fetchLibrarySource(meta: LibraryMeta): Promise<File> {
+  if (isMockMode()) {
+    const entry = mockLibrary.get(meta.id)
+    if (!entry) throw new Error('Loading the original failed: 404 Not found')
+    const ext = meta.source.split('.').pop()
+    return new File([entry.source], `${meta.name}.${ext}`, { type: entry.source.type })
+  }
   const res = await fetch(libraryFileUrl(meta, meta.source))
   await check(res, 'Loading the original')
   const blob = await res.blob()
