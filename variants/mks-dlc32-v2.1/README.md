@@ -205,7 +205,7 @@ The rollers are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H5
 - **Pockets.** Each roller goes into a pocket from the wall side, and the wall pushes it onto the seat of its flange. The pocket is 13.1 mm wide and has 3 crush ribs that leave 12.4 mm, so the fit does not depend on the exact size of the print. A 3 mm hole at the end of each pocket lets you push the roller out from inside.
 - **No supports.** The pocket prints with its opening on the bed. Its seat and its end are 45° cones, so nothing prints in the air. The first test piece had a flat seat ring and a flat end, and both came out as loose strings.
 - **Places.** A pocket needs a boss 13 mm high inside the case, and there are only 6 mm under the board. So 2 rollers are under the motors, and 2 are on a strip of plate below the cover.
-- **Longer base.** That strip makes the bottom part 18 mm longer at its lower end: 172 mm, not 154 mm. The cover is the same. The power and USB plugs come out over the strip.
+- **Longer base.** That strip makes the bottom part 24 mm longer at its lower end: 178 mm, not 154 mm, leaving ~6.5 mm between the cover wall and the roller bosses so the cover drops on easily. The cover is the same. The power and USB plugs come out over the strip.
 - **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `MID_PULLEY_TO_WALL_MM` is 29.5 in `mural_variant.h` of this variant.
 
 In the hang model, the force on the wall is only 0.11 to 0.58 N, so the rollers do not change the drag much. They need a pair near the lower edge: with all rollers in the upper half, the Mural rocks on the lower pair and the pen distance changes by 0.6 mm. With the 4 rollers as built, the pen distance stays within 0.02 mm in the 6 cases, and the Mural is flat in 5 of them.
@@ -486,7 +486,7 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 ## Printed parts
 
-Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 172 mm long with the strip for the ball rollers. Plate 2 has all other parts. The project holds:
+Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 178 mm long with the strip for the ball rollers. Plate 2 has all other parts. The project holds:
 
 - cover, bottom, pen (the new pen holder), left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - PD clamp, screen holder

@@ -10,7 +10,7 @@
 
 The project has 2 plates for a Bambu Lab P1S: the bottom alone on plate 1, and all other parts on
 plate 2, in the layout from LAYOUT (arranged by hand in Bambu Studio; the parts nest). The bottom
-has its own plate since it got 18 mm longer for the ball rollers: with it, the parts do not fit
+has its own plate since it got 24 mm longer for the ball rollers: with it, the parts do not fit
 on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate needs no prime tower. The complete
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.

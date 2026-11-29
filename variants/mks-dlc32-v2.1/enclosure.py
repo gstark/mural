@@ -472,10 +472,11 @@ ROLLER_DEEP = 0.6                   # spare depth behind the body
 # push-out hole.
 ROLLER_BOSS_WALL, ROLLER_BOSS_ROOF = 2.0, 1.2
 ROLLER_PUSH_HOLE_R = 1.5            # to push a roller out from inside
-BASE_EXTENSION = 18.0
+BASE_EXTENSION = 24.0
 BASE_CORNER_R = 5.0
 # (x, z) of the 2 rollers on the right, after the base stretch. The other 2 are mirrored about x 45.
-ROLLER_XZ = [(107.5, -105.0), (90.0, 29.7)]
+# Lower pair sits at z 35.7 (boss nearest face at z 27.15), leaving ~6.45 mm clear of the cover outer wall (z 20.7).
+ROLLER_XZ = [(107.5, -105.0), (90.0, 35.7)]
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
 
