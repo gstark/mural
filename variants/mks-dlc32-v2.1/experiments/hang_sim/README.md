@@ -40,6 +40,8 @@ World axes: X along the wall, Y out of the wall, Z up. In the STEP frame of `enc
 | Input | Value | Source |
 |---|---|---|
 | Bot without belts, cable, pen and servo | 485 g | Kitchen scale |
+| Top-less PLA build (2026-11-29): motors, board, servo and pen carrier, without belts, cable and pen | 550 g | The user |
+| Pen | about 10 g | The user |
 | One motor unit: motor, carrier, pulley, cable | 147 g | Kitchen scale |
 | Belt at the pulley, distance from the wall | 41 mm | Ruler, on the first print |
 | Hooks | At the wall, 1219 mm apart | The user |
