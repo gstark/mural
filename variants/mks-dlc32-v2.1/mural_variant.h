@@ -24,10 +24,13 @@
 // ball rollers, 1.5 mm from the wall (ROLLER_STANDOFF). [mm]
 #define MID_PULLEY_TO_WALL_MM 29.5
 
-// Length of a fully retracted belt that hits its stop screw. The belt leaves through a slot in the
-// top rim and goes around the rim corner to the homing stop, an M3 thumb screw. The belt loop
-// stops on the far side of the screw head: 29.2 mm inside + 51.4 mm outside to the screw axis
-// + 5.55 mm head radius. Calculated from the model, not measured on printed parts yet. [mm]
-#define HOMED_STEP_OFFSET_MM 86.2
+// Length of a fully retracted belt that hits its stop screw, from the point where the strand to
+// the hook meets the pulley. The belt wraps the pulley a little further, leaves through the fan
+// exit (enclosure.py, FAN_ANGLES), goes over the shoulder and the corner of the bottom part to the
+// homing stop, an M3 thumb screw, and its loop stops on the far side of the screw head. With the
+// slot of the top rim this was 86.2 mm. The fan exit makes the path 27.9 mm shorter (same method,
+// taut belt on a section of bottom.stl at belt height, 2026-11-30). Calculated from the model, not
+// measured on printed parts yet. [mm]
+#define HOMED_STEP_OFFSET_MM 58.3
 
 #endif

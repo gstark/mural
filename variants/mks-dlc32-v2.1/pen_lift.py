@@ -183,6 +183,9 @@ SW_Y = (SW_ROLLER_Y + SW_ROLLER_FROM_END - SW_L, SW_ROLLER_Y + SW_ROLLER_FROM_EN
 SW_WALL_Z = (-117.5, SW_Z[0])
 SW_WALL = (SW_X[0] - 0.5, SW_X[1] + 0.5, STOP_Y, SW_Y[1] + 0.5)   # x0, x1, y0, y1
 NUT_AF, NUT_DEPTH = 4.3, 1.8        # M2 nut trap in the back of the wall
+# The bottom part has no wall for the switch (2026-11-30): the switch was never fitted, and the fan
+# exit of the right belt needs the room. The flag on the holder and the switch checks stay.
+SWITCH_MOUNT = False
 
 # Pen for the pictures: a Crayola broad line marker (BOM.md). Approximate sizes, not measured.
 WALL_Y = E.WALL_FACE_Y - E.ROLLER_STANDOFF   # the wall: the bot stands on its ball rollers, 1.5 mm from the plate
@@ -375,9 +378,10 @@ def switch_holes():
 
 def modify_bottom(b):
     """The changes to the bottom part for the horn lift (after enclosure.modify_bottom)."""
-    x0, x1, y0, y1 = SW_WALL
     wz0, wz1 = SW_WALL_Z
-    b = E.fuse_many([b, E.box(x0, y0 - 0.5, wz0, x1, y1, wz1)])
+    if SWITCH_MOUNT:
+        x0, x1, y0, y1 = SW_WALL
+        b = E.fuse_many([b, E.box(x0, y0 - 0.5, wz0, x1, y1, wz1)])
     gx0, gx1, gy1, gm = GUSSET_CUT
     b = E.cut(b, E.box(gx0, STOP_Y, CHEEK_B_Z[0] - gm, gx1, gy1, CHEEK_B_Z[1] + gm))
     # cone seat: a ring at the bottom of the guide bore. It opens away from the plate, so it prints
@@ -395,6 +399,8 @@ def modify_bottom(b):
     # stop pad under the floor of the key, outside the guide tower: in line with the push of the arm
     b = E.fuse_many([b, E.box(CHEEK_B_X0 + 0.2, STOP_Y - 0.2, CHEEK_A_Z[0] + 0.2,
                               STOP_PAD_X1, HOLDER_Y0 + KEY_STOP_LIFT, CHEEK_B_Z[1] - 0.2)])
+    if not SWITCH_MOUNT:
+        return b
     r_hex = NUT_AF / 2 / math.cos(math.radians(30))
     for x, y in switch_holes():
         b = E.cut(b, E.zcyl(x, y, M2_CLEAR_R, wz0 - 1, wz1 + 1))

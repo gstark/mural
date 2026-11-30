@@ -347,6 +347,20 @@ HOMING_SCREW_HOLE_R = 1.7           # below the insert
 TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
 SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
 SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
+# Fan exit (2026-11-30). The strand to the hook leaves the pulley in a straight line toward its
+# hook, so its teeth touch no plastic. Before, a channel held it straight up to the top rim, and it
+# bent toward its hook over the corner of the rim with its teeth on the plastic: friction and a knock
+# for each tooth. Over the drawing area (hooks 1219 mm apart, firmware kinematics) the strand leaves
+# the right pulley at 28 to 95 degrees above horizontal in the frame of the bot. The bottom part has
+# a window where the strand sweeps over FAN_ANGLES, FAN_PAD wider on each side of the belt. Above 94
+# degrees (only the far lower-left corner of a deep drawing, at low load) the back of the belt
+# touches the inner wall of the OUT guide. The strand now wraps more of the pulley: 90 degrees
+# straight up, about 150 degrees at the top edge.
+FAN_ANGLES = (26.0, 94.0)
+FAN_PAD = 1.5
+FAN_Y = (BELT_Y[0] - 2.0, BELT_Y[1] + 2.0)
+FAN_LEN = 60.0                      # from the tangent point: well outside the bottom part
+FAN_CHECK_ANGLES = (28.0, 45.0, 60.0, 75.0, 90.0)
 
 # Belt guides under the carrier plate. The upstream carrier has them on top of its plate, where the
 # belt was: a wall on the inner side of the strand to the wall hook, a curved wall around the
@@ -1080,14 +1094,8 @@ def belt_guides():
     walls = fuse_many([
         box(mx - r1, y0, INNER_WALL_Z0, mx - r0, y1, mz),                          # inner side of the strand to the hook
         common(ring, box(mx - r1 - 1, y0 - 1, mz, mx, y1 + 1, mz + r1 + 1)),        # around the pulley, to the bearing
-        box(xo, y0, oz, xo + ot, y1, FIN_Z[0]),                                     # outer side: thin wall beside the rim,
-        box(xo, y0, FIN_Z[0], xa + w / 2 + t, y1, FIN_Z[1]),                        # then the fin
-        # Hook channel floor: stops with the fin so both walls support every bridge. Its first print
-        # layer (top in STEP y) is 1.3 mm cross-bars 0.9 mm apart, so all walls bridge straight across
-        # the channel instead of running along the thin outer wall; the rest of the floor is solid.
-        box(mx - r0, y0, oz, xo, y0 + HOOK_FLOOR_T - PRINT_LAYER, FIN_Z[1]),
-        *[box(mx - r0, y0 + HOOK_FLOOR_T - PRINT_LAYER - 0.01, oz + i * 2.2, xo, y0 + HOOK_FLOOR_T, min(FIN_Z[1], oz + i * 2.2 + 1.3))
-          for i in range(7)],
+        # The strand to the hook has no outer wall, no fin and no floor: it leaves the pulley through
+        # the fan exit (FAN_ANGLES). Only the inner wall stays, on the back of the belt.
         box(TUNNEL_X[0], f0, zb - w / 2 - t, TUNNEL_X[1], y1, zb - w / 2),          # tunnel for the slack strand
         yprism([(TUNNEL_X[1], zb + w / 2), (mx + FUNNEL[2], zb + w / 2), (mx + FUNNEL[0], zb + w / 2 + FUNNEL[1]),
                 (mx + FUNNEL[0], zb + w / 2 + t), (TUNNEL_X[1], zb + w / 2 + t)], f0, y1),   # with the funnel toward the bearing
@@ -1771,6 +1779,42 @@ def belt_paths(mirror, slot):
     return out
 
 
+def fan_line(beta_deg):
+    """Tangent point on the pitch circle of the right pulley, unit direction and left normal of the
+    strand to the hook at beta_deg above horizontal in the frame of the bot, in (x, z)."""
+    b = np.radians(beta_deg)
+    mx, mz = MOTOR_XZ
+    p = np.array([mx - BELT_PITCH_R * np.sin(b), mz - BELT_PITCH_R * np.cos(b)])
+    d = np.array([np.cos(b), -np.sin(b)])
+    return p, d, np.array([d[1], -d[0]])
+
+
+def fan_exit(mirror):
+    """The window in the bottom part for the strand to the hook (FAN_ANGLES)."""
+    lo, hi = FAN_ANGLES
+    h = BELT_T / 2 + FAN_PAD
+    p1, d1, n1 = fan_line(hi)
+    p0, d0, n0 = fan_line(lo)
+    pts = [tuple(MOTOR_XZ), tuple(p1 + h * n1), tuple(p1 + FAN_LEN * d1 + h * n1)]
+    for b in np.linspace(hi, lo, 15):
+        p, d, _ = fan_line(b)
+        pts.append(tuple(p + FAN_LEN * d))
+    pts += [tuple(p0 + FAN_LEN * d0 - h * n0), tuple(p0 - h * n0)]
+    s = yprism(pts, *FAN_Y)
+    return mirror_x(s) if mirror else s
+
+
+def fan_strands(mirror):
+    """The strand to the hook at FAN_CHECK_ANGLES, as flat bars of the belt, for the checks."""
+    bars = []
+    for b in FAN_CHECK_ANGLES:
+        p, d, n = fan_line(b)
+        h = BELT_T / 2
+        bars.append(yprism([tuple(p + h * n), tuple(p + FAN_LEN * d + h * n), tuple(p + FAN_LEN * d - h * n), tuple(p - h * n)], *BELT_Y))
+    s = fuse_many(bars)
+    return mirror_x(s) if mirror else s
+
+
 def find_carriers(others):
     """(left, right) motor carriers among the upstream solids, by their 64.2 x 22.0 x 52.3 mm box."""
     found = sorted((s for s in others if _matches(bbox(s), (64.2, 22.0, 52.3))), key=lambda s: bbox(s)[0])
@@ -1923,6 +1967,7 @@ def main():
     new_bottom = pen_lift.modify_bottom(new_bottom)
     print("Cutting the belt slots...")
     new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True) + [guide_room(False), guide_room(True)]))
+    new_bottom = cut(new_bottom, fuse_many([fan_exit(False), fan_exit(True)]))
     new_bottom = homing_ears(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid after the motor drop")
@@ -2022,7 +2067,8 @@ def main():
     boss_face = CARRIER_PLATE_TOP_Y + CARRIER_PLATE_EXTRA - MOTOR_BOSS[1]
     if abs(boss_face - PULLEY_Y[1]) > 0.05:
         raise SystemExit(f"the boss of the motor is at y {boss_face:.2f}, but the pulley ends at y {PULLEY_Y[1]:.2f}")
-    moving = {"left belt strands": compound(belt_paths(True, False)), "right belt strands": compound(belt_paths(False, False)),
+    moving = {"left belt strands": compound(belt_paths(True, False)[1:] + [fan_strands(True)]),
+              "right belt strands": compound(belt_paths(False, False)[1:] + [fan_strands(False)]),
               "motors, shafts and pulleys": compound(motor_parts)}
     motor_targets = {"bottom (new)": new_bottom, "servo clamp (new)": sc}
     for i, x in enumerate(others):
