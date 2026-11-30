@@ -1,9 +1,10 @@
 import { useState } from 'react'
-import { penJog, penStop, penTo, setPenDistance, raiseBot, lowerBot } from '../api'
-import type { BackendState, PenPosition } from '../types'
+import { penJog, penStop, penTo, setPenDistance, raiseBot, lowerBot, botToCorner, botToHome } from '../api'
+import type { BackendState, DrawingCorner, PenPosition } from '../types'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showAlert } from '../components/AlertModal'
+import { PenClampAnimation } from '../components/PenClampAnimation'
 
 interface Props {
   /** Servo angle of the stop of the pen holder, or -1 / undefined when it is not found yet */
@@ -17,7 +18,9 @@ interface Props {
 //
 // 1. Find the stop: the arm angle where the pen holder has no play on the arm, because the arm holds it
 //    on its lowest position. One time for each fit of the servo horn.
-// 2. Set the pen: the arm goes to the load position, and the user pushes the holder and the pen to the wall.
+// 2. Set the pen: the user frees the pen first, because the page can open with the pen clamped
+//    anywhere. Then the arm goes to the clamp position (firmware: load), 3 mm above pen down, and the
+//    user pushes the holder and the pen to the wall. Pen down then presses the tip 3 mm into the wall.
 //
 // The firmware keeps every position above the stop. Only the jog buttons can go lower.
 export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }: Props) {
@@ -62,16 +65,24 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
       onDone(await setPenDistance(stop))
     })
 
-  async function moveMural(direction: 'raise' | 'lower') {
+  // The board refuses a move unless the pen is up, because the pen would draw a line.
+  async function moveMural(start: () => Promise<number>) {
     setMoving(true)
     try {
-      const seconds = await (direction === 'raise' ? raiseBot() : lowerBot())
+      const seconds = await start()
       await new Promise((r) => setTimeout(r, seconds * 1000))
-    } catch {
-      // ignore
+    } catch (err) {
+      await showAlert(`Mural did not move: ${err instanceof Error ? err.message : String(err)}`)
     }
     setMoving(false)
   }
+
+  const corners: { corner: DrawingCorner; label: string }[] = [
+    { corner: 'tl', label: 'Top left' },
+    { corner: 'tr', label: 'Top right' },
+    { corner: 'bl', label: 'Bottom left' },
+    { corner: 'br', label: 'Bottom right' },
+  ]
 
   return (
     <div className="space-y-4">
@@ -140,13 +151,17 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
       {showSetPen && (
         <Card
           title="Set the pen"
-          subtitle="Press Load position. Push the pen holder toward the wall until it stops on the arm of the servo. Loosen the bolt, push the pen in until its tip touches the wall, and tighten the bolt."
+          subtitle="Clamp the pen 3 mm above pen down, with its tip on the wall. Pen down then presses the tip into the wall. Start with step 1, also when a pen is in the holder."
         >
+          <PenClampAnimation />
           <Button variant="secondary" onClick={() => move('load')} disabled={busy}>
-            Load position
+            Clamp position
           </Button>
 
-          <p className="text-sm text-muted">Try the pen. Pen down must make a mark, and pen up must clear the wall.</p>
+          <p className="text-sm text-muted">
+            Try the pen. Pen down presses the tip 3 mm into the wall, so Mural moves a little off the wall. Pen up
+            moves the tip about 8 mm off the wall.
+          </p>
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => move('down')} disabled={busy}>
               Pen down
@@ -156,15 +171,31 @@ export function PenLiftScreen({ penStop: initialStop, savedPenDistance, onDone }
             </Button>
           </div>
 
-          <p className="text-sm text-muted">Move Mural to try the pen on another part of the wall.</p>
+          <p className="text-sm text-muted">
+            Move Mural to try the pen on another part of the wall. Press Pen up first. Try the corners of the
+            drawing: there Mural hangs least flat, and the bottom corners are the hardest.
+          </p>
           <div className="grid grid-cols-2 gap-2">
-            <Button variant="secondary" onClick={() => moveMural('raise')} disabled={moving || busy}>
+            {corners.map(({ corner, label }) => (
+              <Button
+                key={corner}
+                variant="secondary"
+                onClick={() => moveMural(() => botToCorner(corner))}
+                disabled={moving || busy}
+              >
+                {label}
+              </Button>
+            ))}
+            <Button variant="secondary" onClick={() => moveMural(raiseBot)} disabled={moving || busy}>
               Raise Mural
             </Button>
-            <Button variant="secondary" onClick={() => moveMural('lower')} disabled={moving || busy}>
+            <Button variant="secondary" onClick={() => moveMural(lowerBot)} disabled={moving || busy}>
               Lower Mural
             </Button>
           </div>
+          <Button variant="secondary" onClick={() => moveMural(botToHome)} disabled={moving || busy}>
+            Back to home
+          </Button>
 
           <Button onClick={confirm} disabled={busy}>
             The pen is set

@@ -19,11 +19,13 @@ namespace {
     // Pen down must stay above the cone seat of the pen guide: after the arm pushed the holder down
     // inside the cone ring, it could not lift it again (rig test, 2026-11-25).
     constexpr int STOP_TO_DOWN = 6;     // pen down: 1.8 mm above the cone seat (report: 6.3)
-    // The user clamps the pen at load, 0.5 mm above pen down, with its tip on the wall. The arm is
+    // The user clamps the pen at load, 3 mm above pen down, with its tip on the wall. So pen down
+    // presses the tip 3 mm into the wall. With 0.5 mm the pen did not touch the wall in the lower left
+    // of a drawing, where the bot hangs up to 1 mm off the wall (pen_lift.py, PEN_PRESS). The arm is
     // under the roof lip there, so a push on the pen toward the wall puts the holder on the arm. With
     // the arm on the floor lip, that push moved the holder off the arm, and the pen came out 1.2 mm
     // too deep: pen down did not press the tip on the wall (rig test, 2026-11-25).
-    constexpr int STOP_TO_LOAD = 18;    // report: 18.4
+    constexpr int STOP_TO_LOAD = 34;    // report: 34.0
     constexpr int STOP_TO_UP = 72;      // pen up: 12.5 mm above the cone seat (report: 72.2)
     constexpr int STOP_TO_SLOT_END = 88;  // above this the arm leaves the lips (report: 90)
     // The user pushes the horn on at this angle, with the arm in the slot and the holder on its stop.
@@ -377,6 +379,12 @@ bool Pen::isDown() {
     return stop >= 0 && currentPosition.load(std::memory_order_acquire) == angleOf(stop, Down);
 }
 
+// Only pen up: at the clamp (load) position the tip touches the wall too.
+bool Pen::isClear() {
+    int stop = stopAngle.load(std::memory_order_acquire);
+    return !isMoving() && stop >= 0 && currentPosition.load(std::memory_order_acquire) == angleOf(stop, Up);
+}
+
 #else
 
 void Pen::slowUp() {
@@ -407,6 +415,11 @@ void Pen::slowDown() {
 bool Pen::isDown() {
     int dist = penDistance.load(std::memory_order_acquire);
     return dist != -1 && currentPosition.load(std::memory_order_acquire) == dist;
+}
+
+// The slider sets any angle, so only pen down is known to touch the wall.
+bool Pen::isClear() {
+    return !isMoving() && !isDown();
 }
 
 void Pen::releaseHold() {}   // the gear and rack servo always gets pulses

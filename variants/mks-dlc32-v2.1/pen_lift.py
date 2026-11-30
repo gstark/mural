@@ -79,11 +79,16 @@ KEY_STOP_LIFT = 0.3                 # the key rests on its stop pad at this lift
 # lift it, also with no push into the seat. So pen down stays above the cone ring (SEAT_ZONE).
 SEAT_ZONE = 1.5                     # above this lift the tube end is out of the cone ring (side play 0.85 mm)
 DOWN_HOLD = SEAT_ZONE + 0.3         # pen down: the servo holds the holder this far above the cone seat
-LIFT_LOAD = DOWN_HOLD + 0.5         # the user clamps the pen here, with its tip on the wall. Pen down
-                                    # then presses the tip 0.5 mm further. At load the arm is under the
-                                    # roof lip: the push on the pen then puts the holder on the arm. With
-                                    # the arm on the floor lip, the push moved the holder off the arm and
-                                    # the pen came out 1.2 mm too deep (rig test, 2026-11-25).
+# The user clamps the pen at load, with its tip on the wall. Pen down then presses the tip PEN_PRESS
+# further. At load the arm is under the roof lip: the push on the pen then puts the holder on the arm.
+# With the arm on the floor lip, the push moved the holder off the arm and the pen came out 1.2 mm too
+# deep (rig test, 2026-11-25).
+# PEN_PRESS was 0.5 mm. On the first wall drawing (2026-11-30) the pen did not touch the wall in the
+# lower left. The hang model gives up to 1.0 mm of gap at the pen at the bottom of the drawing area
+# (experiments/hang_sim, result 4). With 3 mm, the pen reaches the wall there, and where the bot is
+# flat the tip pushes it off the wall: the pen is then a third contact point.
+PEN_PRESS = 3.0
+LIFT_LOAD = DOWN_HOLD + PEN_PRESS
 SWITCH_LIFT = 6.5                   # the switch closes near this lift. At 6.5 the body stands on the plate and its
                                     # top is 0.5 mm below the belt guides of the right motor carrier.
 

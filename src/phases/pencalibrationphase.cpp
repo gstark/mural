@@ -1,4 +1,5 @@
 #include "pencalibrationphase.h"
+#include "commandstore.h"
 
 PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Movement* movement, Display* display) {
     this->manager = manager;
@@ -9,9 +10,12 @@ PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Moveme
 
 constexpr double PEN_CAL_STEP_MM = 100.0;
 
+// Commands: raise, lower (PEN_CAL_STEP_MM up or down), home, and corner with the parameter
+// corner = tl, tr, bl or br: a corner of the drawing, so the user can try the pen where the bot
+// hangs least flat. Each answers with the seconds the move takes, or 0 when Mural does not move.
 void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
     String command = request->arg("command");
-    if (command != "raise" && command != "lower") {
+    if (command != "raise" && command != "lower" && command != "home" && command != "corner") {
         request->send(400, "text/plain", "Unsupported command");
         return;
     }
@@ -20,20 +24,43 @@ void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
         request->send(200, "text/plain", "0");
         return;
     }
+    // A move with the pen on the wall draws a line.
+    if (!pen->isClear()) {
+        request->send(409, "text/plain", "Press Pen up before Mural moves");
+        return;
+    }
 
     try {
         Movement::Point current = movement->getCoordinates();
-        double delta = (command == "raise") ? -PEN_CAL_STEP_MM : PEN_CAL_STEP_MM;
-        double newY = current.y + delta;
-
-        if (newY < 0) {
-            request->send(200, "text/plain", "0");
-            return;
+        Movement::Point target = current;
+        if (command == "raise" || command == "lower") {
+            target.y += (command == "raise") ? -PEN_CAL_STEP_MM : PEN_CAL_STEP_MM;
+            if (target.y < 0) {
+                request->send(200, "text/plain", "0");
+                return;
+            }
+        } else if (command == "home") {
+            target = movement->getHomeCoordinates();
+        } else {
+            String corner = request->arg("corner");
+            if (corner != "tl" && corner != "tr" && corner != "bl" && corner != "br") {
+                request->send(400, "text/plain", "corner must be tl, tr, bl or br");
+                return;
+            }
+            CommandHeader header;
+            String error;
+            if (!CommandStore::readHeader(header, error)) {
+                request->send(400, "text/plain", "Cannot find the drawing: " + error);
+                return;
+            }
+            // The drawing fills the safe width, from y 0 down to its height (as in traceFrame).
+            target.x = corner[1] == 'l' ? 0.0 : movement->getWidth();
+            target.y = corner[0] == 't' ? 0.0 : header.height;
         }
 
-        Serial.printf("Moving pen calibration to %.1f, %.1f\n", current.x, newY);
-        auto moveTime = movement->beginLinearTravel(current.x, newY, printSpeedSteps);
-        display->showCalibration(current.x, newY);
+        Serial.printf("Moving pen calibration to %.1f, %.1f\n", target.x, target.y);
+        auto moveTime = movement->beginLinearTravel(target.x, target.y, printSpeedSteps);
+        display->showCalibration(target.x, target.y);
         request->send(200, "text/plain", String(int(ceil(moveTime)) + 1));
     } catch (...) {
         request->send(500, "text/plain", "Movement error");

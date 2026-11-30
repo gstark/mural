@@ -56,6 +56,9 @@ export interface BackendState {
 /** fit: a fixed servo angle to push the horn on. It needs no stop. */
 export type PenPosition = 'up' | 'load' | 'down' | 'fit'
 
+/** Top left, top right, bottom left, bottom right */
+export type DrawingCorner = 'tl' | 'tr' | 'bl' | 'br'
+
 
 /** Internal UI phase — extends backend phases with SVG pipeline sub-states */
 export type UiPhase =

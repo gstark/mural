@@ -4,6 +4,7 @@
 #include <esp_heap_caps.h>
 #include <algorithm>
 #include <new>
+#include <stdexcept>
 #include <vector>
 
 namespace {
@@ -126,6 +127,23 @@ namespace CommandStore {
         File f = SD.open(PATH);
         if (!f || !f.available()) return nullptr;
         return std::unique_ptr<Stream>(new File(f));
+    }
+
+    bool readHeader(CommandHeader &header, String &error) {
+        std::unique_ptr<Stream> f = open();
+        if (!f) {
+            error = "No File";
+            return false;
+        }
+        String dLine = f->readStringUntil('\n');
+        String hLine = f->readStringUntil('\n');
+        try {
+            header = parseCommandHeader(dLine.c_str(), hLine.c_str());
+        } catch (const std::exception &e) {
+            error = e.what();
+            return false;
+        }
+        return true;
     }
 
     void send(AsyncWebServerRequest *request) {

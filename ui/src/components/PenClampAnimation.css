@@ -1,0 +1,128 @@
+/*
+ * PenClampAnimation: one 18 s loop of the 6 steps. Units are SVG user units, 4 for each mm.
+ * Positions, away from the wall: holder 0 = pen down, 12 = clamp (3 mm), 43 = pen up (10.7 mm).
+ * The loop starts from an unknown state: the holder at 30 and the pen clamped too deep, with its
+ * tip on the wall. The bot moves 12 off the wall at pen down, because the tip stays on the wall.
+ * Arm angles: the arm touches the near lip (floor) going down and the far lip (roof) going up.
+ * The base styles are the clamped state, for prefers-reduced-motion.
+ */
+.pl-anim .pl-scene { animation: pl-scene 18s infinite; }
+.pl-anim .pl-bot { transform: translateX(0); animation: pl-bot 18s ease-in-out infinite; }
+.pl-anim .pl-holder { transform: translateX(12px); animation: pl-holder 18s ease-in-out infinite; }
+.pl-anim .pl-pen { transform: translateX(0); animation: pl-pen 18s ease-in-out infinite; }
+.pl-anim .pl-arm {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  transform: rotate(-11.4deg);
+  animation: pl-arm 18s ease-in-out infinite;
+}
+.pl-anim .pl-bolt { fill: rgb(var(--nail)); animation: pl-bolt 18s infinite; }
+.pl-anim .pl-pull-pen { opacity: 0; animation: pl-pull-pen 18s infinite; }
+.pl-anim .pl-push-holder { opacity: 0; animation: pl-push-holder 18s infinite; }
+.pl-anim .pl-push-pen { opacity: 0; animation: pl-push-pen 18s infinite; }
+.pl-anim .pl-press { opacity: 0; animation: pl-press 18s infinite; }
+.pl-anim .pl-clear { opacity: 0; animation: pl-clear 18s infinite; }
+.pl-anim .pl-step-1 { animation: pl-step-1 18s infinite; }
+.pl-anim .pl-step-2 { animation: pl-step-2 18s infinite; }
+.pl-anim .pl-step-3 { animation: pl-step-3 18s infinite; }
+.pl-anim .pl-step-4 { animation: pl-step-4 18s infinite; }
+.pl-anim .pl-step-5 { animation: pl-step-5 18s infinite; }
+.pl-anim .pl-step-6 { animation: pl-step-6 18s infinite; }
+
+.pl-anim.pl-paused * { animation-play-state: paused; }
+
+@media (prefers-reduced-motion: reduce) {
+  .pl-anim * { animation: none !important; }
+}
+
+@keyframes pl-scene {
+  0% { opacity: 0; }
+  3%, 96% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes pl-bot {
+  0%, 68% { transform: translateX(0); }
+  74%, 84% { transform: translateX(12px); }
+  85.4%, 100% { transform: translateX(0); }
+}
+@keyframes pl-holder {
+  0%, 21% { transform: translateX(30px); }
+  30%, 37% { transform: translateX(18px); }
+  43%, 68% { transform: translateX(12px); }
+  74%, 84% { transform: translateX(0); }
+  85.4% { transform: translateX(12px); }
+  90%, 100% { transform: translateX(43px); }
+}
+@keyframes pl-arm {
+  0%, 20% { transform: rotate(10.2deg); }
+  21% { transform: rotate(3deg); }
+  30%, 66% { transform: rotate(-11.4deg); }
+  68% { transform: rotate(-18.8deg); }
+  74%, 82% { transform: rotate(-34.9deg); }
+  84% { transform: rotate(-26.6deg); }
+  85.4% { transform: rotate(-11.4deg); }
+  90%, 100% { transform: rotate(26.6deg); }
+}
+@keyframes pl-pen {
+  0%, 8% { transform: translateX(-18px); }
+  16%, 48% { transform: translateX(40px); }
+  58%, 100% { transform: translateX(0); }
+}
+@keyframes pl-bolt {
+  0%, 5% { fill: rgb(var(--nail)); }
+  7%, 60% { fill: rgb(var(--caution)); }
+  62%, 100% { fill: rgb(var(--nail)); }
+}
+@keyframes pl-pull-pen {
+  0%, 7% { opacity: 0; }
+  8.5%, 16% { opacity: 1; }
+  18%, 100% { opacity: 0; }
+}
+@keyframes pl-push-holder {
+  0%, 35% { opacity: 0; }
+  36.5%, 43% { opacity: 1; }
+  45%, 100% { opacity: 0; }
+}
+@keyframes pl-push-pen {
+  0%, 46.5% { opacity: 0; }
+  48%, 58% { opacity: 1; }
+  60%, 100% { opacity: 0; }
+}
+@keyframes pl-press {
+  0%, 72% { opacity: 0; }
+  74%, 82% { opacity: 1; }
+  83.5%, 100% { opacity: 0; }
+}
+@keyframes pl-clear {
+  0%, 89% { opacity: 0; }
+  91%, 95% { opacity: 1; }
+  97%, 100% { opacity: 0; }
+}
+@keyframes pl-step-1 {
+  0%, 19% { opacity: 1; }
+  20%, 100% { opacity: 0.4; }
+}
+@keyframes pl-step-2 {
+  0%, 19% { opacity: 0.4; }
+  20%, 33% { opacity: 1; }
+  34%, 100% { opacity: 0.4; }
+}
+@keyframes pl-step-3 {
+  0%, 33% { opacity: 0.4; }
+  34%, 45% { opacity: 1; }
+  46%, 100% { opacity: 0.4; }
+}
+@keyframes pl-step-4 {
+  0%, 45% { opacity: 0.4; }
+  46%, 65% { opacity: 1; }
+  66%, 100% { opacity: 0.4; }
+}
+@keyframes pl-step-5 {
+  0%, 65% { opacity: 0.4; }
+  66%, 81% { opacity: 1; }
+  82%, 100% { opacity: 0.4; }
+}
+@keyframes pl-step-6 {
+  0%, 81% { opacity: 0.4; }
+  82%, 100% { opacity: 1; }
+}

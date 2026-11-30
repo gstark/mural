@@ -120,21 +120,13 @@ void BeginDrawingPhase::traceFrame(AsyncWebServerRequest *request) {
     } else {
         // Fallback after a reload when the UI no longer holds the command list: trace the
         // safe width by the height declared in the /commands header.
-        std::unique_ptr<Stream> f = CommandStore::open();
-        if (!f) {
-            request->send(400, "text/plain", "Cannot trace frame: No File");
+        CommandHeader header;
+        String error;
+        if (!CommandStore::readHeader(header, error)) {
+            request->send(400, "text/plain", "Cannot trace frame: " + error);
             return;
         }
-        String dLine = f->readStringUntil('\n');
-        String hLine = f->readStringUntil('\n');
-        f.reset();
-        try {
-            CommandHeader header = parseCommandHeader(dLine.c_str(), hLine.c_str());
-            maxY = header.height;
-        } catch (const std::exception &e) {
-            request->send(400, "text/plain", String("Cannot trace frame: ") + e.what());
-            return;
-        }
+        maxY = header.height;
     }
 
     if (!pen->requestSlowUp()) {

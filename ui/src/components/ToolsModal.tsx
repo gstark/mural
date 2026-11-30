@@ -140,7 +140,7 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
                 Up
               </Button>
               <Button onClick={() => movePen('load')} variant="secondary">
-                Load
+                Clamp
               </Button>
               <Button onClick={() => movePen('down')} variant="secondary">
                 Down

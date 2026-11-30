@@ -53,6 +53,8 @@ class Pen {
     void slowDown();                   // Blocking move for the drawing runner in loop().
     bool requestSlowUp();              // Queues a slow move up for update() in loop().
     bool isDown();
+    // True when Mural can move without a mark: horn lift at pen up, gear and rack not at pen down.
+    bool isClear();
     bool isMoving();                   // True while a move from a web handler runs.
     void update();                     // Call from loop(): steps queued moves and releases idle pulses.
     void releaseHold();                // Horn lift: lets idle() stop the pulses held by slowUp()/slowDown().

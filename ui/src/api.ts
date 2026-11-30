@@ -1,4 +1,4 @@
-import type { BackendState, PenPosition } from './types'
+import type { BackendState, DrawingCorner, PenPosition } from './types'
 import { addDebugEntry } from './debugLog'
 import type { FirmwareDebug } from './debugLog'
 import { noteAlive, reportTrouble } from './connection'
@@ -302,6 +302,10 @@ export function downloadCommands(
 // Motor helpers
 export const raiseBot = (): Promise<number> => post<number>('/command', { command: 'raise' })
 export const lowerBot = (): Promise<number> => post<number>('/command', { command: 'lower' })
+/** Moves Mural to a corner of the drawing (pen step only). Answers with the seconds the move takes. */
+export const botToCorner = (corner: DrawingCorner): Promise<number> =>
+  post<number>('/command', { command: 'corner', corner })
+export const botToHome = (): Promise<number> => post<number>('/command', { command: 'home' })
 
 export const leftRetractDown = (speed?: number, options?: MotorCommandOptions) =>
   postMotorCommand('l-ret', speed, options)
