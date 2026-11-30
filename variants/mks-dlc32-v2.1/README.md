@@ -16,7 +16,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
 | A cover over the board, with the OLED in its window | **No cover.** The board is open. The OLED stands on 2 posts of the bottom part, below the board, between a printed screen holder and a printed bezel. See [OLED](#oled). |
-| OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires and a 4-pin DuPont plug on the pins of the OLED (see [OLED](#oled)). |
+| OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 wires and a 4-pin JST plug on the header of the OLED (see [OLED](#oled)). |
 | `bottom`, `cover`, `pen`, `screen holder`, `pd clamp`, both motor carriers and both belt loops from `STLs/` | `output/stl/bottom.stl`, `output/stl/pen_holder.stl`, `output/stl/screen_holder.stl`, `output/stl/oled_bezel.stl`, `output/stl/cable_clip.stl`, `output/stl/servo_clamp.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, the 4 belt guides `output/stl/left_belt_guide_in.stl`, `left_belt_guide_out.stl`, `right_belt_guide_in.stl` and `right_belt_guide_out.stl`, `output/stl/left_belt_loop.stl` and `output/stl/right_belt_loop.stl` from this folder (the bottom starts from the bottom of upstream's `mks-dlc32` branch). No cover and no PD clamp. |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors lie with their face on the carrier plate, which is 6 mm thick and has a pocket for the round boss of the motor. The motor bolts are **M3 × 8**. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, **4 M3 washers**, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert, with a washer under its head. Without the washer the end of the bolt reaches the end of its hole (0.1 mm too far) before the bearing is tight |
@@ -287,7 +287,7 @@ The BIGTREETECH TMC2209 V1.3 drivers we used read 1.25 V and 1.28 V from the fac
 | Left motor | **X-MOTOR** (X socket) | See [Motor plugs](#motor-plugs). |
 | Right motor | **Z-MOTOR** (Z socket) | See [Motor plugs](#motor-plugs). |
 | Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. If the pen jitters, see [Servo signal on J18](#servo-signal-on-j18). |
-| OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 jumper wires, with a 4-pin DuPont plug on the pins of the OLED and single DuPont plugs at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
+| OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 wires, with a 4-pin JST plug on the header of the OLED and plugs for the pins of J2 at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
 | Power | USB-C charger → USB-C PD cable → **DC jack** | The barrel plug goes into the jack, and the cable clip holds its handle. The board's USB port does not power the motors. See [Power cable](#power-cable). |
 | WiFi antenna | the antenna socket on the ESP32 module | The ESP32-WROOM-32U has no antenna on its PCB. Without the antenna, WiFi is weak or does not connect. |
 | SD card | on-board slot | FAT32. The firmware offers to format a card that it cannot mount. |
@@ -308,9 +308,9 @@ The OLED lies between 2 printed parts, on 2 posts of the bottom part with M3 hea
 - `output/stl/oled_bezel.stl` is in front of the OLED. Its rim keeps the PCB in place.
 - An **M3 × 12** screw goes through both parts into each post. The bezel stands on the holder and the holder on the posts, 0.2 mm from the glass, so the screws cannot press on the glass.
 
-A 4-pin DuPont plug goes on the pins, behind the OLED. The face of the glass is 20 mm above the plate (`OLED_PLUG_ROOM`). The plug with its bent wires needs 15 mm (measured with calipers on 2026-11-29), so 5 mm stay free. The pins are between the path of a USB plug and the path of the SD card, 4.7 mm from each.
+A 4-pin JST plug goes on the header, behind the OLED. The face of the glass is 20 mm above the plate (`OLED_PLUG_ROOM`). The plug with its bent wires needs 15 mm (measured with calipers on 2026-11-29), so 5 mm stay free. The header is between the path of a USB plug and the path of the SD card. The model takes it as a JST XH header and gives its plug a room of 6.8 × 12.4 mm (`OLED_PLUG`), which is 2.9 mm from each path.
 
-1. Put the 4-pin DuPont plug on the pins of the OLED and bend the wires toward the board.
+1. Put the 4-pin JST plug on the header of the OLED and bend the wires toward the board.
 2. Lay the screen holder on the 2 posts, with its 2 pads up.
 3. Lay the OLED on the pads, with its glass up and its pins at the left. The plug hangs down at the left of the holder.
 4. Put the bezel over the OLED and fit the 2 screws.
@@ -321,7 +321,7 @@ SDA is on IO0, a boot strapping pin. The OLED's pull-up resistors hold it high, 
 
 The OLED is over the path of the SD card: the PCB is 8 mm above the card, and the screen holder 4.65 mm. Push a card in with a fingernail. To take a card out, push it to release it, then pull it down under the OLED: it comes out below the bezel.
 
-Not tested yet: the holder and the bezel are not printed. They are sized for the OLED of the upstream model: a PCB of 38.3 × 12.1 mm, 2.57 mm thick with the glass (`OLED_PCB`, `OLED_T` in `enclosure.py`). For a PCB of another length or thickness, only the holder and the bezel change. The 2 posts take a PCB up to 12.4 mm wide.
+Not tested yet: the holder and the bezel are not printed. They are sized for the OLED of the upstream model: a PCB of 38.3 × 12.1 mm, 2.57 mm thick with the glass (`OLED_PCB`, `OLED_T` in `enclosure.py`). For a PCB of another length or thickness, only the holder and the bezel change. The 2 posts take a PCB up to 12.4 mm wide. The header is taken as a JST XH header of 5.75 × 12.4 mm, which is an assumption: it is not measured.
 
 ### Servo signal on J18
 
@@ -493,7 +493,7 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 ## Printed parts
 
-Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 178 mm long with the strip for the ball rollers. Plate 2 has all other parts. The project holds:
+Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 1 plate for a Bambu Lab P1S (256 x 256 mm bed). The bottom is in the back right corner, and the other parts are at its left and in front of it. Bambu Studio slices the plate in 5 h 25 min with 169 g (2026-11-29). The project holds:
 
 - bottom, pen (the new pen holder), servo clamp, screen holder, OLED bezel, cable clip, left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - the 4 belt guides: left and right, IN and OUT (this variant)
@@ -507,7 +507,7 @@ PLA is not tested. The fits of the pen mechanism are loose on purpose, so the ma
 
 If you use another slicer, print the STLs in `output/stl/` (`bottom`, `pen_holder`, `screen_holder`, `oled_bezel`, `cable_clip`, `servo_clamp`, `left_motor_carrier`, `right_motor_carrier`, `left_belt_guide_in`, `left_belt_guide_out`, `right_belt_guide_in`, `right_belt_guide_out`, `left_belt_loop` and `right_belt_loop`) in PETG with the settings above. Do not print the upstream `cover`, `pd clamp`, `pen`, `screen holder`, `Spur Gear (20 teeth)` and belt loops: this variant has no cover, the upstream screen holder does not fit the 2 posts, and the upstream loops do not go over the head of the thumb screw.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes every part from `output/stl/`, and it takes the bed orientations from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes every part from `output/stl/`, and it takes the bed orientations from the upstream plates, which it only reads. The plate layout is in `LAYOUT` and `NEW_PARTS` in the script: 2 mm from the bed edge, 3 mm between the parts, and 6 mm from the exclusion area of the bed. The script stops if a part breaks one of these rules (`check_layout`). The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
@@ -519,7 +519,7 @@ The STLs in `output/stl/` replace the upstream parts:
 - **Servo clamp.** Top-down clamp (`output/stl/servo_clamp.stl`) that bolts straight down into the bottom's two vertical servo M3 heat-set insert bosses (accepts M3 × 6, M3 × 8, or M3 × 9 screws). Its bridge presses the MG90S body flat onto the extended y 3.4 cradle bed, two downward side cheeks register the body in X (stopping clear of the servo wire exit), and a forward tab drops behind the right mounting ear (`z = -87.15`) to lock it against the front ear stops. Prints upside-down on its flat top face with no supports.
 - **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
 - **Screen holder.** A plate 3 mm thick behind the OLED, on the 2 posts. It has 2 pads of 0.43 mm for the 2 bare strips on the back of the PCB, and it is open between them for the parts on the back of the PCB. Print it with its back face on the bed. It replaces the upstream `screen holder`. See [OLED](#oled).
-- **OLED bezel.** A frame of 42 × 15.8 mm (29.3 mm with its 2 ears) and 2 mm thick, with the window of the upstream cover (23.8 × 9.3 mm), a rim 2.5 mm high around the PCB, a recess 1 mm deep over the 4 pins, and a spacer at each screw that stands on the screen holder. Print it with its front face on the bed.
+- **OLED bezel.** A frame of 42 × 15.8 mm (29.3 mm with its 2 ears) and 2 mm thick, with the window of the upstream cover (23.8 × 9.3 mm), a rim 2.2 mm high around the PCB, a recess 1 mm deep over the 4 pins, and a spacer at each screw that stands on the screen holder. Print it with its front face on the bed.
 - **Cable clip.** A ring with a slit and 2 tabs, 8 mm wide, for the handle of the barrel plug. Print it with one end of the ring on the bed, so the layers go around the ring. The ear of the tabs has 2 chamfered corners, so no face is steeper than 45°. See [Power cable](#power-cable).
 - **Belt loops.** The upstream loops, with a ring 2.0 mm thick, not 1.0 mm, and an 11.8 mm hole for the 11.1 mm head of the thumb screw (`belt_loop.scad`). Only the ring is thicker: the belt slot of the tab keeps its full 6 mm depth.
 - **Motor carriers.** The plate is 3 mm thicker than upstream on the motor side, with a pocket for the round boss of the motor and a recess of 1 mm for the head of each motor bolt (`CARRIER_PLATE_EXTRA`, `BOSS_POCKET`, `MOTOR_BOLT_HEAD`). The upstream hole for the bolt of the bearing is filled, because it was half outside the pocket wall. Nothing else is on top of it. The belt guides and the bosses for the 2 idler bearings are under the plate, because the belt now runs there. See [Motors closer to the wall](#motors-closer-to-the-wall).
@@ -571,7 +571,7 @@ The barrel plug, a USB plug and the SD card come out over the strip of plate bel
 
 ### Interference check
 
-The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the OLED jumpers on J2. It also adds the 3 paths below the board (the barrel plug with its cable, a USB plug and the SD card) and the room for the plug of the OLED. Then it tests all of them against the new parts, the OLED, the screw heads of the bezel and the clip, and every upstream component near the bay. A part of many solids, such as the OLED, is tested solid by solid. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
+The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the plugs of the OLED wires on J2. It also adds the 3 paths below the board (the barrel plug with its cable, a USB plug and the SD card) and the room for the plug of the OLED. Then it tests all of them against the new parts, the OLED, the screw heads of the bezel and the clip, and every upstream component near the bay. A part of many solids, such as the OLED, is tested solid by solid. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
 
 For each pair, the check first cuts the target down to the piece's bounding box, grown by the clearance. If no target material is in that box, the clearance is met. Otherwise it tests overlap and distance on the cut-down target only. This keeps the check fast with the bottom, which is a mesh with about 11,000 faces, and it avoids the false zero gaps that the distance query reports on some small SMD solids in the board model.
 
@@ -580,7 +580,7 @@ For each pair, the check first cuts the target down to the piece's bounding box,
 Every dimension is a constant at the top of `enclosure.py`:
 
 - `BOARD_X0` and `BOARD_Z0` set the board position.
-- `OLED_PCB` and `OLED_T` hold the size of the OLED, `OLED_PLUG_ROOM` and `OLED_PLUG_DEPTH` the room for its plug, and the other `OLED_*` values set its posts, its holder and its bezel. The build stops if the OLED of the upstream model has another size, or if the OLED overlaps its holder or its bezel.
+- `OLED_PCB` and `OLED_T` hold the size of the OLED, and `OLED_PINS` the place of its 4 pins. `OLED_PLUG_ROOM`, `OLED_PLUG_DEPTH` and `OLED_PLUG` set the room for its plug, and the other `OLED_*` values set its posts, its holder and its bezel. The build stops if the OLED or the pin row of the upstream model has another size, or if the OLED overlaps its holder, its bezel or the bottom, or if a screw head overlaps a part.
 - `DC_JACK` and `DC_PLUG_HANDLE_D` hold the place of the DC jack and the diameter of the plug handle, and the `CABLE_CLIP_*` values set the clip and its post.
 - `CORNER_PADS` lists the 4 pads for cover screws that the build cuts off.
 - `BASE_STRETCH_Z` and `BASE_STRETCH` set the plane and the added length of the base. The board bay values above are for the base before the stretch: the build moves the bay up by `BASE_STRETCH` at the end.

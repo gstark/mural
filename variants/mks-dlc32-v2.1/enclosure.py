@@ -17,7 +17,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
   * Has no cover: the board is open. The 4 corner pads that held the screws of a cover are cut
     off at the plate (CORNER_PADS).
   * Puts the OLED above the strip of plate below the board, between a printed screen holder and a
-    printed bezel on 2 posts with M3 heat-set inserts (OLED_*). A DuPont plug on its pins, behind
+    printed bezel on 2 posts with M3 heat-set inserts (OLED_*). A JST plug on its pins, behind
     it, connects it to the board's I2C header J2.
   * Holds the barrel plug of the power cable in a printed clip on a post with 1 M3 heat-set
     insert (DC_*, CABLE_CLIP_*). The cable has a USB-C socket with a PD trigger at its other end.
@@ -133,7 +133,7 @@ CORNER_PAD_CUT_R = 4.2
 # The OLED (0.91 inch, 128 x 32) stands above the strip of plate below the board (BASE_EXTENSION),
 # with its glass toward the viewer and its 4 pins at the left (-x) end, as it was in the upstream
 # cover. So the text is upright with no change of the display rotation in the firmware.
-# A 4-pin DuPont plug goes on the pins behind the PCB, and its wires bend toward the board. The plug
+# A 4-pin JST plug goes on the header behind the PCB, and its wires bend toward the board. The plug
 # with its bent wires reaches OLED_PLUG_DEPTH behind the face of the glass (caliper, 2026-11-29),
 # and the glass is OLED_PLUG_ROOM above the plate.
 # The OLED lies between 2 printed parts on 2 posts of the bottom, each with an M3 heat-set insert:
@@ -145,9 +145,15 @@ CORNER_PAD_CUT_R = 4.2
 # Values after BASE_STRETCH. The module sizes are those of the upstream STEP, not measured.
 OLED_PCB = (38.3, 12.1)             # length along x and width along z
 OLED_T = 2.57                       # from the back of the PCB to the face of the glass
-OLED_XZ = (65.95, 29.85)            # centre of the PCB. Its left end is at x 46.8: the pins are 4.7 mm from each path.
+OLED_XZ = (65.95, 29.85)            # centre of the PCB. Its left end is at x 46.8: the room for the plug (OLED_PLUG) is 2.9 mm from each path.
 OLED_PLUG_ROOM = 20.0               # from the plate to the face of the glass
 OLED_PLUG_DEPTH = 15.0              # the plug with its bent wires, from the face of the glass (caliper)
+# The room for the plug, across and along the row of pins, centred on the row. The header is taken as
+# a JST XH (2.5 mm pitch, the JST that fits the 2.54 mm holes): 5.75 x 12.4 mm, with its pins 2.35 mm
+# from one long side and 3.4 mm from the other. Which side is not known, so the room has 3.4 mm each
+# way. NOT MEASURED on the user's OLED. The room goes 1.8 mm past the pin end of the PCB and 0.15 mm
+# past its long edges, behind the rim of the bezel.
+OLED_PLUG = (6.8, 12.4)
 OLED_FIT = 0.25                     # room around the PCB in the rim of the bezel, each side
 OLED_GLASS_ROOM = 0.2               # between the glass and the bezel
 OLED_POSTS = [(75.0, 19.3), (75.0, 40.4)]   # 0.7 mm below the board and 1.5 mm at the right of the SD card path; the PCB is between them
@@ -158,7 +164,7 @@ OLED_HOLDER_PAD = 0.43              # the pads stand this far above the holder, 
 OLED_HOLDER_BAR = 2.5               # width of the 2 bars of the holder outside the long edges of the PCB
 OLED_RAILS = [(11.73, 16.15), (25.05, 29.47)]   # the 2 bare strips on the back of the PCB, from its left end (the pads of the upstream screen holder)
 OLED_BEZEL_T = 2.0                  # with the spacer (3.2) and the holder: M3 x 12 screws have 3.8 mm in the insert
-OLED_RIM = (1.6, 2.47)              # wall (4 lines of 0.4 mm) and height of the rim around the PCB. It ends 0.3 mm before the back of the PCB, so it holds 0.9 mm of the edge of the PCB. With 2.0 it held 0.4 mm.
+OLED_RIM = (1.6, 2.2)               # wall (4 lines of 0.4 mm) and height of the rim around the PCB. It ends 0.57 mm before the back of the OLED of the STEP (0.51 mm before the back face of its PCB: the other 0.06 mm are solder pads), so it is clear of a plug body that goes past the edge of the PCB, and it holds 0.6 mm of the edge. With 2.0 it held 0.4 mm.
 OLED_PINS = (0.33, 2.87, 10.16)     # the row of 4 pins (STEP): from the left end of the PCB to its start and end, and its length along z, centred on the PCB
 OLED_PIN_RELIEF = (0.5, 1.0)        # a recess in the inner face of the bezel over the pins, this much around the row and this deep: the pins come through the PCB, and their solder joints end at the height of the glass
 OLED_SCREW_HOLE_R = 1.75
@@ -555,8 +561,9 @@ KEEP_OUTS = {
     "servo signal plug (TTL J18)": (-18.7, -8.8, 62.0, 69.0, 8.7, 18.0),
     "servo 5V plug (Probe J12)": (-25.1, -19.3, 51.0, 62.0, 8.7, 18.0),
     # J2 (I2C, 1x4 2.54 mm): the only 1x4 header in the board STEP, left of the endstop/probe row.
-    # The OLED connects with 4 dupont jumpers.
-    "OLED dupont plugs on J2": (-30.5, -26.4, 50.5, 62.6, 8.7, 18.0),
+    # The 4 wires of the OLED end here. The box is 4.1 mm wide, for single 2.54 mm plugs: a 4-pin JST XH
+    # housing is 5.75 mm wide.
+    "OLED plugs on J2": (-30.5, -26.4, 50.5, 62.6, 8.7, 18.0),
 }
 # The paths of the plugs and of the SD card over the strip below the board, after BASE_STRETCH:
 # (x0, y0, z0, x1, y1, z1). Each starts at the face of its connector in the board STEP. The USB path
@@ -1427,9 +1434,9 @@ def oled_bezel_on_bed():
 def oled_module(others):
     """The OLED of the upstream STEP between its holder and its bezel, without its upstream holder:
     (solids of the module, room for its plug). The module has the 4 pins only from the back of the
-    PCB to their ends in front of it. Behind the PCB, the header is in the room for the DuPont plug
-    with its bent wires: the outline of the header, 0.1 mm larger each way, from the back of the PCB
-    to OLED_PLUG_DEPTH behind the face of the glass."""
+    PCB to their ends in front of it. Behind the PCB, the header is in the room for the JST plug
+    with its bent wires: OLED_PLUG around the row of pins, from the back of the PCB to
+    OLED_PLUG_DEPTH behind the face of the glass."""
     X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
     parts = []
     for s in others:
@@ -1449,8 +1456,8 @@ def oled_module(others):
     hx1, hz1 = max(bb[3] for bb in header), max(bb[5] for bb in header)
     if max(abs(hx0 - px0 - OLED_PINS[0]), abs(hx1 - px0 - OLED_PINS[1]), abs(hz1 - hz0 - OLED_PINS[2])) > 0.05:
         raise SystemExit(f"the header of the STEP OLED is at {hx0 - px0:.2f}..{hx1 - px0:.2f}, {hz1 - hz0:.2f} long, not OLED_PINS")
-    m = 0.1
-    plug = translate(box(hx0 - m, py1 - OLED_PLUG_DEPTH, hz0 - m, hx1 + m, py0, hz1 + m), *move)
+    cx, cz, (across, along) = (hx0 + hx1) / 2, (hz0 + hz1) / 2, OLED_PLUG
+    plug = translate(box(cx - across / 2, py1 - OLED_PLUG_DEPTH, cz - along / 2, cx + across / 2, py0, cz + along / 2), *move)
     module = [s for s, bb in parts if bb[1] >= behind]
     module += [common(s, box(X0, py0, Z0, X1, Y1, Z1)) for s, bb in parts if bb[1] < behind and bb[4] > py0 + 0.01]   # the 4 pins, from the back of the PCB
     return [translate(s, *move) for s in module], plug

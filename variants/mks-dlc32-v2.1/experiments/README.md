@@ -116,7 +116,7 @@ Results of 2026-11-27:
 
 ## Print path check
 
-`print_check/print_check.py` finds the places where the printer puts a line on nothing. It slices both plates with the Bambu Studio command line (about 20 seconds), follows each line of each layer, and measures how far the line is from the plastic of the layer below. It reports, for each part: loops and lines with no support, lines that end in the air, lines that curve between 2 supports, and bridges longer than 30 mm. A straight bridge with both ends on plastic is not a problem. Run it after `make_3mf.py`:
+`print_check/print_check.py` finds the places where the printer puts a line on nothing. It slices the plate with the Bambu Studio command line (about 20 seconds), follows each line of each layer, and measures how far the line is from the plastic of the layer below. It reports, for each part: loops and lines with no support, lines that end in the air, lines that curve between 2 supports, and bridges longer than 30 mm. A straight bridge with both ends on plastic is not a problem. Run it after `make_3mf.py`:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/experiments/print_check/print_check.py --png /tmp/print_check

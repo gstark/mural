@@ -8,10 +8,10 @@
 
     uv run variants/mks-dlc32-v2.1/make_3mf.py [output.3mf]
 
-The project has 2 plates for a Bambu Lab P1S: the bottom alone on plate 1, and all other parts on
-plate 2, in the layout from LAYOUT (arranged by hand in Bambu Studio; the parts nest). The bottom
-has its own plate since it got 24 mm longer for the ball rollers: with it, the parts do not fit
-on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate needs no prime tower. The complete
+The project has 1 plate for a Bambu Lab P1S, in the layout from LAYOUT and NEW_PARTS: the bottom in the
+back right corner, and the other parts in the strips at its left and in front of it. The build has
+no cover, so all parts fit on one plate. check_layout() stops the script if a part breaks a rule of
+the layout. Every part prints with filament slot FILAMENT_SLOT, so the plate needs no prime tower. The complete
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
@@ -65,34 +65,37 @@ PARTS = [
     ("white parts.3mf", "right belt loop.stl", os.path.join(STL, "right_belt_loop.stl")),
 ]
 ON_BED = {"pen.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
-# Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
+# The layout of the plate (2026-11-29). The bottom is in the back right corner, 178 x 180 mm of the
+# 256 x 256 mm bed. The other parts are in the strip at its left (71 mm wide) and the strip in front of
+# it (69 mm deep). The rules, on the bounding boxes of the parts: BED_EDGE from the bed edge,
+# PART_GAP between parts, and EXCLUSION_GAP from the bed exclusion area at the front left
+# (bed_exclude_area in the settings, 18 x 28 mm). check_layout() tests them.
+BED_EDGE, PART_GAP, EXCLUSION_GAP = 2.0, 3.0, 6.0
+
+# Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position of the bounding-box min corner)
 NEW_PARTS = [
-    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (105.00, 45.00)), # above the pen holder
-    # In the area that the cover had (118.5..240.4 x 125.5..246): 42.0 x 29.3 mm, 23.5 x 14.8 mm and 20.6 x 29.3 mm.
-    ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (120.00, 130.00)),
-    ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (170.00, 130.00)),
-    ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (200.00, 130.00)),
-    # The 2 channel parts of each motor carrier (enclosure.py, "Swappable channels"). Places from a
-    # footprint search with the same rules as LAYOUT (2026-11-29): 3 at the front left, 1 at the right edge.
-    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (24.00, 2.00)),
-    ("Left belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_out.stl"), (51.50, 2.00)),
-    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (74.00, 2.00)),
-    ("Right belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_out.stl"), (231.00, 9.50)),
+    # the left strip, from the back, below the 2 motor carriers
+    ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (5.00, 107.40)),
+    ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (50.50, 107.40)),
+    ("Left belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_out.stl"), (5.00, 63.50)),
+    ("Right belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_out.stl"), (30.60, 63.50)),
+    # the front strip, from the left, after the pen holder
+    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (63.00, 4.00)),
+    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (90.70, 4.00)),
+    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 4.00)),
+    ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 4.00)),
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
-# the part is on its upstream bed face. The positions are for plate 2. Found by a footprint search (2026-11-24) with the true
-# outlines of the parts, after the base became 10 mm longer: 3 mm between all parts, 2 mm from the
-# bed edge, 6 mm from the bed exclusion area (0..18 x 0..28). The parts use 247 of the 256 mm.
-# The motor carriers lie with the top of their plate on the bed (enclosure.carrier_in_plate_axes), so
-# each has the mirrored outline and takes the place that the other carrier had (2026-11-25).
+# the part is on its upstream bed face. The motor carriers lie with the top of their plate on the
+# bed (enclosure.carrier_in_plate_axes).
 LAYOUT = {
-    "bottom.stl": (90.0, None),         # alone on plate 1, in the middle
-    "left motor carrier - bb.stl": (0.0, (165.50, 3.00)),
-    "right motor carrier - bb.stl": (0.0, (41.00, 168.50)),
-    "pen.stl": (0.0, (103.50, 3.00)),
-    "left belt loop.stl": (0.0, (3.00, 136.00)),
-    "right belt loop.stl": (0.0, (166.50, 58.50)),
+    "bottom.stl": (90.0, (75.80, 73.80)),
+    "left motor carrier - bb.stl": (0.0, (5.00, 199.00)),
+    "right motor carrier - bb.stl": (0.0, (5.00, 143.20)),
+    "pen.stl": (0.0, (27.00, 4.00)),
+    "left belt loop.stl": (0.0, (56.20, 77.40)),
+    "right belt loop.stl": (0.0, (198.60, 4.00)),
 }
 
 
@@ -158,6 +161,26 @@ def on_bed(tris, rot, degrees):
     return [[tuple(v[i] - lo[i] for i in range(3)) for v in t] for t in tris]
 
 
+def check_layout(placed, settings):
+    """Stop if a part breaks a rule of the layout. placed: [(name, x0, y0, x1, y1)], the bounding
+    box of each part on the bed."""
+    corners = [tuple(float(v) for v in p.split("x")) for p in settings["printable_area"]]
+    bed_w, bed_h = max(c[0] for c in corners), max(c[1] for c in corners)
+    ex = [tuple(float(v) for v in p.split("x")) for p in settings["bed_exclude_area"]]
+    ex_w, ex_h = max(c[0] for c in ex), max(c[1] for c in ex)
+    errors = []
+    for i, (name, x0, y0, x1, y1) in enumerate(placed):
+        if min(x0, y0, bed_w - x1, bed_h - y1) < BED_EDGE - 1e-6:
+            errors.append(f"{name} is less than {BED_EDGE} mm from the bed edge: x {x0:.1f}..{x1:.1f}, y {y0:.1f}..{y1:.1f}")
+        if x0 < ex_w + EXCLUSION_GAP - 1e-6 and y0 < ex_h + EXCLUSION_GAP - 1e-6:
+            errors.append(f"{name} is less than {EXCLUSION_GAP} mm from the bed exclusion area")
+        for other, a0, b0, a1, b1 in placed[i + 1:]:
+            if max(a0 - x1, x0 - a1, b0 - y1, y0 - b1) < PART_GAP - 1e-6:
+                errors.append(f"{name} and {other} are less than {PART_GAP} mm apart")
+    if errors:
+        raise SystemExit("layout:\n  " + "\n  ".join(errors))
+
+
 def replace_in_zip(path, name, data):
     with zipfile.ZipFile(path) as z:
         files = {n: z.read(n) for n in z.namelist()}
@@ -196,26 +219,26 @@ def main():
         printer_settings_id=settings["printer_settings_id"], print_settings_id=settings["print_settings_id"],
         filaments=[{"settings_id": s, "colour": c, "type": t} for s, c, t in
                    zip(settings["filament_settings_id"], settings["filament_colour"], settings["filament_type"])])
-    bottom_plate = project.add_plate(name="Bottom")
-    other_plate = project.add_plate(name="Other parts")
+    plate = project.add_plate(name="Mural DLC32 V2.1")
     upstream = {p: upstream_parts(p) for p in {p for p, *_ in PARTS}}
+    parts = []                                                  # (name, triangles on the bed at the origin, bed position)
+    for source, name, replacement in PARTS:
+        tris, rot = upstream[source][name]
+        degrees, corner = LAYOUT[name]
+        if replacement:
+            tris = read_stl(replacement)
+            if name in ON_BED:
+                rot = turn_z(0.0)
+            name = name.replace(".stl", " - DLC32 V2.1.stl")
+        parts.append((name, on_bed(tris, rot, degrees), corner))
+    parts += [(name, on_bed(read_stl(stl), turn_z(0.0), 0.0), corner) for name, stl, corner in NEW_PARTS]
+    check_layout([(name, x, y, x + max(v[0] for t in tris for v in t), y + max(v[1] for t in tris for v in t))
+                  for name, tris, (x, y) in parts], settings)
     with tempfile.TemporaryDirectory() as tmp:
-        for source, name, replacement in PARTS:
-            tris, rot = upstream[source][name]
-            degrees, corner = LAYOUT[name]
-            if replacement:
-                tris = read_stl(replacement)
-                if name in ON_BED:
-                    rot = turn_z(0.0)
-                name = name.replace(".stl", " - DLC32 V2.1.stl")
+        for name, tris, corner in parts:
             path = os.path.join(tmp, name)
-            write_stl(path, on_bed(tris, rot, degrees))
-            plate = other_plate if corner else bottom_plate
+            write_stl(path, tris)
             plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
-        for name, stl, corner in NEW_PARTS:
-            path = os.path.join(tmp, name)
-            write_stl(path, on_bed(read_stl(stl), turn_z(0.0), 0.0))
-            other_plate.add_stl(path, position=corner, extruder=FILAMENT_SLOT)
         os.makedirs(os.path.dirname(out), exist_ok=True)
         project.save(out)
     write_settings(out, settings)
