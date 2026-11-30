@@ -74,10 +74,8 @@ void test_load_speed_limit() {
                               loadSpeedLimit((d.freeLoad + d.fullLoad) / 2.0));
     TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.loadedSpeed, loadSpeedLimit(d.fullLoad));
     TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.loadedSpeed, loadSpeedLimit(1.2));
-    // The measured slips are above the limit, the measured good runs at or below it.
-    TEST_ASSERT_TRUE(626.0 > loadSpeedLimit(0.99));
-    TEST_ASSERT_TRUE(418.0 > loadSpeedLimit(1.00));
-    TEST_ASSERT_TRUE(279.0 > loadSpeedLimit(1.00) - 10.0);
+    // The fan-exit bottom drew square 8 at 650 steps/s with no limit: a loaded motor keeps 650.
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, loadSpeedLimit(1.00));
 }
 
 void test_custom_load_speed_limit() {

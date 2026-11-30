@@ -23,14 +23,16 @@ double junctionSpeed(double maxSpeed, double ux, double uy, double vx, double vy
 // Belt load (force as a fraction of the weight of the bot) up to which a motor that pulls its belt
 // in can run at any speed, the load from which it runs at most loadedSpeed, and that speed.
 // POST /run can set freeLoad, fullLoad and loadedSpeed for one drawing, to tune them without a flash.
-// The defaults were measured on the MKS DLC32 bot (0.65 A drivers, square 8 top edge, 2026-11-29):
-// no slip at load 0.94 and 650 steps/s, or at load 1.0 and 279 steps/s; slips at load 0.99 and
-// 626 steps/s, and at load 1.0 and 418 steps/s.
+// On the MKS DLC32 bot with the old bottom part, the square 8 top edge slipped at load 0.99 and
+// 626 steps/s, and at load 1.0 and 418 steps/s (2026-11-29). The belt teeth caught on the top rim.
+// The bottom part with the fan exit drew square 8 twice at 650 steps/s with no limit and no slip
+// (2026-11-30). So loadedSpeed is freeSpeed by default: a loaded motor runs at most 650 steps/s,
+// the fastest tested speed, also when a drawing asks for more.
 struct LoadLimit {
     double freeLoad = 0.85;
     double fullLoad = 0.95;
     double freeSpeed = 650.0;     // [steps/s] the limit at freeLoad; it falls linearly to loadedSpeed
-    double loadedSpeed = 270.0;   // [steps/s]
+    double loadedSpeed = 650.0;   // [steps/s]
 
     // True when 0 < freeLoad < fullLoad and 0 < loadedSpeed <= freeSpeed.
     bool isValid() const;
