@@ -69,8 +69,13 @@ ON_BED = {"pen.stl", "left belt loop.stl", "right belt loop.stl"}     # replacem
 # 256 x 256 mm bed. The other parts are in the strip at its left (71 mm wide) and the strip in front of
 # it (69 mm deep). The rules, on the bounding boxes of the parts: BED_EDGE from the bed edge,
 # PART_GAP between parts, and EXCLUSION_GAP from the bed exclusion area at the front left
-# (bed_exclude_area in the settings, 18 x 28 mm). check_layout() tests them.
+# (bed_exclude_area in the settings, 18 x 28 mm) and from the nozzle load line. check_layout() tests them.
 BED_EDGE, PART_GAP, EXCLUSION_GAP = 2.0, 3.0, 6.0
+# The nozzle load line: the strip of filament that the P1S lays down before each print ("nozzle load
+# line" in machine_start_gcode of the settings). It goes along the front of the bed at y 1.0 and 1.5,
+# from x 18 to 240, with a short leg up to y 11 at its right end. (x0, y0, x1, y1) of its 2 legs, with
+# the line width. The front row of parts was 2.3 mm from it at first, so the row is now at y 10.
+LOAD_LINE = [(17.75, 0.75, 240.25, 1.75), (239.25, 0.75, 240.25, 11.25)]
 
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position of the bounding-box min corner)
 NEW_PARTS = [
@@ -80,10 +85,10 @@ NEW_PARTS = [
     ("Left belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_out.stl"), (5.00, 63.50)),
     ("Right belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_out.stl"), (30.60, 63.50)),
     # the front strip, from the left, after the pen holder
-    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (63.00, 4.00)),
-    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (90.70, 4.00)),
-    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 4.00)),
-    ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 4.00)),
+    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (63.00, 10.00)),
+    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (90.70, 10.00)),
+    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 10.00)),
+    ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 10.00)),
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
@@ -93,9 +98,9 @@ LAYOUT = {
     "bottom.stl": (90.0, (75.80, 73.80)),
     "left motor carrier - bb.stl": (0.0, (5.00, 199.00)),
     "right motor carrier - bb.stl": (0.0, (5.00, 143.20)),
-    "pen.stl": (0.0, (27.00, 4.00)),
+    "pen.stl": (0.0, (27.00, 10.00)),
     "left belt loop.stl": (0.0, (56.20, 77.40)),
-    "right belt loop.stl": (0.0, (198.60, 4.00)),
+    "right belt loop.stl": (0.0, (198.60, 10.00)),
 }
 
 
@@ -174,6 +179,8 @@ def check_layout(placed, settings):
             errors.append(f"{name} is less than {BED_EDGE} mm from the bed edge: x {x0:.1f}..{x1:.1f}, y {y0:.1f}..{y1:.1f}")
         if x0 < ex_w + EXCLUSION_GAP - 1e-6 and y0 < ex_h + EXCLUSION_GAP - 1e-6:
             errors.append(f"{name} is less than {EXCLUSION_GAP} mm from the bed exclusion area")
+        if any(max(a0 - x1, x0 - a1, b0 - y1, y0 - b1) < EXCLUSION_GAP - 1e-6 for a0, b0, a1, b1 in LOAD_LINE):
+            errors.append(f"{name} is less than {EXCLUSION_GAP} mm from the nozzle load line")
         for other, a0, b0, a1, b1 in placed[i + 1:]:
             if max(a0 - x1, x0 - a1, b0 - y1, y0 - b1) < PART_GAP - 1e-6:
                 errors.append(f"{name} and {other} are less than {PART_GAP} mm apart")
