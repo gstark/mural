@@ -156,7 +156,8 @@ BeltLengths Kinematics::getBeltLengths(const double x, const double y) {
     const int leftLegSteps = static_cast<int>((leftLeg / circumference) * stepsPerRotation);
     const int rightLegSteps = static_cast<int>((rightLeg / circumference) * stepsPerRotation);
 
-    return BeltLengths(leftLegSteps, rightLegSteps, gamma);
+    const double F_G = mass_bot * g_constant;
+    return BeltLengths(leftLegSteps, rightLegSteps, gamma, F_L / F_G, F_R / F_G);
 }
 
 } // namespace MuralKinematics

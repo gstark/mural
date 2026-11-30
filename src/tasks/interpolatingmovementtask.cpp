@@ -1,4 +1,5 @@
 #include "movement.h"
+#include "motionprofile.h"
 #include "interpolatingmovementtask.h"
 const char* InterpolatingMovementTask::NAME = "InterpolatingMovementTask";
 
@@ -18,16 +19,35 @@ bool arePointsEqual(Movement::Point point1, Movement::Point point2) {
     return point1.x == point2.x && point1.y == point2.y;
 }
 
-InterpolatingMovementTask::InterpolatingMovementTask(Movement *movement, Movement::Point target, int speed) {
+InterpolatingMovementTask::InterpolatingMovementTask(Movement *movement, Movement::Point target, int maxSpeed,
+                                                     double entrySpeed, double exitSpeed) {
     this->target = target;
     this->movement = movement;
-    this->speed = speed;
+    this->maxSpeed = maxSpeed;
+    this->entrySpeed = entrySpeed;
+    this->exitSpeed = exitSpeed;
+}
+
+void InterpolatingMovementTask::beginSegment() {
+    const auto current = movement->getCoordinates();
+    const auto next = getNextIncrement(current, target);
+    const double stepsPerMm = movement->getStepsPerMm();
+    const double lineSteps = Movement::distanceBetweenPoints(lineStart, target) * stepsPerMm;
+    const double segmentStart = Movement::distanceBetweenPoints(lineStart, current) * stepsPerMm;
+    const double segmentEnd = Movement::distanceBetweenPoints(lineStart, next) * stepsPerMm;
+    const double speed = MotionProfile::segmentSpeed(maxSpeed, entrySpeed, exitSpeed,
+                                                     lineSteps, segmentStart, segmentEnd);
+    movement->beginLinearTravel(next.x, next.y, int(speed + 0.5));
 }
 
 void InterpolatingMovementTask::startRunning() {
-    auto currentCoordinates = movement->getCoordinates();
-    auto incrementPoint = getNextIncrement(currentCoordinates, target);
-    movement->beginLinearTravel(incrementPoint.x, incrementPoint.y, this->speed);
+    lineStart = movement->getCoordinates();
+    beginSegment();
+}
+
+void InterpolatingMovementTask::restartFromStop() {
+    lineStart = movement->getCoordinates();
+    entrySpeed = MotionProfile::START_SPEED;
 }
 
 bool InterpolatingMovementTask::isDone() {
@@ -40,9 +60,6 @@ bool InterpolatingMovementTask::isDone() {
         return true;
     }
 
-    auto incrementPoint = getNextIncrement(movement->getCoordinates(), target);
-    movement->beginLinearTravel(incrementPoint.x, incrementPoint.y, this->speed);
-    
+    beginSegment();
     return false;
 }
-

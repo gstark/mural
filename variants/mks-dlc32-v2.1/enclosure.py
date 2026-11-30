@@ -158,7 +158,9 @@ OLED_HOLDER_PAD = 0.43              # the pads stand this far above the holder, 
 OLED_HOLDER_BAR = 2.5               # width of the 2 bars of the holder outside the long edges of the PCB
 OLED_RAILS = [(11.73, 16.15), (25.05, 29.47)]   # the 2 bare strips on the back of the PCB, from its left end (the pads of the upstream screen holder)
 OLED_BEZEL_T = 2.0                  # with the spacer (3.2) and the holder: M3 x 12 screws have 3.8 mm in the insert
-OLED_RIM = (1.6, 2.0)               # wall and height of the rim around the PCB (4 lines of 0.4 mm)
+OLED_RIM = (1.6, 2.47)              # wall (4 lines of 0.4 mm) and height of the rim around the PCB. It ends 0.3 mm before the back of the PCB, so it holds 0.9 mm of the edge of the PCB. With 2.0 it held 0.4 mm.
+OLED_PINS = (0.33, 2.87, 10.16)     # the row of 4 pins (STEP): from the left end of the PCB to its start and end, and its length along z, centred on the PCB
+OLED_PIN_RELIEF = (0.5, 1.0)        # a recess in the inner face of the bezel over the pins, this much around the row and this deep: the pins come through the PCB, and their solder joints end at the height of the glass
 OLED_SCREW_HOLE_R = 1.75
 OLED_WINDOW = (6.05, 29.85, 9.3)    # the window of the upstream cover: from the left end of the PCB to its start and end, and its height, centred on the PCB
 
@@ -1407,8 +1409,10 @@ def oled_bezel():
     a, e, wh = OLED_WINDOW
     left, cz = oled_left(), OLED_XZ[1]
     window = box(left + a, y0 - 0.1, cz - wh / 2, left + e, y1 + 0.1, cz + wh / 2)
+    (p0, p1, plen), (m, depth) = OLED_PINS, OLED_PIN_RELIEF
+    relief = box(left + p0 - m, y0 - 0.1, cz - plen / 2 - m, left + p1 + m, y0 + depth, cz + plen / 2 + m)
     holes = [ycyl(x, z, OLED_SCREW_HOLE_R, seat - 0.1, y1 + 0.1) for x, z in OLED_POSTS]
-    return cut(fuse_many(parts), fuse_many([window] + holes))
+    return cut(fuse_many(parts), fuse_many([window, relief] + holes))
 
 
 def oled_bezel_on_bed():
@@ -1422,9 +1426,10 @@ def oled_bezel_on_bed():
 
 def oled_module(others):
     """The OLED of the upstream STEP between its holder and its bezel, without its upstream holder:
-    (solids of the module, room for its plug). The pin header is not in the module. It is in the
-    room for the DuPont plug with its bent wires: the outline of the header, 0.3 mm larger each way,
-    from the back of the PCB to OLED_PLUG_DEPTH behind the face of the glass."""
+    (solids of the module, room for its plug). The module has the 4 pins only from the back of the
+    PCB to their ends in front of it. Behind the PCB, the header is in the room for the DuPont plug
+    with its bent wires: the outline of the header, 0.1 mm larger each way, from the back of the PCB
+    to OLED_PLUG_DEPTH behind the face of the glass."""
     X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
     parts = []
     for s in others:
@@ -1440,10 +1445,15 @@ def oled_module(others):
     if len(header) != 8:
         raise SystemExit(f"the OLED of the STEP has {len(header)} header solids, not 4 spacers and 4 pins")
     move = (OLED_XZ[0] - (px0 + px1) / 2, oled_glass_y() - py1, OLED_XZ[1] - (pz0 + pz1) / 2)
-    hx0, hz0 = min(bb[0] for bb in header) - 0.3, min(bb[2] for bb in header) - 0.3
-    hx1, hz1 = max(bb[3] for bb in header) + 0.3, max(bb[5] for bb in header) + 0.3
-    plug = translate(box(hx0, py1 - OLED_PLUG_DEPTH, hz0, hx1, py0, hz1), *move)
-    return [translate(s, *move) for s, bb in parts if bb[1] >= behind], plug
+    hx0, hz0 = min(bb[0] for bb in header), min(bb[2] for bb in header)
+    hx1, hz1 = max(bb[3] for bb in header), max(bb[5] for bb in header)
+    if max(abs(hx0 - px0 - OLED_PINS[0]), abs(hx1 - px0 - OLED_PINS[1]), abs(hz1 - hz0 - OLED_PINS[2])) > 0.05:
+        raise SystemExit(f"the header of the STEP OLED is at {hx0 - px0:.2f}..{hx1 - px0:.2f}, {hz1 - hz0:.2f} long, not OLED_PINS")
+    m = 0.1
+    plug = translate(box(hx0 - m, py1 - OLED_PLUG_DEPTH, hz0 - m, hx1 + m, py0, hz1 + m), *move)
+    module = [s for s, bb in parts if bb[1] >= behind]
+    module += [common(s, box(X0, py0, Z0, X1, Y1, Z1)) for s, bb in parts if bb[1] < behind and bb[4] > py0 + 0.01]   # the 4 pins, from the back of the PCB
+    return [translate(s, *move) for s in module], plug
 
 
 def cable_clip_bore_r():
@@ -1957,9 +1967,11 @@ def main():
             raise SystemExit(f"the {name} is not one solid")
     # These parts lie on each other, so only an overlap counts. The OLED is tested solid by solid:
     # some of its solids overlap each other, and common() with their compound gives nothing there.
-    for parts, b, na, nb in ((oled, screen, "OLED", "screen holder"), (oled, bezel, "OLED", "bezel"),
+    heads = list(solids(screw_heads()))
+    for parts, b, na, nb in ((oled, screen, "OLED", "screen holder"), (oled, bezel, "OLED", "bezel"), (oled, new_bottom, "OLED", "bottom"),
                              ([screen], new_bottom, "screen holder", "bottom"), ([bezel], screen, "OLED bezel", "screen holder"),
-                             ([bezel], new_bottom, "OLED bezel", "bottom"), ([clip], new_bottom, "cable clip", "bottom")):
+                             ([bezel], new_bottom, "OLED bezel", "bottom"), ([clip], new_bottom, "cable clip", "bottom"),
+                             (heads, new_bottom, "screw heads", "bottom"), (heads, bezel, "screw heads", "bezel"), (heads, clip, "screw heads", "cable clip")):
         ov = sum(volume(common(a, b)) for a in parts)
         if ov > 0.01:
             raise SystemExit(f"the {na} overlaps the {nb} by {ov:.2f} mm3")

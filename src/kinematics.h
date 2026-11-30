@@ -27,10 +27,13 @@ struct BeltLengths {
     int left;
     int right;
     double gamma;
+    // Belt force as a fraction of the weight of the bot. It depends only on the belt angles.
+    double leftLoad = 0.0;
+    double rightLoad = 0.0;
 
     BeltLengths() : left(0), right(0), gamma(0.0) {}
-    BeltLengths(int left, int right, double gamma = 0.0)
-        : left(left), right(right), gamma(gamma) {}
+    BeltLengths(int left, int right, double gamma = 0.0, double leftLoad = 0.0, double rightLoad = 0.0)
+        : left(left), right(right), gamma(gamma), leftLoad(leftLoad), rightLoad(rightLoad) {}
 };
 
 class Kinematics {

@@ -1,4 +1,5 @@
 #include "begindrawingphase.h"
+#include "motionprofile.h"
 #include "commandheader.h"
 #include "debuglog.h"
 #include "tasks/interpolatingmovementtask.h"
@@ -167,7 +168,9 @@ void BeginDrawingPhase::loopPhase() {
             movement->setVerbose(false);
         }
         try {
-            traceTask = new InterpolatingMovementTask(movement, traceWaypoints[traceIndex], moveSpeedSteps);
+            // Each waypoint is a corner of the frame: every leg starts and ends slowly.
+            traceTask = new InterpolatingMovementTask(movement, traceWaypoints[traceIndex], moveSpeedSteps,
+                                                      MotionProfile::START_SPEED, MotionProfile::START_SPEED);
             traceTask->startRunning();
         } catch (const std::exception &e) {
             dlog("Trace frame failed: %s", e.what());

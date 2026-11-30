@@ -47,6 +47,8 @@ private:
     double X = -1;              // Location of Pen in x [mm].
     double Y = -1;              // Location of Pen in y [mm].
     bool startedHoming;
+    unsigned long lastRunMicros = 0;   // last runSteppers() call while the motors moved
+    unsigned long maxRunGapMicros = 0;
     AccelStepper *leftMotor;
     AccelStepper *rightMotor;
 #ifdef HAS_TMC_UART
@@ -103,6 +105,10 @@ public:
     int getTopDistance();
     double getPulleyDiameter();
     void setPulleyDiameter(const double diameter);
+    double getStepsPerMm();   // motor steps per mm of belt
+    // The longest time between two runSteppers() calls while the motors moved, since the last
+    // call [microseconds]. A step can come late by this much. Resets it to 0.
+    unsigned long takeMaxRunGapMicros();
     // Jog: dir > 0 extends, < 0 retracts, 0 stops. speed in steps/s. Repeat within JOG_TIMEOUT_MS to keep running.
     void leftStepper(const int dir, const int speed = printSpeedSteps);
     void rightStepper(const int dir, const int speed = printSpeedSteps);

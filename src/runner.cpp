@@ -7,6 +7,7 @@
 #include "pen.h"
 #include "display.h"
 #include "commandstore.h"
+#include "motionprofile.h"
 #include <esp_system.h>
 #include <stdexcept>
 #include <cmath>
@@ -45,6 +46,8 @@ void Runner::initTaskProvider() {
 
     distanceSoFar = 0;
     progress = -1; // so 0% appears right away
+    havePeeked = false;
+    lastExitSpeed = MotionProfile::START_SPEED;
 }
 
 uint32_t Runner::start(int speed) {
@@ -71,7 +74,35 @@ uint32_t Runner::start(int speed) {
 }
 
 Task *Runner::homeTask() {
-    return new InterpolatingMovementTask(movement, movement->getHomeCoordinates(), speed);
+    return new InterpolatingMovementTask(movement, movement->getHomeCoordinates(), speed,
+                                         MotionProfile::START_SPEED, MotionProfile::START_SPEED);
+}
+
+bool Runner::readCommand(ParsedCommand &out) {
+    if (havePeeked) {
+        out = peeked;
+        havePeeked = false;
+        return true;
+    }
+    while (commands && commands->available()) {
+        auto line = commands->readStringUntil('\n');
+        const ParsedCommand cmd = parseCommandLine(line.c_str());
+        if (cmd.type != ParsedCommand::Empty) {
+            out = cmd;
+            return true;
+        }
+    }
+    return false;
+}
+
+const ParsedCommand *Runner::peekCommand() {
+    if (!havePeeked) {
+        if (!readCommand(peeked)) {
+            return nullptr;
+        }
+        havePeeked = true;
+    }
+    return &peeked;
 }
 
 Task *Runner::getNextTask()
@@ -79,22 +110,31 @@ Task *Runner::getNextTask()
     if (returningHome) {
         return NULL;
     }
-    while (commands && commands->available())
+    ParsedCommand cmd;
+    if (readCommand(cmd))
     {
-        auto line = commands->readStringUntil('\n');
-        const ParsedCommand cmd = parseCommandLine(line.c_str());
-        if (cmd.type == ParsedCommand::Empty) {
-            continue;
-        }
         if (cmd.type == ParsedCommand::Pen)
         {
+            lastExitSpeed = MotionProfile::START_SPEED;
             return new PenTask(cmd.penUp, pen);
         }
+        // The motors stand at the end of the last line, so this line starts here.
+        const Movement::Point from = movement->getCoordinates();
         targetPosition = Movement::Point(cmd.x, cmd.y);
-        return new InterpolatingMovementTask(movement, targetPosition, speed);
+        // Full speed through a straight join, START_SPEED at a corner, a pen move or the end.
+        double exitSpeed = MotionProfile::START_SPEED;
+        const ParsedCommand *next = peekCommand();
+        if (next != nullptr && next->type == ParsedCommand::Move) {
+            exitSpeed = MotionProfile::junctionSpeed(speed, cmd.x - from.x, cmd.y - from.y,
+                                                     next->x - cmd.x, next->y - cmd.y);
+        }
+        const double entrySpeed = lastExitSpeed;
+        lastExitSpeed = exitSpeed;
+        return new InterpolatingMovementTask(movement, targetPosition, speed, entrySpeed, exitSpeed);
     }
     // All commands are done: lift the pen and go home.
     commands.reset();
+    havePeeked = false;
     returningHome = true;
     if (pen->isDown()) pen->slowUp();
     return homeTask();
@@ -110,6 +150,7 @@ void Runner::goHome() {
     delete currentTask;
     currentTask = NULL;
     commands.reset();
+    havePeeked = false;
     returningHome = true;
     dlog("Drawing stopped at %d%%%s%s", getProgress(), error.isEmpty() ? "" : ": ", error.c_str());
     // A failed move home throws after currentTask is set, and the catch in run() deletes it.
@@ -165,6 +206,10 @@ void Runner::run()
             }
             if (paused && !pauseRequested) {
                 paused = false;
+                // The motors stopped in the middle of a line: ramp up again from a stop.
+                if (currentTask->name() == InterpolatingMovementTask::NAME) {
+                    static_cast<InterpolatingMovementTask *>(currentTask)->restartFromStop();
+                }
                 if (penDownBeforePause) pen->slowDown();
                 dlog("Drawing resumed");
                 return;
@@ -186,7 +231,8 @@ void Runner::run()
                 const double ratio = std::isfinite(raw) ? std::min(raw, 1.0) : 0.0;
                 auto newProgress = int(floor(ratio * 100));
                 if (progress != newProgress) {
-                    dlog("Drawing progress: %d%%", newProgress);
+                    dlog("Drawing progress: %d%% (longest step gap %.1f ms)", newProgress,
+                         movement->takeMaxRunGapMicros() / 1000.0);
                     progress = newProgress;
                     display->showDrawing(progress);
                 }

@@ -4,6 +4,7 @@
 #include "tasks/task.h"
 #include "pen.h"
 #include "display.h"
+#include "commandheader.h"
 #include <memory>
 #include <atomic>
 #include <cstdint>
@@ -16,6 +17,12 @@ class Runner {
     void initTaskProvider();
     Task* getNextTask();
     Task* homeTask();
+    // One command of lookahead, so a line knows if the next one goes on straight or turns.
+    bool readCommand(ParsedCommand &out);   // false at the end of the commands
+    const ParsedCommand *peekCommand();     // nullptr at the end; the next readCommand() returns it
+    bool havePeeked = false;
+    ParsedCommand peeked;
+    double lastExitSpeed;                   // the speed at the end of the last line [steps/s]
     void goHome();
     void finish(bool atHome);
     Task* currentTask;

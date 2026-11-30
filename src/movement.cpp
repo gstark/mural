@@ -2,6 +2,8 @@
 #include "display.h"
 #include "shiftregister.h"
 #include "debuglog.h"
+#include "motionprofile.h"
+#include <algorithm>
 #include <stdexcept>
 
 namespace {
@@ -308,6 +310,11 @@ void Movement::runSteppers()
 
     if (moving)
     {
+        const unsigned long now = micros();
+        if (lastRunMicros != 0 && now - lastRunMicros > maxRunGapMicros) {
+            maxRunGapMicros = now - lastRunMicros;
+        }
+        lastRunMicros = now;
         leftMotor->runSpeedToPosition();
         rightMotor->runSpeedToPosition();
 
@@ -319,6 +326,12 @@ void Movement::runSteppers()
             }
             //Serial.printf("Motion complete. Left steps: %ld, Right steps: %ld\n", leftMotor->currentPosition(), rightMotor->currentPosition());
         }
+    }
+    else
+    {
+        // The next segment of a line starts in the same loop() pass as the end of the last one,
+        // so a pass with the motors stopped is a real stop (a pen move, a pause), not a gap.
+        lastRunMicros = 0;
     }
 };
 
@@ -361,17 +374,30 @@ float Movement::beginLinearTravel(double x, double y, int speed)
         // Nothing to move. The speeds would be 0 / 0.
         leftSpeed = rightSpeed = moveTime = 0;
     }
-    else if (deltaLeft >= deltaRight)
-    {
-        leftSpeed = speed;
-        moveTime = deltaLeft / leftSpeed;
-        rightSpeed = deltaRight / moveTime;
-    }
     else
     {
-        rightSpeed = speed;
-        moveTime = deltaRight / rightSpeed;
-        leftSpeed = deltaLeft / moveTime;
+        if (deltaLeft >= deltaRight)
+        {
+            leftSpeed = speed;
+            rightSpeed = leftSpeed * deltaRight / deltaLeft;
+        }
+        else
+        {
+            rightSpeed = speed;
+            leftSpeed = rightSpeed * deltaLeft / deltaRight;
+        }
+        // A motor that pulls in a heavily loaded belt loses steps at speed. Slow both motors by the
+        // same factor, so the line stays straight.
+        double factor = 1.0;
+        if (leftLegSteps < leftMotor->currentPosition()) {
+            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.leftLoad) / std::max(leftSpeed, 1.0f));
+        }
+        if (rightLegSteps < rightMotor->currentPosition()) {
+            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.rightLoad) / std::max(rightSpeed, 1.0f));
+        }
+        leftSpeed *= factor;
+        rightSpeed *= factor;
+        moveTime = deltaLeft >= deltaRight ? deltaLeft / leftSpeed : deltaRight / rightSpeed;
     }
 
     if (verbose) {
@@ -455,6 +481,16 @@ int Movement::getSavedTopDistance() {
 
 double Movement::getPulleyDiameter() {
     return kinematics.getPulleyDiameter();
+}
+
+double Movement::getStepsPerMm() {
+    return stepsPerRotation / kinematics.getCircumference();
+}
+
+unsigned long Movement::takeMaxRunGapMicros() {
+    const unsigned long gap = maxRunGapMicros;
+    maxRunGapMicros = 0;
+    return gap;
 }
 
 void Movement::setPulleyDiameter(const double diameter) {

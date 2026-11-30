@@ -1,0 +1,47 @@
+#ifndef MotionProfile_h
+#define MotionProfile_h
+
+// Speed planning for drawing moves. Pure C++, free of Arduino headers, so the PlatformIO native
+// tests can check it on the host.
+//
+// Speeds are in steps/s of the leading motor (the one that turns faster), as in
+// Movement::beginLinearTravel. Distances are in steps along the path: path mm x steps per mm.
+namespace MotionProfile {
+
+// A motor can start, stop or change its speed by this much in one step without losing steps.
+constexpr double START_SPEED = 120.0;    // [steps/s]
+// Ramp at the start and the end of a line. From START_SPEED to 650 steps/s takes about 200 steps
+// (4 mm of path) and 0.5 s.
+constexpr double ACCELERATION = 1000.0;  // [steps/s^2]
+
+// The fastest speed at which one line can end and the next one start, without a speed jump larger
+// than START_SPEED. The speed vector turns by the angle between the lines, so it jumps by
+// 2 v sin(angle / 2). A straight join keeps maxSpeed; a corner of 90 degrees or more drops to
+// START_SPEED. (ux, uy) and (vx, vy) are the directions of the two lines, of any length.
+double junctionSpeed(double maxSpeed, double ux, double uy, double vx, double vy);
+
+// Belt load (force as a fraction of the weight of the bot) up to which a motor that pulls its belt
+// in can run at any speed, the load from which it runs at most LOADED_SPEED, and that speed.
+// Measured on the MKS DLC32 bot (0.65 A drivers, square 8 top edge, 2026-11-29): no slip at load
+// 0.94 and 650 steps/s, or at load 1.0 and 279 steps/s; slips at load 0.99 and 626 steps/s, and at
+// load 1.0 and 418 steps/s.
+constexpr double FREE_LOAD = 0.85;
+constexpr double FULL_LOAD = 0.95;
+constexpr double LOADED_SPEED = 270.0;   // [steps/s]
+constexpr double FREE_SPEED = 650.0;     // [steps/s] the limit at FREE_LOAD; it falls linearly to LOADED_SPEED
+
+// The highest speed of a motor that pulls in a belt with this load [steps/s]. Above FREE_LOAD it
+// falls linearly from FREE_SPEED to LOADED_SPEED at FULL_LOAD. Below FREE_LOAD there is no limit:
+// it returns a very large value.
+double loadSpeedLimit(double load);
+
+// The speed of one segment of a line of lineSteps, from segmentStart to segmentEnd steps along it.
+// The line starts at entrySpeed and ends at exitSpeed, and the speed changes by at most
+// ACCELERATION. The speed is constant within a segment, so the start of a segment limits the ramp
+// up and its end limits the ramp down. The result is between START_SPEED and maxSpeed.
+double segmentSpeed(double maxSpeed, double entrySpeed, double exitSpeed,
+                    double lineSteps, double segmentStart, double segmentEnd);
+
+}  // namespace MotionProfile
+
+#endif

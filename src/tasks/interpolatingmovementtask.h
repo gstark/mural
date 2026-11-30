@@ -3,17 +3,26 @@
 #include "movement.h"
 #include "task.h"
 const double INCREMENT = 1;
+// Moves in a straight line to target, in segments of at most INCREMENT mm. Each segment has its
+// own speed from MotionProfile: the line starts at entrySpeed, ends at exitSpeed, and reaches at
+// most maxSpeed between them [steps/s of the leading motor].
 class InterpolatingMovementTask : public Task {
     private:
     Movement *movement;
     Movement::Point target;
-    Movement::Point position;
-    int speed;
+    Movement::Point lineStart;   // where the ramp up starts: the start of the line, or the point of a restart
+    int maxSpeed;
+    double entrySpeed;
+    double exitSpeed;
+    void beginSegment();
     public:
     const static char* NAME;
-    InterpolatingMovementTask(Movement *movement, Movement::Point target, int speed);
+    InterpolatingMovementTask(Movement *movement, Movement::Point target, int maxSpeed,
+                              double entrySpeed, double exitSpeed);
     bool isDone();
     void startRunning();
+    // The motors stopped in the middle of the line (a pause): ramp up again from here.
+    void restartFromStop();
     const char* name() {
         return NAME;
     }

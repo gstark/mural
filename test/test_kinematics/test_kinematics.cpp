@@ -101,11 +101,29 @@ void test_larger_pulley_means_fewer_steps() {
     TEST_ASSERT_GREATER_THAN_INT(b.right, a.right);
 }
 
+void test_belt_loads_follow_the_belt_angles() {
+    // Top edge of square 8 at 1219 mm: the right belt carries about the full weight near x 450.
+    Kinematics k(29.5, MuralKinematics::defaultDiameter);
+    k.setTopDistance(1219);
+    const MuralKinematics::BeltLengths atSlip = k.getBeltLengths(450.0, 57.4);
+    TEST_ASSERT_DOUBLE_WITHIN(0.05, 1.00, atSlip.rightLoad);
+    TEST_ASSERT_TRUE(atSlip.leftLoad < atSlip.rightLoad);
+    // Top-left corner of the same square: the right belt carries much less.
+    k.resetGamma();
+    const MuralKinematics::BeltLengths corner = k.getBeltLengths(73.1, 57.4);
+    TEST_ASSERT_DOUBLE_WITHIN(0.05, 0.70, corner.rightLoad);
+    // On the centre line both belts carry the same load.
+    k.resetGamma();
+    const MuralKinematics::BeltLengths centre = k.getBeltLengths(k.getWidth() / 2.0, 350.0);
+    TEST_ASSERT_DOUBLE_WITHIN(0.01, centre.leftLoad, centre.rightLoad);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_shared_kinematics_vectors);
     RUN_TEST(test_centerline_symmetry);
     RUN_TEST(test_mirror_symmetry);
     RUN_TEST(test_larger_pulley_means_fewer_steps);
+    RUN_TEST(test_belt_loads_follow_the_belt_angles);
     return UNITY_END();
 }
