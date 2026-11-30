@@ -2,7 +2,7 @@
 #include "commandheader.h"
 #include "debuglog.h"
 #include "tasks/interpolatingmovementtask.h"
-#include "SD.h"
+#include "commandstore.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -106,15 +106,14 @@ void BeginDrawingPhase::traceFrame(AsyncWebServerRequest *request) {
     } else {
         // Fallback after a reload when the UI no longer holds the command list: trace the
         // safe width by the height declared in the /commands header.
-        File f = SD.open("/commands");
-        if (!f || !f.available()) {
-            if (f) f.close();
+        std::unique_ptr<Stream> f = CommandStore::open();
+        if (!f) {
             request->send(400, "text/plain", "Cannot trace frame: No File");
             return;
         }
-        String dLine = f.readStringUntil('\n');
-        String hLine = f.readStringUntil('\n');
-        f.close();
+        String dLine = f->readStringUntil('\n');
+        String hLine = f->readStringUntil('\n');
+        f.reset();
         try {
             CommandHeader header = parseCommandHeader(dLine.c_str(), hLine.c_str());
             maxY = header.height;

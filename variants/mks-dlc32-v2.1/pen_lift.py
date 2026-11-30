@@ -483,7 +483,7 @@ class Scene:
     def __init__(self, bottom, holder, others):
         self.bottom = local_area(bottom)
         self.holder = holder
-        self.carriers = [E.make_carrier(c, m) for c, m in zip(E.find_carriers(others), (True, False))]
+        self.carriers = E.carrier_assemblies(others)        # left, right, each with its 2 channel parts
         self.servo = E.compound([others[i] for i in SERVO] + [E.zcyl(SERVO_X, SERVO_Y, *SERVO_BOSS)])
         self.sw_body, self.sw_zone = switch_parts()
         self.near = [(i, s) for i, s in enumerate(others) if i not in NOT_OBSTACLES and i not in SERVO

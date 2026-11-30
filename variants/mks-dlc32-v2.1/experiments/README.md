@@ -8,6 +8,7 @@ This folder holds the test prints, test rigs, simulations and helper scripts of 
 - `insert_pocket_test/`: 16 bosses with different holes for the M3 heat-set inserts (OpenSCAD), to find the hole that holds an insert upright while the iron pushes it in. `profiles.png` shows the 16 sections. Printed on 2026-11-26: hole D4 worked best, and the build now uses it (see [Heat-set inserts](../README.md#heat-set-inserts)).
 - `hang_sim/`: the [hang simulation](#hang-simulation) (below).
 - `print_check/`: the [print path check](#print-path-check) (below).
+- `guide_test/`: more shapes for the [OUT channel part](#swappable-out-shapes) of the motor carriers (below).
 
 ## Hang simulation
 
@@ -130,3 +131,19 @@ The test rig and the 9 test pen holders for the upstream gear and rack were remo
 The roller pocket test piece (`experiments/roller_pocket/`, one pocket of the bottom part in a 22 mm block) was removed on 2026-11-27. Two pieces were printed on 2026-11-25, and the second, with the cone seat, held the roller well. It is in the git history, in commit 14ca436.
 
 The test card (`experiments/test_card/`, a 240 × 180 mm drawing to judge the line quality) was removed on 2026-11-27. No Mural drew it. It is in the git history, in commit 14ca436.
+
+## Swappable OUT shapes
+
+`guide_test/` holds OUT channel parts with other shapes, for a carrier of the build. The build has [swappable channels](../README.md#motors-closer-to-the-wall): take the OUT part of the build off and put one of these on.
+
+- `guide_test.py` makes the parts with the code of `enclosure.py` (`guide_module`) and checks them against the pulley, the bearings, the bolt heads and the carrier. `make_guide_test_3mf.py` puts them on one plate for each side.
+- The shapes: `no_floor`, `fin_ramp`, `fin_ramp_no_floor`, `tongue`, `tall` and `fin_ramp_tall`. The docstring of the script says what each one is for.
+- `tongue` is the design that a review by 3 models (Claude Fable, Claude Opus, GPT Sol) agreed on, on 2026-11-29. The face of the fin goes on to a tip 5.35 mm from the motor axis, between the flanges of the pulley, so it lifts a belt end that stays on the pulley. Their simulations: 6 of 32, 4 of 24 and 2 of 16 belts with a curled end come out of the channel of the build, and 30 of 32, 23 of 24 and 16 of 16 come out with the tongue. To fit it, hold the part 1.4 mm off the plate and 2 mm down the channel, move it toward the pulley, and put it down on its collars. The tip must be 4.84 to 5.47 mm from the axis: check with a 0.4 mm feeler between the tip and the teeth of the pulley.
+
+Bench result of 2026-11-29, with the carrier guide side up: the channel of the build fed the belt out in 9 of 10 feeds on video, and in many more by hand. The bracket of 2026-11-27 fed well on that day too, after one feed that stopped at the mouth of the hook channel in the morning. In the one feed that failed, the belt end stayed on the pulley, passed the mouth and went on round. So the shapes of the build stay, and these parts are here for the day the fault comes back.
+
+Limits:
+
+- `printed_parts_left.jpg` and `plate_map_left.png` show the parts printed on 2026-11-29. They are for the first test carrier, with 2 mounts in other places: they do not fit a carrier of the build. The parts with the mounts of the build are not printed.
+- The bench runs had the guides up. In the bot on its back the guides are down, and the belt lies on the floor of the channel. The floor face of the build is 0.9 mm above the lower flange of a pulley that stands 1.0 mm off the motor boss. Not tested.
+- Every OUT part has one bridge line with a free end in the ceiling of its second counterbore (print path check). The counterbore is 2 layers deeper than its collar for this.

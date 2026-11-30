@@ -4,7 +4,7 @@
 #include "tasks/task.h"
 #include "pen.h"
 #include "display.h"
-#include "SD.h"
+#include <memory>
 #include <atomic>
 #include <cstdint>
 #include <functional>
@@ -25,7 +25,7 @@ class Runner {
     uint32_t nextDrawingId = 0;
     std::atomic<uint32_t> drawingId{0};
     std::atomic<uint32_t> commandIndex{0};
-    File openedFile;
+    std::unique_ptr<Stream> commands;   // the /commands file while a drawing runs
     double totalDistance;
     double height = 0;
     double distanceSoFar;

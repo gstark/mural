@@ -17,7 +17,8 @@ const int RETRACT_DISTANCE = 20;
 // arm could not lift the holder again after it pushed it down there. So the user finds the stop
 // angle one time, and every position is a fixed number of degrees above the stop. The numbers
 // come from pen_lift.py: a run of enclosure.py writes them to check/report.txt. After a move the
-// servo gets no pulses, so it does not hum or heat.
+// servo gets no pulses, so it does not hum or heat. Two exceptions hold the position: load, and
+// the moves of a drawing until it ends.
 class Pen {
     private:
     struct PendingMove {
@@ -54,13 +55,16 @@ class Pen {
     bool isDown();
     bool isMoving();                   // True while a move from a web handler runs.
     void update();                     // Call from loop(): steps queued moves and releases idle pulses.
+    void releaseHold();                // Horn lift: lets idle() stop the pulses held by slowUp()/slowDown().
 #if defined(PEN_HORN_LIFT)
     enum Position { Up, Load, Down, Fit };   // Fit: a fixed angle to push the horn on, needs no stop
     int jog(int deltaDegrees);         // Moves by a few degrees with no limit, to find the stop. Returns the angle.
     void setStopHere();                // The holder is at its stop now. Saved.
     int getStop();                     // Servo angle of the stop, -1 when not set.
     int getAngle();
-    bool moveTo(Position position);    // Blocking move. False when the stop is not set (Fit always works).
+    // Blocking move. False when the stop is not set (Fit always works). hold: keep the pulses on
+    // after the move, until the next move or releaseHold().
+    bool moveTo(Position position, bool hold = false);
     int requestMoveTo(Position position);   // Queues a move for loop(). Returns the target angle, or -1 if no stop.
     private:
     std::atomic<int> stopAngle{-1};

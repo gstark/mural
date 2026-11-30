@@ -241,7 +241,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   function handleAccept() {
     if (!commandsText) return
-    onAccept(commandsText, { save: saveToLibrary, previewDataUrl: previewUrl, rendererId: renderer.id, params })
+    onAccept(commandsText, { save: saveToLibrary && !state.commandsInRam, previewDataUrl: previewUrl, rendererId: renderer.id, params })
   }
 
   // "Draw it" from the library: accept as soon as the first render is done.
@@ -487,11 +487,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             {sizeKb >= MAX_KB && (
               <p className="text-xs text-caution">Warning: upload exceeds device storage. Drawing may fail.</p>
             )}
+            {state.commandsInRam && (
+              <p className="text-xs text-muted">No SD card: the drawing goes to memory. A restart erases it.</p>
+            )}
           </div>
         )
       })()}
 
-      <label className="flex items-center gap-3 text-sm text-ink cursor-pointer select-none">
+      {!state.commandsInRam && <label className="flex items-center gap-3 text-sm text-ink cursor-pointer select-none">
         <input
           type="checkbox"
           checked={saveToLibrary}
@@ -499,7 +502,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           className="w-4 h-4 accent-marker"
         />
         {editingName ? `Save these settings to "${editingName}"` : 'Save to the library'}
-      </label>
+      </label>}
 
       <Button onClick={handleAccept} disabled={!commandsText || busy}>
         Accept

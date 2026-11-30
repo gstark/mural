@@ -15,7 +15,7 @@ on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate nee
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom, pen holder, motor carriers and PD adapter come from output/stl/. Every other part comes from
+The new cover, bottom, pen holder, motor carriers, belt guides and PD adapter come from output/stl/. Every other part comes from
 the upstream plates in STLs/, which are only read. Each part is turned onto the same bed face as
 upstream: Bambu Studio stores each mesh in its own axes, and the plate item holds the rotation
 onto the bed. The new parts use the same axes as the upstream part they replace (the STEP axes
@@ -72,6 +72,12 @@ ON_BED = {"pen.stl", "screen holder.stl", "left belt loop.stl", "right belt loop
 NEW_PARTS = [
     ("PD adapter - DLC32 V2.1.stl", os.path.join(STL, "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
     ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (105.00, 45.00)), # above pen & screen holder
+    # The 2 channel parts of each motor carrier (enclosure.py, "Swappable channels"). Places from a
+    # footprint search with the same rules as LAYOUT (2026-11-29): 3 at the front left, 1 at the right edge.
+    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (24.00, 2.00)),
+    ("Left belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_out.stl"), (51.50, 2.00)),
+    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (74.00, 2.00)),
+    ("Right belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_out.stl"), (231.00, 9.50)),
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after

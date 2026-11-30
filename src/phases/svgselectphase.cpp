@@ -1,7 +1,6 @@
 #include "svgselectphase.h"
-#include "SD.h"
+#include "commandstore.h"
 #include "debuglog.h"
-#include "sdcard.h"
 
 SvgSelectPhase::SvgSelectPhase(PhaseManager* manager) {
     this->manager = manager;
@@ -16,67 +15,51 @@ void SvgSelectPhase::handleUpload(AsyncWebServerRequest *request, String filenam
             ? strtoul(request->getParam("offset")->value().c_str(), nullptr, 10)
             : 0;
         isLastChunk = request->hasParam("final") && request->getParam("final")->value() == "true";
-
-        if (!sdCardMounted()) {
-            isLastChunk = false;
-            dlog("Upload rejected: no SD card");
-            manager->failUpload(503, "No SD card. Put in a card and restart the Mural.");
-            return;
-        }
+        CommandStore::closeChunk();   // a chunk request that broke off can leave its chunk open
+        chunkOpen = false;
 
         if (offset == 0)
         {
             manager->setCommandsReady(false);
-            if (SD.exists("/commands")) {
-                SD.remove("/commands");
-            }
-
             size_t totalBytes = request->hasParam("totalBytes")
                 ? strtoul(request->getParam("totalBytes")->value().c_str(), nullptr, 10)
                 : request->contentLength();
-
-            Serial.printf("%d bytes total, %d bytes free\n",  SD.totalBytes(), SD.totalBytes() - SD.usedBytes());
-            Serial.printf("Upload size: %d bytes\n", totalBytes);
-
-            if (SD.totalBytes() -  SD.usedBytes() < totalBytes) {
-                dlog("Upload rejected: not enough space on SD card");
-                manager->failUpload(400, "Not enough space for upload");
+            int code = 0;
+            String message;
+            if (!CommandStore::startUpload(totalBytes, code, message)) {
+                isLastChunk = false;
+                dlog("Upload rejected: %s", message.c_str());
+                manager->failUpload(code, message);
                 return;
             }
-
-            request->_tempFile = SD.open("/commands", "w");
-            if (!request->_tempFile) {
-                manager->failUpload(500, "Cannot write to the SD card");
-                return;
-            }
-            dlog("Upload started: %u bytes", (unsigned)totalBytes);
+            dlog("Upload started: %u bytes%s", (unsigned)totalBytes, CommandStore::inRam() ? " to RAM" : "");
         }
-        else
-        {
-            request->_tempFile = SD.open("/commands", "r+");
-            if (!request->_tempFile || !request->_tempFile.seek(offset)) {
-                Serial.println("Failed to seek to chunk offset, ask client to restart upload");
-                if (request->_tempFile) request->_tempFile.close();
-                manager->failUpload(409, "Upload out of order, restart upload");
-                return;
-            }
+
+        chunkOpen = CommandStore::openChunk(offset);
+        if (!chunkOpen) {
+            Serial.println("Failed to seek to chunk offset, ask client to restart upload");
+            isLastChunk = false;
+            manager->failUpload(409, "Upload out of order, restart upload");
+            return;
         }
     }
 
-    // No open file: this chunk failed above. Its later callbacks write nothing.
-    if (len && request->_tempFile)
+    // A chunk that failed above writes nothing in its later callbacks.
+    if (len && chunkOpen && !CommandStore::write(data, len))
     {
-        // stream the incoming chunk to the opened file
-        if (request->_tempFile.write(data, len) != len) {
-            dlog("Upload failed: SD write");
-            request->_tempFile.close();
-            manager->failUpload(500, "The SD card did not take the data. Upload again.");
-        }
+        dlog("Upload failed: write");
+        CommandStore::closeChunk();
+        chunkOpen = false;
+        isLastChunk = false;
+        manager->failUpload(500, CommandStore::inRam()
+            ? "The drawing does not fit in memory. Upload again."
+            : "The SD card did not take the data. Upload again.");
     }
 
-    if (final && request->_tempFile)
+    if (final && chunkOpen)
     {
-        request->_tempFile.close();
+        CommandStore::closeChunk();
+        chunkOpen = false;
         if (isLastChunk) {
             dlog("Upload finished");
             manager->updateFreeKb();

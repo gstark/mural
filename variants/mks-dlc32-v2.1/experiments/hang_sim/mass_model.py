@@ -22,7 +22,12 @@ nc = E.modify_cover(cover)
 nb = E.stretch(nb, 2, E.BASE_STRETCH_Z, E.BASE_STRETCH)
 nc = E.stretch(nc, 2, E.BASE_STRETCH_Z, E.BASE_STRETCH)
 lc, rc = E.find_carriers(others)
-parts = {"bottom": nb, "cover": nc, "left carrier": E.make_carrier(lc, True), "right carrier": E.make_carrier(rc, False), "pen holder": holder}
+gp = E.belt_guide_parts()
+carriers = E.make_carriers(lc, rc, gp["core"])
+parts = {"bottom": nb, "cover": nc, "left carrier": carriers["left_motor_carrier"], "right carrier": carriers["right_motor_carrier"], "pen holder": holder}
+for kind in ("in", "out"):       # the 2 channel parts of each carrier
+    m = E.guide_module(kind, gp[kind])
+    parts[f"left belt guide {kind}"], parts[f"right belt guide {kind}"] = E.mirror_x(m), m
 print("PRINTED PARTS: volume cm3, centroid x y z, distance from wall (y+6)")
 for n, s in parts.items():
     v, c = props(s)

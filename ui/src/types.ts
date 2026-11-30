@@ -39,6 +39,8 @@ export interface BackendState {
   /** How the last drawing ended, while no drawing runs. Absent before the first drawing. */
   lastDrawing?: DrawingEnd
   freeKb?: number
+  /** No SD card: the drawing goes to RAM. Only a small drawing fits, and a restart erases it. */
+  commandsInRam?: boolean
   /** Saved on the board, survives a restart. -1 when never set. */
   savedTopDistance?: number
   /** Servo angle saved on the board, survives a restart. -1 when never set. */

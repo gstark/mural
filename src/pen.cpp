@@ -321,7 +321,7 @@ int Pen::getSavedPenDistance() {
 
 #if defined(PEN_HORN_LIFT)
 
-bool Pen::moveTo(Position position) {
+bool Pen::moveTo(Position position, bool hold) {
     int stop = stopAngle.load(std::memory_order_acquire);
     if (stop < 0 && position != Fit) {
         return false;
@@ -336,7 +336,7 @@ bool Pen::moveTo(Position position) {
 
     xSemaphoreTake(servoLock, portMAX_DELAY);
     // At load the user pushes the holder on the arm. The servo must hold against that push.
-    holdPulses.store(position == Load, std::memory_order_release);
+    holdPulses.store(position == Load || hold, std::memory_order_release);
     xSemaphoreGive(servoLock);
     return true;
 }
@@ -354,16 +354,22 @@ int Pen::requestMoveTo(Position position) {
     return target;
 }
 
+// The drawing runner's moves hold the servo: with no pulses, the bumps of a textured wall pushed
+// the pen back through the gears, and the pen lost contact. releaseHold() ends it after the drawing.
 void Pen::slowUp() {
-    if (penDistance.load(std::memory_order_acquire) == -1 || !moveTo(Up)) {
+    if (penDistance.load(std::memory_order_acquire) == -1 || !moveTo(Up, true)) {
         throw std::invalid_argument("not ready");
     }
 }
 
 void Pen::slowDown() {
-    if (penDistance.load(std::memory_order_acquire) == -1 || !moveTo(Down)) {
+    if (penDistance.load(std::memory_order_acquire) == -1 || !moveTo(Down, true)) {
         throw std::invalid_argument("not ready");
     }
+}
+
+void Pen::releaseHold() {
+    holdPulses.store(false, std::memory_order_release);
 }
 
 bool Pen::isDown() {
@@ -402,5 +408,7 @@ bool Pen::isDown() {
     int dist = penDistance.load(std::memory_order_acquire);
     return dist != -1 && currentPosition.load(std::memory_order_acquire) == dist;
 }
+
+void Pen::releaseHold() {}   // the gear and rack servo always gets pulses
 
 #endif

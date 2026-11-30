@@ -14,6 +14,7 @@
 #include "pen.h"
 #include "display.h"
 #include "sdcard.h"
+#include "commandstore.h"
 #include "shiftregister.h"
 #include "portalhtml.h"
 #include "phases/phasemanager.h"
@@ -417,7 +418,7 @@ void setup()
     server.on(
         "/downloadCommands", HTTP_GET,
         [](AsyncWebServerRequest *request) {
-            request->send(SD, "/commands", "text/plain");
+            CommandStore::send(request);
         }
     );
 

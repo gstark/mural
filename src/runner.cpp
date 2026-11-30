@@ -6,7 +6,7 @@
 #include "tasks/pentask.h"
 #include "pen.h"
 #include "display.h"
-#include "SD.h"
+#include "commandstore.h"
 #include <esp_system.h>
 #include <stdexcept>
 #include <cmath>
@@ -23,22 +23,21 @@ Runner::Runner(Movement *movement, Pen *pen, Display *display) {
 
 void Runner::initTaskProvider() {
     startPosition = movement->getCoordinates();   // throws while the motors move
-    openedFile = SD.open("/commands");
-    if (!openedFile || !openedFile.available()) {
+    commands = CommandStore::open();
+    if (!commands) {
         Serial.println("Failed to open file");
-        if (openedFile) openedFile.close();
         throw std::invalid_argument("No File");
     }
 
     // readStringUntil() removes the '\n'. parseCommandHeader() ignores a trailing '\r'.
-    auto line = openedFile.readStringUntil('\n');
-    auto heightLine = openedFile.readStringUntil('\n');
+    auto line = commands->readStringUntil('\n');
+    auto heightLine = commands->readStringUntil('\n');
     try {
         const CommandHeader header = parseCommandHeader(line.c_str(), heightLine.c_str());
         totalDistance = header.totalDistance;
         height = header.height;
     } catch (const std::invalid_argument &) {
-        openedFile.close();
+        commands.reset();
         throw;
     }
 
@@ -80,9 +79,9 @@ Task *Runner::getNextTask()
     if (returningHome) {
         return NULL;
     }
-    while (openedFile.available())
+    while (commands && commands->available())
     {
-        auto line = openedFile.readStringUntil('\n');
+        auto line = commands->readStringUntil('\n');
         const ParsedCommand cmd = parseCommandLine(line.c_str());
         if (cmd.type == ParsedCommand::Empty) {
             continue;
@@ -95,7 +94,7 @@ Task *Runner::getNextTask()
         return new InterpolatingMovementTask(movement, targetPosition, speed);
     }
     // All commands are done: lift the pen and go home.
-    openedFile.close();
+    commands.reset();
     returningHome = true;
     if (pen->isDown()) pen->slowUp();
     return homeTask();
@@ -110,7 +109,7 @@ void Runner::goHome() {
     if (pen->isDown()) pen->slowUp();
     delete currentTask;
     currentTask = NULL;
-    openedFile.close();
+    commands.reset();
     returningHome = true;
     dlog("Drawing stopped at %d%%%s%s", getProgress(), error.isEmpty() ? "" : ": ", error.c_str());
     // A failed move home throws after currentTask is set, and the catch in run() deletes it.
@@ -121,10 +120,11 @@ void Runner::goHome() {
 void Runner::finish(bool atHome) {
     delete currentTask;
     currentTask = NULL;
-    openedFile.close();
+    commands.reset();
     returningHome = false;
     paused = false;
     lastAtHome = atHome;
+    pen->releaseHold();
     hasResult = true;   // last: a /getState that sees it also sees the values above
     movement->setVerbose(true);
     const uint32_t finishedId = drawingId.load();

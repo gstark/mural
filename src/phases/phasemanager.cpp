@@ -11,6 +11,7 @@
 #include <stdexcept>
 #include "debuglog.h"
 #include "sdcard.h"
+#include "commandstore.h"
 
 PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display* display) {
     retractBeltsPhase = new RetractBeltsPhase(this, movement);
@@ -29,8 +30,8 @@ PhaseManager::PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display
 }
 
 void PhaseManager::updateFreeKb() {
-    if (!sdCardMounted()) {
-        cachedFreeKb = 0;
+    if (CommandStore::inRam()) {
+        cachedFreeKb = 0;   // respondWithState() reads the free RAM each time
         return;
     }
     size_t free = SD.totalBytes() - SD.usedBytes();
@@ -104,7 +105,10 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["safeYFraction"] = safeYFraction;
     root["homeX"] = homePosition.x;
     root["homeY"] = homePosition.y;
-    root["freeKb"] = cachedFreeKb;
+    // Without an SD card, the drawing goes to RAM. The free heap changes, so read it each time.
+    const bool inRam = CommandStore::inRam();
+    root["freeKb"] = inRam ? (int)(CommandStore::ramFreeBytes() / 1024) : cachedFreeKb;
+    root["commandsInRam"] = inRam;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
     root["drawing"] = drawing;   // the page then shows the drawing status
