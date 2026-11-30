@@ -15,11 +15,11 @@ on one plate. Every part prints with filament slot FILAMENT_SLOT, so a plate nee
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The new cover, bottom, pen holder, motor carriers, belt guides and PD adapter come from output/stl/. Every other part comes from
-the upstream plates in STLs/, which are only read. Each part is turned onto the same bed face as
-upstream: Bambu Studio stores each mesh in its own axes, and the plate item holds the rotation
-onto the bed. The new parts use the same axes as the upstream part they replace (the STEP axes
-for the bottom, the cover and the carriers), so they take its rotation. The pen holder is the
+The build has no cover. The new bottom, pen holder, motor carriers, belt guides, belt loops, servo
+clamp, screen holder, OLED bezel and cable clip come from output/stl/. The upstream plates in STLs/ are only read:
+they give each part its bed face. Bambu Studio stores each mesh in its own axes, and the plate item
+holds the rotation onto the bed. The new parts use the same axes as the upstream part they replace
+(the STEP axes for the bottom and the carriers), so they take its rotation. The pen holder is the
 exception: its STL already stands on the bed (ON_BED). The build has no spur gear: the stock
 servo horn drives the pen holder.
 """
@@ -57,21 +57,21 @@ PRINT_SETTINGS = {
 
 # (upstream plate, upstream part, replacement STL or None)
 PARTS = [
-    ("black parts.3mf", "cover.stl", os.path.join(STL, "cover.stl")),
     ("black parts.3mf", "left motor carrier - bb.stl", os.path.join(STL, "left_motor_carrier.stl")),
     ("black parts.3mf", "right motor carrier - bb.stl", os.path.join(STL, "right_motor_carrier.stl")),
-    ("black parts.3mf", "pd clamp.stl", None),
     ("black parts.3mf", "pen.stl", os.path.join(STL, "pen_holder.stl")),
-    ("black parts.3mf", "screen holder.stl", os.path.join(STL, "screen_holder.stl")),
     ("white parts.3mf", "bottom.stl", os.path.join(STL, "bottom.stl")),
     ("white parts.3mf", "left belt loop.stl", os.path.join(STL, "left_belt_loop.stl")),     # belt_loop.scad
     ("white parts.3mf", "right belt loop.stl", os.path.join(STL, "right_belt_loop.stl")),
 ]
-ON_BED = {"pen.stl", "screen holder.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
+ON_BED = {"pen.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position)
 NEW_PARTS = [
-    ("PD adapter - DLC32 V2.1.stl", os.path.join(STL, "pd_adapter.stl"), (78.00, 110.00)),   # below the PD clamp
-    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (105.00, 45.00)), # above pen & screen holder
+    ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (105.00, 45.00)), # above the pen holder
+    # In the area that the cover had (118.5..240.4 x 125.5..246): 42.0 x 29.3 mm, 23.5 x 14.8 mm and 20.6 x 29.3 mm.
+    ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (120.00, 130.00)),
+    ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (170.00, 130.00)),
+    ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (200.00, 130.00)),
     # The 2 channel parts of each motor carrier (enclosure.py, "Swappable channels"). Places from a
     # footprint search with the same rules as LAYOUT (2026-11-29): 3 at the front left, 1 at the right edge.
     ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (24.00, 2.00)),
@@ -88,12 +88,9 @@ NEW_PARTS = [
 # each has the mirrored outline and takes the place that the other carrier had (2026-11-25).
 LAYOUT = {
     "bottom.stl": (90.0, None),         # alone on plate 1, in the middle
-    "cover.stl": (0.0, (118.50, 125.50)),
     "left motor carrier - bb.stl": (0.0, (165.50, 3.00)),
     "right motor carrier - bb.stl": (0.0, (41.00, 168.50)),
     "pen.stl": (0.0, (103.50, 3.00)),
-    "pd clamp.stl": (0.0, (72.00, 147.50)),
-    "screen holder.stl": (0.0, (139.50, 3.00)),
     "left belt loop.stl": (0.0, (3.00, 136.00)),
     "right belt loop.stl": (0.0, (166.50, 58.50)),
 }

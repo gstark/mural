@@ -15,16 +15,14 @@ def props(s):
     c = g.CentreOfMass()
     return g.Mass(), (c.X(), c.Y(), c.Z())
 
-bottom, cover, others = E.load_sources()
+bottom, others = E.load_sources()
 nb = pen_lift.modify_bottom(E.modify_bottom(E.load_bottom_base()))
 holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
-nc = E.modify_cover(cover)
 nb = E.stretch(nb, 2, E.BASE_STRETCH_Z, E.BASE_STRETCH)
-nc = E.stretch(nc, 2, E.BASE_STRETCH_Z, E.BASE_STRETCH)
 lc, rc = E.find_carriers(others)
 gp = E.belt_guide_parts()
 carriers = E.make_carriers(lc, rc, gp["core"])
-parts = {"bottom": nb, "cover": nc, "left carrier": carriers["left_motor_carrier"], "right carrier": carriers["right_motor_carrier"], "pen holder": holder}
+parts = {"bottom": nb, "screen holder": E.screen_holder(), "OLED bezel": E.oled_bezel(), "cable clip": E.cable_clip(), "left carrier": carriers["left_motor_carrier"], "right carrier": carriers["right_motor_carrier"], "pen holder": holder}
 for kind in ("in", "out"):       # the 2 channel parts of each carrier
     m = E.guide_module(kind, gp[kind])
     parts[f"left belt guide {kind}"], parts[f"right belt guide {kind}"] = E.mirror_x(m), m

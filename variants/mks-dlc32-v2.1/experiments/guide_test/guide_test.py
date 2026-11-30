@@ -311,7 +311,7 @@ def render(shapes_colors, path, title, iso=False, plate_side=False):
 
 
 def main():
-    _bottom, _cover, others = E.load_sources()
+    _bottom, others = E.load_sources()
     others, _moved = E.lower_motors(others)
     print("Building the parts...")
     g = E.belt_guide_parts()

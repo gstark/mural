@@ -14,14 +14,13 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     (Nik Ivanov, e5c6674, from "STLs/white parts.3mf"), in the STEP frame. That bottom has a bay 18 mm wider than
     "Mural v2.step", is 1.8 mm shorter at the top, and has standoffs for the DLC32 turned 90 degrees.
     The mesh is sewn into a solid, so the same B-rep operations apply to it.
-  * Builds a cover for that bottom from the STEP cover: 9 mm wider on each side (COVER_WIDEN_*),
-    1.8 mm shorter at the top (COVER_SHORTEN_*), and its lower screw tubes moved to the bottom's new
-    corner screws (CORNER_SCREWS). The upstream branch has no cover for this bottom.
-  * Cuts a top-wall notch for the DC barrel plug and USB (POWER_USB_OPENING_*).
-  * Moves the upstream OLED window and screen-holder bosses down (+z, OLED_SHIFT_Z) to just above
-    the PD pocket; the OLED connects to the board's I2C header J2.
-  * Makes the PD adapter: a frame that holds a PDC004-PD board in the cover's pocket for the old PD
-    trigger, under the upstream PD clamp (PD_*).
+  * Has no cover: the board is open. The 4 corner pads that held the screws of a cover are cut
+    off at the plate (CORNER_PADS).
+  * Puts the OLED above the strip of plate below the board, between a printed screen holder and a
+    printed bezel on 2 posts with M3 heat-set inserts (OLED_*). A DuPont plug on its pins, behind
+    it, connects it to the board's I2C header J2.
+  * Holds the barrel plug of the power cable in a printed clip on a post with 1 M3 heat-set
+    insert (DC_*, CABLE_CLIP_*). The cable has a USB-C socket with a PD trigger at its other end.
   * Opens the pen guide bore and slot (PEN_GUIDE_GROW) and cuts 1.6 mm servo pilot holes
     (SERVO_POSTS). These sizes were tested in PETG HF with a servo rig for the upstream gear and
     rack (2026-11-22/23). That rig is no longer in the repository.
@@ -29,15 +28,15 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     cone seat and a switch mount in the bottom. The stock servo horn drives the holder, so the
     build has no spur gear and no spring.
   * Makes the base BASE_STRETCH longer between the board and the servo, so the servo and its cable
-    have room below the motor connectors of the board. The bottom and the cover are split at one
-    plane and the gap is filled with their cross-section. The board bay and everything in it move
-    up by the same amount; the servo, the pen and the motors stay where they are.
+    have room below the motor connectors of the board. The bottom is split at one plane and the gap
+    is filled with its cross-section. The board bay and everything in it move up by the same
+    amount; the servo, the pen and the motors stay where they are.
   * Moves both motors MOTOR_DROP toward the wall, so the belts leave the bot 28 mm from the plate:
     the belt guides are under the carrier plates, and the bottom part has belt slots. The reason is
     the stiffness of the belt over its edge (README.md, "Motors closer to the wall").
   * Builds the board envelope from Makerbase's V2.1 STEP model, adds the stepstick drivers,
-    heatsinks and plug keep-outs, and checks it for interference against the new parts and every
-    other upstream component (servo, PD board, ...).
+    heatsinks and plug keep-outs, and checks it for interference against the new parts, the OLED
+    and every other upstream component near the board (servo, ...).
   * Exports STLs, 2 pictures of the pen mechanism and a text report into output/stl/ (parts to print), images/ (the pictures of the README) and check/ (the report).
 
 Run:  uv run variants/mks-dlc32-v2.1/enclosure.py   (the first run downloads the board STEP and parses the 40 MB
@@ -47,12 +46,11 @@ Coordinates (upstream STEP frame): x = across the bot (pen centre at x=45), y = 
 the wall (bottom plate top at y=-3), z = vertical on the wall (+z = down, away from the belt pins: the top rim is at z -134).
 
 Board placement, as on the upstream mks-dlc32 bottom: the board lies flat, 90 mm side along x
-(across the bot), 70 mm side along z, parts facing away from the wall. The DC/USB/SD edge faces the
-top wall, the motor-connector edge faces the motors, and the ESP32/EXP end is at x = 90. This is the
-only non-mirrored placement of the board on that bottom with the DC/USB edge at a wall. Drivers go in
-the X and Z sockets, as upstream. The face of the DC jack is 1.6 mm from the top wall's inner face,
-so the barrel plug sticks out through the notch, as it did through the side wall of the stretched
-cover.
+(across the bot), 70 mm side along z, parts facing away from the wall. The DC/USB/SD edge faces
+down on the wall (+z), the motor-connector edge faces the motors, and the ESP32/EXP end is at x = 90.
+Drivers go in the X and Z sockets, as upstream. The DC plug, a USB plug and the SD card come out
+over the strip of plate below the board, so the OLED posts, the OLED plug and the cable clip leave their paths
+free (PLUG_PATHS).
 
 Board STEP frame (Makerbase "MKS DLC32 V2.1_001 3D.step"): PCB at xs -90..0, ys 0..70, zs 0..1.6.
 ys=70 is the motor-connector edge, xs=0 is the ESP32/EXP end. Mapping into the Mural frame:
@@ -119,122 +117,78 @@ PLATE_TOP_Y = -3.0     # bottom plate top surface
 # BOSS_TOP_Y, and a groove in the plate (CABLE_CHANNEL) runs under the board.
 BOSS_TOP_Y = 3.0       # top of the board standoffs; PCB underside sits here
 BOSS_D = 8.0           # board standoff diameter (keeps the through-hole blanket clear of it)
-# The groove on the centre line of the board, from 5 mm past its motor edge to the inner face of the
-# top wall: width, depth (it leaves a floor of 1 mm), and its z range after BASE_STRETCH.
+# The groove on the centre line of the board, from 5 mm past its motor edge to 3.2 mm past its lower
+# edge, so the wires of the OLED can go into it there: width, depth (it leaves a floor of 1 mm), and
+# its z range after BASE_STRETCH.
 CABLE_CHANNEL = (10.0, 2.0, -60.5, 17.7)
 
-# Cover for the mks-dlc32 bottom. Measured on that bottom (STEP frame): bay x -11..101 (the STEP
-# bottom: -2..92), top end z 10.69 (12.49). The cover's section is constant from x 12 to 18, from
-# x 72 to 78 and from z -27 to -23, so it is widened and shortened there.
-COVER_WIDEN_X = (15.0, 75.0)        # planes; the part outside each moves out by COVER_WIDEN_D
-COVER_WIDEN_D = 9.0
-COVER_SHORTEN_Z0 = -25.0            # the slab z0..z0+DZ is removed, the part above moves down
-COVER_SHORTEN_DZ = 1.8
-# Corner screws of the mks-dlc32 bottom (heat-set inserts in 4 mm radius pads up to y 0). The
-# cover's screw tubes stand on them: 5 mm outer radius, 6 mm bore for the head from y 7 up, a floor
-# with a 3.6 mm hole from y 0.25. The lower pair moves 6.2 mm up from where the widening puts it.
-CORNER_SCREWS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
-COVER_TUBE_R, COVER_TUBE_Y = 5.0, (0.25, 27.3)   # tube below the cover plate (inner face y 27.3)
-# The end of a tube is at y 0. A cut that started at y 0.15 left a skin 0.15 mm thick and thin walls
-# where the lower tubes were, and the base stretch made them 10 mm longer.
-COVER_TUBE_END_Y = 0.0
-# The old tube is taken out with a cylinder 0.1 mm larger than the tube. Its axis is 0.018 mm from the
-# screw position (see COVER_HEAD_HOLE_R), so a cut of 5.0 left a crescent of the tube wall up to
-# 0.036 mm thick, a sheet from y 0 to the plate. The tube that moves is taken at 5.0: at 5.1 its new
-# place goes 0.1 mm below BASE_STRETCH_Z, and the stretch makes that a sheet 10 mm long.
-COVER_TUBE_CUT_R = COVER_TUBE_R + 0.1
-# The hole for the screw head in the plate above a moved tube. The bore of the tube is 3.0, and its
-# axis in the STEP is 0.018 mm from the screw position that the move uses. A hole of 3.0 left a
-# crescent of face 0.004 mm wide between the 2 circles. That face got no triangles, so the STL had
-# 24 open edges. With 3.1 the hole is clear of the bore.
-COVER_HEAD_HOLE_R = 3.1
-COVER_PLATE_Y = (27.3, 30.3)
-PCB_CLEARANCE = 0.5                 # cover material is cleared around the PCB up to 0.5 above it
-# The STEP cover has a window in its left wall (x -2..1, z -64..-30, up to y 10) for the old
-# controller's ports; the STEP bottom filled it with a port block. The mks-dlc32 bottom has no block,
-# so the wall's section just above the window is extruded down over it. Values before the widening.
-COVER_WINDOW = (-2.5, 1.5, -64.5, -30.0, 10.0)   # x0, x1, z0, z1 (section plane), y top
-# Above that window, the STEP cover has a wedge on the inner face of the left wall: x -8 to 0.8 after
-# the widening, from y 9.94 up to y 18. It holds nothing here, so it is cut away: x0, x1, y0, y1, z0, z1.
-COVER_LEDGE = (-8.0, 1.5, 9.0, 20.0, -63.7, -29.9)
-# Notch in the top wall at the board's DC/USB edge. The PD trigger's barrel lead leaves the case
-# through it and plugs into the DC jack from outside. The notch is open at the wall's lower edge.
-TOP_WALL_Z = (7.2, 11.2)            # cut range through the top wall (inner face z 7.7, outer 10.7)
-POWER_USB_OPENING_XS = (-77.0, -46.0)   # board STEP xs: DC jack (-75..-64.6) + USB (-60.5..-47.9) + margin
-POWER_USB_OPENING_TOP = 20.0        # y of the notch top (connectors reach y 15.7; PD clamp from y 29.4)
-# The taller heatsinks of the TMC2209 drivers did not fit under the cover plate. The cover is split
-# at y COVER_RAISE_Y, and the part above it moves up by COVER_RAISE. The gap is filled with the cover's
-# section, as for the base stretch. The plane is above the head seats of the screw tubes (y 8.2), so
-# the cover screws keep their length, and the cover has no step between y 9.94 and 12.94. The plate,
-# the PD trigger, its clamp and the OLED move up with it. The other cover values are before this raise.
-COVER_RAISE_Y = 11.5
-COVER_RAISE = 10.0
-# Motor-wire exit notches at the motor-facing (-z) edge of the cover plate (z -77.75).
-# Upstream has two 6.0 x 1.5 mm notches at x -5.8873..0.1127 and 89.8873..95.8873 (after COVER_WIDEN_D).
-# Double both dimensions to 12.0 x 3.0 mm, growing inward from the outer notch edges so they stay
-# clear of the side-wall fillets and centre over the left/right stepper connectors (x 0.25 / 89.75).
-MOTOR_WIRE_NOTCH_XS = [(-5.8873, 6.1127), (83.8873, 95.8873)]
-MOTOR_WIRE_NOTCH_Z = (-77.75, -74.75)
+# The build has no cover. The 4 corner pads of the mks-dlc32 bottom (4 mm radius, up to y 0) held
+# the screws of a cover. Each pad has a web to the nearest board standoff. The pad and its web are
+# cut off at the plate, CORNER_PAD_CUT_R from the line between their centres, and the standoff stays.
+# A cut of the pad alone left the web with 2 knife-edge tips. The upstream insert hole of the pad,
+# which goes 2.4 mm into the plate, is filled. (x, z) before BASE_STRETCH.
+CORNER_PADS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
+CORNER_PAD_CUT_R = 4.2
 
-# Move the OLED window, its 4 corner studs and its 2 screen-holder screw bosses down (+z) so the
-# display sits just above the PD pocket rim (z -24.06 before BASE_STRETCH). The patch (x0, x1, z0, z1)
-# is plain plate around those features; the new r = 4.1 mm lower M3 insert boss ends at z -25.20
-# (1.14 mm clear of the rim). Values before COVER_RAISE and BASE_STRETCH.
-OLED_PATCH = (24.0, 68.5, -65.5, -38.0)
-OLED_SHIFT_Z = 12.0
+# The OLED (0.91 inch, 128 x 32) stands above the strip of plate below the board (BASE_EXTENSION),
+# with its glass toward the viewer and its 4 pins at the left (-x) end, as it was in the upstream
+# cover. So the text is upright with no change of the display rotation in the firmware.
+# A 4-pin DuPont plug goes on the pins behind the PCB, and its wires bend toward the board. The plug
+# with its bent wires reaches OLED_PLUG_DEPTH behind the face of the glass (caliper, 2026-11-29),
+# and the glass is OLED_PLUG_ROOM above the plate.
+# The OLED lies between 2 printed parts on 2 posts of the bottom, each with an M3 heat-set insert:
+# the screen holder behind it, with a pad under each bare rail of the PCB, and the bezel in front
+# of it, with a rim around the PCB. An M3 x 12 screw goes through both parts at each post. The bezel
+# stands on the holder and the holder on the posts, so the screws cannot press on the glass.
+# The posts are at the right of the SD card path, and the pins are between the paths of the USB plug
+# and of the SD card (PLUG_PATHS), so the plug hangs clear of both. The SD card goes under the OLED.
+# Values after BASE_STRETCH. The module sizes are those of the upstream STEP, not measured.
+OLED_PCB = (38.3, 12.1)             # length along x and width along z
+OLED_T = 2.57                       # from the back of the PCB to the face of the glass
+OLED_XZ = (65.95, 29.85)            # centre of the PCB. Its left end is at x 46.8: the pins are 4.7 mm from each path.
+OLED_PLUG_ROOM = 20.0               # from the plate to the face of the glass
+OLED_PLUG_DEPTH = 15.0              # the plug with its bent wires, from the face of the glass (caliper)
+OLED_FIT = 0.25                     # room around the PCB in the rim of the bezel, each side
+OLED_GLASS_ROOM = 0.2               # between the glass and the bezel
+OLED_POSTS = [(75.0, 19.3), (75.0, 40.4)]   # 0.7 mm below the board and 1.5 mm at the right of the SD card path; the PCB is between them
+OLED_POST_R = 4.1                   # 1.7 mm wall (4 perimeters) at the mouth of the insert pocket
+OLED_FIN_T = 2.4                    # a fin between the 2 posts, up to their tops
+OLED_HOLDER_T = 3.0
+OLED_HOLDER_PAD = 0.43              # the pads stand this far above the holder, as upstream: the holder is clear of the back of the PCB
+OLED_HOLDER_BAR = 2.5               # width of the 2 bars of the holder outside the long edges of the PCB
+OLED_RAILS = [(11.73, 16.15), (25.05, 29.47)]   # the 2 bare strips on the back of the PCB, from its left end (the pads of the upstream screen holder)
+OLED_BEZEL_T = 2.0                  # with the spacer (3.2) and the holder: M3 x 12 screws have 3.8 mm in the insert
+OLED_RIM = (1.6, 2.0)               # wall and height of the rim around the PCB (4 lines of 0.4 mm)
+OLED_SCREW_HOLE_R = 1.75
+OLED_WINDOW = (6.05, 29.85, 9.3)    # the window of the upstream cover: from the left end of the PCB to its start and end, and its height, centred on the PCB
 
-# M3 heat-set inserts in the cover: 2 on the PD clamp bosses and 2 on the OLED screen-holder bosses.
-# Each boss face sits at COVER_INSERT_FACE_Y (3.0 mm below COVER_PLATE_Y[0] = 27.3), giving 6.0 mm
-# to the cover outer face (30.3), the same as the bottom's corner pads: a CORNER_INSERT_DEPTH
-# (4.8 mm) tapered pocket leaves 0.8 mm below the 4.0 mm insert and 1.2 mm (6 layers) of outer wall.
-COVER_INSERT_FACE_Y = 24.3          # boss face (34.3 after COVER_RAISE; matches upstream PD clamp seat)
-PD_CLAMP_SCREWS = [(31.3, 4.1873), (58.7, 4.1873)]   # upstream PD clamp M3 clearance holes
-PD_CLAMP_BOSS_PAD = 1.0             # extra wall on the free outer (-x/+x) and -z sides of each PD boss
-# Old upstream OLED bosses & blind holes (before OLED_SHIFT_Z) to remove/fill, and new symmetric M3
-# insert boss centres (after OLED_SHIFT_Z = 12.0): r = 4.1 mm gives 1.7 mm walls (4 perimeters),
-# 0.4 mm clear of the OLED PCB (z -45.9..-33.8 pre-stretch) and 1.14 mm clear of the PD pocket rim.
-OLED_OLD_BOSS_X = (43.8, 51.5)
-OLED_OLD_BOSS_ZS = [(-65.0, -58.3), (-45.4, -38.7)]
-OLED_OLD_HOLE_XZ = [(47.65, -61.125), (47.65, -42.6642)]
-OLED_SCREWS = [(47.65, -50.4), (47.65, -29.3)]       # after OLED_SHIFT_Z, before BASE_STRETCH
-OLED_INSERT_BOSS_R = 4.1
-SCREEN_HOLDER_X = (38.78, 56.52)    # same width as upstream screen holder
-SCREEN_HOLDER_THICK = 3.0           # y 31.3..34.3 after COVER_RAISE; M3 x 6 engages 3 mm of the 4 mm insert
-SCREEN_HOLDER_PCB_Y = 34.73         # back of the OLED PCB after COVER_RAISE (clamp pads rise 0.43 mm)
-SCREEN_HOLDER_HOLE_R = 1.75         # 3.5 mm M3 clearance hole, as upstream
-
-# Vents in the cover plate for the 2 driver heatsinks, which have no fan. On the wall +z is down, so
-# air comes in at the lower slots (flanking the PD pocket symmetrically), goes up past the heatsinks
-# and out at the upper slots (centred on each heatsink). Each group is VENT_SLOTS slots across x. The
-# plate prints on the bed, so the slots need no supports. Values after BASE_STRETCH. The ranges are
-# plain plate: no rib, tube or pocket touches them on either face (checked in add_cover_vents).
-VENT_SLOT = (14.0, 2.0)             # length along x, width along z
-VENT_PITCH = 4.0                    # along z
-VENT_SLOTS = 3
-VENT_INLET_X = (16.2, 73.8)         # symmetric across cover centre x 45, flanking the PD pocket (x 32.8..57.2)
-VENT_INLET_Z = -6.0                 # centre of the lower groups beside the PD pocket (slots z -11..-1)
-VENT_OUTLET_Z = -64.0               # centre of the upper groups above the heatsinks (heatsink centres z -36.9)
-
-# The PD adapter: a frame that holds a PDC004-PD board (the smaller PD trigger that replaces the
-# purple Usb-Pwr board) in the pocket that the cover has for the old 20 x 30.35 mm board. The new PCB
-# is 1.61 mm thick, as the old one, and its socket also sits on top of the PCB. So the socket is at
-# its old height, in the opening of the top wall, and the upstream PD clamp presses on it. The frame
-# only fills the pocket around the PCB. The front edge of the PCB lies on the inner face of the top
-# wall and takes the pull of a USB plug. The end of the slot takes the push. The wires lie in a
-# channel behind the PCB, with 2 slots for a cable tie. Values before BASE_STRETCH.
-PD_POCKET_X = (34.8, 55.2)
-PD_POCKET_Z = (-20.26 - COVER_SHORTEN_DZ, 10.49 - COVER_SHORTEN_DZ)   # far end, inner face of the top wall
-PD_PLATE_Y = 27.3                   # inner face of the cover plate: the back of the PCB lies on it
-PD_CLAMP_Y = 22.5                   # face of the middle step of the PD clamp, on the socket
-# The PCB: width, length, thickness. Width and thickness: caliper. Length: 20.0 mm overall with the socket (caliper),
-# and the socket stands 1.1 mm past the PCB edge (from a photo, about 0.15 mm exact).
-PD_PCB = (10.66, 18.9, 1.61)
-PD_PCB_FIT = 0.15                   # room around the PCB, each side
-PD_FRAME_FIT = 0.15                 # room between the frame and the pocket, each side
-PD_FRAME_H = 4.5                    # 0.3 mm below the clamp, so the clamp keeps the frame in the pocket (the rim is 1.5 mm high)
-PD_FOOT = 0.3                       # the first 0.3 mm of the outline is 0.3 mm smaller, for the first layer
-PD_WIRE_CHANNEL = (8.0, 2.0)        # width, and the height of its floor above the cover plate (PCB and solder)
-PD_TIE = (1.8, 3.2, 1.4, 1.2)       # cable tie slots: size across and along the wires, depth of the groove under the frame, wall to the channel
+# Power: a cable with a USB-C socket and a PD trigger at one end, and a 5.5 x 2.1 mm barrel plug at
+# the other (Amazon "USB-C Type C Female PD to DC 5.5x2.1mm"). The plug goes into the DC jack and
+# the cable hangs down from the bot. A clip holds the handle of the plug, so the pull of the cable
+# goes into the bottom part and not into the jack. The clip is a ring with a slit and 2 tabs. It
+# lies on a post with 1 M3 heat-set insert at the left of the plug: at the right is the path of the
+# USB plug. The screw closes the slit, and the ring grips the handle.
+# The handle is NOT MEASURED: the cable arrives on 2026-12-01, and DC_PLUG_HANDLE_D is from the photo
+# of the listing. Only the clip depends on the diameter, so only the clip must be printed again.
+DC_JACK = (20.22, 9.65, 18.3)       # the bore of the jack in the board STEP: axis x and y, and the face of the jack, after BASE_STRETCH
+DC_PLUG_HANDLE_D = 10.5             # diameter of the handle of the plug: an estimate
+CABLE_CLIP_FIT = 0.3                # the bore of the open clip is this much larger than the handle
+CABLE_CLIP_WALL = 2.0               # of the ring
+# The slit between the 2 tabs. The screw is 5.6 mm outside the ring, so the tabs bend, and the slit
+# closes less at the ring than at the screw: about 0.58 of it. With the tabs together the bore is
+# then 0.46 mm smaller, and the ring grips handles from 10.35 to 10.7 mm. With a slit of 1.0 the ring
+# did not reach a handle of 10.5 mm.
+CABLE_CLIP_SLIT = 2.5
+CABLE_CLIP_TAB = 2.0                # thickness of each tab
+CABLE_CLIP_Z = (21.0, 29.0)         # the clip starts 2.7 mm from the face of the jack
+# The post does not move with DC_PLUG_HANDLE_D: the tabs of the clip span the distance. With a handle
+# of 10.5 mm the ring is 0.5 mm from the ear on the post. A ring for 11.5 mm joins the ear, and is
+# 0.6 mm from the post below it. The post is 0.8 mm from the boss of the left lower roller.
+CABLE_CLIP_POST_XZ = (8.2, 25.0)
+CABLE_CLIP_POST_R = 4.1
+CABLE_CLIP_EAR_CHAMFER = 2.5        # on the 2 outer corners of the ear: no overhang above 45 degrees on the bed, and 0.85 mm to the boss of the left lower roller
+CABLE_CLIP_INSERT_DEPTH = 7.5       # an M3 x 10 screw has 3.5 mm in the insert with the slit open, and 6 mm with the tabs together
+CABLE_CLIP_HOLE_R = 1.75
 
 # M3 tapered heat-set inserts, measured: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long.
 # The pocket has the same taper, INSERT_GRIP smaller on the diameter, so the cold insert goes in
@@ -245,14 +199,13 @@ PD_TIE = (1.8, 3.2, 1.4, 1.2)       # cable tie slots: size across and along the
 INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
 INSERT_GRIP = 0.2                   # pocket diameter less than the insert diameter
 INSERT_DEPTH = 5.4                  # as the upstream hole: 1.4 mm below the insert, for displaced plastic
-CORNER_INSERT_DEPTH = 4.8           # corner pads sit at y 0 over the wall face (y -6): leaves 1.2 mm (6 layers) and 0.8 mm below the insert
 INSERT_CHAMFER = 0.3                # 45 degree lead-in at the opening
 # The insert holes of the upstream bottom, before the base stretch. insert_holes() fills each and cuts it again.
 UPSTREAM_INSERT_R = 2.7             # the mouth of the upstream hole, with its chamfer
 CARRIER_SCREWS = [(-24.607, -82.146), (28.107, -125.860), (28.400, -92.853), (45.000, -86.853),
                   (61.600, -92.853), (61.893, -125.860), (114.607, -82.146)]   # (x, z), measured on the mesh
 CARRIER_SCREW_HOLE = (27.3, 6.0)    # y of the mouth (the underside of the carrier plate) and depth of the upstream hole
-PLATE_INSERT_HOLE = (0.0, 5.4)      # the same for the cover corner screws and the board standoffs
+PLATE_INSERT_HOLE = (0.0, 5.4)      # the same for the corner pads and the board standoffs
 
 # Pen guide: the bore the pen holder slides in, along y, and the slot for the holder's rack key.
 # Upstream leaves 0.1 mm per side (bore 21.0, holder 20.8; slot 8.0, key 7.8). Measured on prints
@@ -548,9 +501,9 @@ GUIDE_SCREW_HEAD = (2.9, 3.2)                       # radius and height of the h
 GUIDE_ROOF_T = 0.8                                  # 4 layers
 GUIDE_PAD_ROOM = 0.4                                # the pads stay this far from the bearings, the bosses and the bolt heads
 
-# Longer base: the plane and the added length. The plane is just below the cover's lower screw tubes
-# (centre z -64.3, radius 5) and at the top of the servo (z -69.3). Only the plate and the cover
-# walls cross it. Before this, the servo was 4.8 mm below the plug of the Z motor connector.
+# Longer base: the plane and the added length. The plane is at the top of the servo (z -69.3),
+# 1 mm below the upper corner pads. Only the plate crosses it. Before this, the servo was 4.8 mm
+# below the plug of the Z motor connector.
 BASE_STRETCH_Z = -69.3
 BASE_STRETCH = 10.0
 
@@ -561,7 +514,7 @@ BASE_STRETCH = 10.0
 # 3 crush ribs and spare depth.
 # A roller goes in from the wall side, and the wall pushes it onto the seat of its flange. Its body
 # needs a boss inside the case, and there are only 6 mm under the board. So 2 rollers are under the
-# motors, and 2 are on a strip of plate below the cover, BASE_EXTENSION long. The hang simulation
+# motors, and 2 are on a strip of plate below the board, BASE_EXTENSION long. The hang simulation
 # (experiments/hang_sim, cases/rollers.txt) needs rollers near the lower edge: with all of them in
 # the upper half the bot rocks, and the pen distance changes by 0.6 mm.
 WALL_FACE_Y = -6.0                  # the wall side of the bottom plate
@@ -581,7 +534,7 @@ ROLLER_PUSH_HOLE_R = 1.5            # to push a roller out from inside
 BASE_EXTENSION = 24.0
 BASE_CORNER_R = 5.0
 # (x, z) of the 2 rollers on the right, after the base stretch. The other 2 are mirrored about x 45.
-# Lower pair sits at z 35.7 (boss nearest face at z 27.15), leaving ~6.45 mm clear of the cover outer wall (z 20.7).
+# The lower pair is at z 35.7 (its bosses start at z 27.15). The OLED posts and the cable clip are between them.
 ROLLER_XZ = [(107.5, -105.0), (90.0, 35.7)]
 
 CLEARANCE_MIN = 0.5    # required gap between envelope and any part
@@ -602,20 +555,32 @@ KEEP_OUTS = {
     # J2 (I2C, 1x4 2.54 mm): the only 1x4 header in the board STEP, left of the endstop/probe row.
     # The OLED connects with 4 dupont jumpers.
     "OLED dupont plugs on J2": (-30.5, -26.4, 50.5, 62.6, 8.7, 18.0),
-    "PD power plug into DC jack": (-75.0, -64.6, -14.0, -3.8, 0.0, 11.4),
 }
+# The paths of the plugs and of the SD card over the strip below the board, after BASE_STRETCH:
+# (x0, y0, z0, x1, y1, z1). Each starts at the face of its connector in the board STEP. The USB path
+# is the section of the USB-B socket (x 29.9..41.7, y 4.65..15.35), 0.4 mm larger each way for the
+# body of a plug. The SD path is the section of the card slot, 15.8 mm long for a card of 15 mm.
+# The DC plug is not a box: plug_paths() makes it from DC_JACK and DC_PLUG_HANDLE_D.
+PLUG_PATHS = {
+    "USB plug and cable": (29.5, 4.25, 16.8, 42.1, 15.75, 60.0),
+    "SD card": (54.7, 4.05, 16.2, 69.4, 6.35, 32.0),
+}
+DC_PLUG_NAME = "DC plug and cable"
+OLED_PLUG_NAME = "OLED plug and wires"
+PLUG_PATH_END_Z = 60.0              # 15 mm past the lower edge of the plate
 
-# Upstream assembly components to check against, keyed by bbox (x0, y0, z0, x1, y1, z1).
-# Anything inside one of these volumes is dropped: the original controller board (replaced by
-# the DLC32). The OLED and its holder stay, and are checked against the board.
+# Upstream assembly components to check against, keyed by bbox (x0, y0, z0, x1, y1, z1), in the
+# frame of the upstream STEP. Anything inside one of these volumes is dropped: the original
+# controller board (replaced by the DLC32), and the PD trigger with its clamp, which were in the
+# cover (replaced by the power cable).
 DROPPED_COMPONENT_BOXES = {
     "original controller": (8.0, -2.0, -75.0, 81.0, 12.5, 2.0),
+    "PD trigger and its clamp": (27.0, 19.0, -23.0, 63.0, 30.0, 13.0),
 }
-# The OLED's 4 header pins point at the board and end at y 15.8, above the endstop/probe headers
-# J10-J12. Dupont plugs on them would reach y 8 and hit the servo plug in J12. So the jumper
-# wires are soldered to the pins, and the pins are cut flush with their plastic spacer.
+# The OLED of the upstream STEP, with its pin header and its screen holder: oled_module() takes the
+# OLED from this volume and puts it above its posts.
 OLED_BOX = (26.0, 15.0, -65.0, 66.0, 28.0, -39.0)
-OLED_PIN_CUT_Y = 22.2
+UPSTREAM_SCREEN_HOLDER = (17.74, 3.51, 24.0)   # size of the upstream part, which the build leaves out
 
 
 
@@ -786,34 +751,33 @@ def _matches(bb, size, tol=0.5):
 
 def load_sources():
     os.makedirs(CACHE, exist_ok=True)
-    paths = {k: os.path.join(CACHE, f"{k}.brep") for k in ("bottom", "cover", "others")}
+    paths = {k: os.path.join(CACHE, f"{k}.brep") for k in ("bottom", "others")}
     if not all(os.path.exists(p) for p in paths.values()):
         print("Parsing upstream STEP (one-off, ~2 min)...")
         r = STEPControl_Reader()
         if r.ReadFile(STEP_PATH) != 1:
             raise SystemExit(f"cannot read {STEP_PATH}")
         r.TransferRoots()
-        bottom = cover = None
+        bottom, cover = None, False     # this build has no cover: the cover of the STEP is left out
         others = []
         for s in solids(r.OneShape()):
             bb = bbox(s)
             if bottom is None and _matches(bb, (170.0, 36.3, 145.7)):
                 bottom = s
-            elif cover is None and _matches(bb, (103.8, 33.3, 112.2)):
-                cover = s
+            elif not cover and _matches(bb, (103.8, 33.3, 112.2)):
+                cover = True
             else:
                 others.append(s)
-        if bottom is None or cover is None:
+        if bottom is None or not cover:
             raise SystemExit("could not identify bottom/cover solids in STEP")
         BRepTools.Write_s(bottom, paths["bottom"])
-        BRepTools.Write_s(cover, paths["cover"])
         BRepTools.Write_s(compound(others), paths["others"])
     out = {}
     for k, p in paths.items():
         s = TopoDS_Shape()
         BRepTools.Read_s(s, p, BRep_Builder())
         out[k] = s
-    return out["bottom"], out["cover"], list(solids(out["others"]))
+    return out["bottom"], list(solids(out["others"]))
 
 
 # ----------------------------------------------------------------------------------------------
@@ -1015,15 +979,15 @@ def modify_bottom(b):
 
 
 def insert_holes(b):
-    """The finished bottom with tapered pockets for its 17 heat-set inserts: the 15 upstream holes
-    are filled and cut again, plus the 2 vertical servo clamp bosses. This comes after the base
-    extension, because the extension is under half of each upper corner hole: before, those 2 holes
-    were only 3 mm deep on that side."""
+    """The finished bottom with tapered pockets for 16 of its heat-set inserts: 11 upstream holes
+    are filled and cut again (7 for the carriers, 4 in the board standoffs), plus the 2 servo clamp
+    bosses, the 2 OLED posts and the post of the cable clip. The 2 homing ears have their own."""
     holes = [(x, z) + CARRIER_SCREW_HOLE + (INSERT_DEPTH,) for x, z in CARRIER_SCREWS]
-    holes += [(x, z) + PLATE_INSERT_HOLE + (CORNER_INSERT_DEPTH,) for x, z in CORNER_SCREWS]
     holes += [(x, z, BOSS_TOP_Y, PLATE_INSERT_HOLE[1], INSERT_DEPTH) for x, z in board_holes()]
     holes += [(x, z, SERVO_BOSS_TOP_Y, 0.0, SERVO_INSERT_DEPTH) for x, z in SERVO_CLAMP_SCREWS]
     holes = [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z, y, fill, depth) for x, z, y, fill, depth in holes]
+    holes += [(x, z, oled_post_top(), 0.0, INSERT_DEPTH) for x, z in OLED_POSTS]         # these 3 are after BASE_STRETCH
+    holes += [CABLE_CLIP_POST_XZ + (cable_clip_post_top(), 0.0, CABLE_CLIP_INSERT_DEPTH)]
     fills = [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - fill - 0.05, y) for x, z, y, fill, _ in holes if fill > 0]
     b = fuse_many([b] + fills)
     return cut(b, fuse_many([insert_pocket(x, z, y, -1, depth) for x, z, y, _, depth in holes]))
@@ -1332,7 +1296,7 @@ def roller_unit(x, z):
 
 
 def add_rollers(b):
-    """The bottom part with the base extension below the cover and the 4 roller pockets."""
+    """The bottom part with the base extension below the board and the 4 roller pockets."""
     x0, _, _, x1, _, z1 = bbox(common(b, box(-BIG, WALL_FACE_Y + 1.0, 0.0, BIG, PLATE_TOP_Y - 0.5, BIG)))   # the plate at the lower end
     r, e = BASE_CORNER_R, z1 + BASE_EXTENSION
     y0, y1 = WALL_FACE_Y, PLATE_TOP_Y
@@ -1342,71 +1306,202 @@ def add_rollers(b):
     return cut(b, fuse_many([roller_pocket(x, z) for x, z in roller_positions()]))
 
 
-def pd_adapter():
-    """The frame for the PDC004-PD board in the PD pocket of the cover."""
-    x0, x1 = PD_POCKET_X[0] + PD_FRAME_FIT, PD_POCKET_X[1] - PD_FRAME_FIT
-    z0, z1 = PD_POCKET_Z[0] + PD_FRAME_FIT, PD_POCKET_Z[1] - PD_FRAME_FIT
-    ya, yb = PD_PLATE_Y - PD_FRAME_H, PD_PLATE_Y               # the frame lies with yb on the cover plate
-    cx = sum(PD_POCKET_X) / 2
-    w, l, _ = PD_PCB
-    f = PD_FOOT
-    body = fuse_many([box(x0, ya, z0, x1, yb - f, z1), box(x0 + f, yb - f - 0.01, z0 + f, x1 - f, yb, z1 - f)])
-    ze = PD_POCKET_Z[1] - l - PD_PCB_FIT                        # the end of the slot, at the far edge of the PCB
-    slot = box(cx - w / 2 - PD_PCB_FIT, ya - 1, ze, cx + w / 2 + PD_PCB_FIT, yb + 1, z1 + 1)
-    cw, cf = PD_WIRE_CHANNEL
-    channel = box(cx - cw / 2, ya - 1, z0 - 1, cx + cw / 2, yb - cf, ze + 0.01)
-    tx, tz, groove, wall = PD_TIE
-    zt = (z0 + ze) / 2
-    xt = cw / 2 + wall                                         # inner edge of a tie slot
-    tie = [box(cx + sx * xt, ya - 1, zt - tz / 2, cx + sx * (xt + tx), yb + 1, zt + tz / 2) for sx in (-1, 1)]
-    tie.append(box(cx - xt - tx, yb - groove, zt - tz / 2, cx + xt + tx, yb + 1, zt + tz / 2))
-    return translate(cut(body, fuse_many([slot, channel] + tie)), dy=COVER_RAISE)
+def remove_corner_pads(b):
+    """The bottom without the 4 corner pads for the screws of a cover: each upstream insert hole is
+    filled, and the pad is cut off at the plate with its web to the board standoff. Call it after
+    the standoffs are raised: they are cylinders of BOSS_D then, and the cut goes around them."""
+    stretched = lambda pts: [(x, z + BASE_STRETCH if z >= BASE_STRETCH_Z else z) for x, z in pts]
+    pads, standoffs = stretched(CORNER_PADS), stretched(board_holes())
+    top, depth = PLATE_INSERT_HOLE
+    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, top - depth - 0.05, top) for x, z in pads])
+    r, y0, y1 = CORNER_PAD_CUT_R, PLATE_TOP_Y, top + 1.0
+    cuts = []
+    for px, pz in pads:
+        sx, sz = min(standoffs, key=lambda s: (s[0] - px) ** 2 + (s[1] - pz) ** 2)
+        d = ((sx - px) ** 2 + (sz - pz) ** 2) ** 0.5
+        nx, nz = -(sz - pz) / d * r, (sx - px) / d * r                             # across the web
+        web = yprism([(px + nx, pz + nz), (sx + nx, sz + nz), (sx - nx, sz - nz), (px - nx, pz - nz)], y0, y1)
+        cuts.append(cut(fuse_many([ycyl(px, pz, r, y0, y1), web]), ycyl(sx, sz, BOSS_D / 2, y0 - 1.0, y1 + 1.0)))
+    return cut(b, fuse_many(cuts))
 
 
-def pd_adapter_on_bed():
-    """The PD adapter with its cover plate face on the bed (the STL axes are the bed axes)."""
-    turn = gp_Trsf()
-    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), -np.pi / 2)        # y down -> z up
-    s = BRepBuilderAPI_Transform(pd_adapter(), turn, True).Shape()
-    b = bbox(s)
-    return translate(s, -b[0], -b[1], -b[2])
+def oled_left():
+    """x of the left end of the OLED PCB, where its pins are."""
+    return OLED_XZ[0] - OLED_PCB[0] / 2
+
+
+def oled_pocket():
+    """(x0, x1, z0, z1) of the room for the OLED PCB in the rim of the bezel."""
+    (cx, cz), (length, width), f = OLED_XZ, OLED_PCB, OLED_FIT
+    return cx - length / 2 - f, cx + length / 2 + f, cz - width / 2 - f, cz + width / 2 + f
+
+
+def oled_glass_y():
+    return PLATE_TOP_Y + OLED_PLUG_ROOM
+
+
+def oled_post_top():
+    """The screen holder lies here: its pads then touch the back of the PCB."""
+    return oled_glass_y() - OLED_T - OLED_HOLDER_PAD - OLED_HOLDER_T
+
+
+def oled_bezel_y():
+    """The inner face of the plate of the bezel."""
+    return oled_glass_y() + OLED_GLASS_ROOM
+
+
+def oled_posts(edge_z):
+    """The 2 posts for the OLED on the bottom, with a fin between them. The lower post goes on to
+    the lower edge of the plate, at edge_z: the 0.2 mm of plate between them would print as a sliver."""
+    (x, z0), (_, z1) = OLED_POSTS
+    r, y0, top = OLED_POST_R, PLATE_TOP_Y - 0.05, oled_post_top()
+    if not z1 < edge_z < z1 + r + 1.0:
+        raise SystemExit(f"the lower OLED post at z {z1} is not at the lower edge of the plate (z {edge_z:.2f})")
+    return fuse_many([ycyl(px, pz, r, y0, top) for px, pz in OLED_POSTS] +
+                     [box(x - OLED_FIN_T / 2, y0, z0, x + OLED_FIN_T / 2, top, z1), box(x - r, y0, z1, x + r, top, edge_z)])
 
 
 def screen_holder():
-    """OLED clamp that screws into the cover's 2 M3 heat-set insert bosses (pre-BASE_STRETCH,
-    post-COVER_RAISE). Rests on the boss faces at y 34.3 with an open centre over the OLED SMDs
-    and 2 pads rising 0.43 mm to press on the flat bare rails of the OLED PCB (y 34.73)."""
-    x0, x1 = SCREEN_HOLDER_X
-    (cx, z0), (_, z1) = OLED_SCREWS
-    r = OLED_INSERT_BOSS_R
-    yt = COVER_INSERT_FACE_Y + COVER_RAISE
-    yb = yt - SCREEN_HOLDER_THICK
-    # Frame spanning the OLED PCB with rounded M3 screw tabs matching the r = 4.1 bosses.
-    body = fuse_many([
-        box(x0, yb, z0, x1, yt, z1),
-        ycyl(cx, z0, r, yb, yt),
-        ycyl(cx, z1, r, yb, yt),
-    ])
-    # Open centre over the OLED PCB's SMD resistors/capacitors (x 43.95..51.35, z -45.5..-34.1).
-    body = cut(body, box(43.4, yb - 0.1, z0 + r, 51.9, yt + 0.1, z1 - r))
-    # Two pads rising 0.43 mm to clamp the flat bare back of the OLED PCB (clear of SMDs and bosses).
-    pad_z0, pad_z1 = z0 + r + 0.9, z1 - r - 0.9
-    pads = [
-        box(x0, yt - 0.01, pad_z0, 43.2, SCREEN_HOLDER_PCB_Y, pad_z1),
-        box(52.1, yt - 0.01, pad_z0, x1, SCREEN_HOLDER_PCB_Y, pad_z1),
-    ]
-    body = fuse_many([body] + pads)
-    holes = [ycyl(x, z, SCREEN_HOLDER_HOLE_R, yb - 0.1, yt + 0.1) for x, z in OLED_SCREWS]
-    return cut(body, fuse_many(holes))
+    """The plate behind the OLED. It lies on the 2 posts and the fin. A pad under each bare rail of
+    the PCB carries the OLED. Between the rails the plate is open over the full width of the PCB,
+    for the parts on the back of the PCB, so its 2 bars are outside the long edges of the PCB."""
+    (sx, z0), (_, z1) = OLED_POSTS
+    left, r = oled_left(), OLED_POST_R
+    _, _, pz0, pz1 = oled_pocket()
+    yb = oled_post_top()
+    yt = yb + OLED_HOLDER_T
+    (a0, a1), (b0, _) = OLED_RAILS
+    body = fuse_many([box(left + a0, yb, pz0 - OLED_HOLDER_BAR, sx + r, yt, pz1 + OLED_HOLDER_BAR),
+                      box(sx - r, yb, z0, sx + r, yt, z1)] +                                    # from post to post
+                     [ycyl(sx, z, r, yb, yt) for z in (z0, z1)])
+    body = cut(body, box(left + a1 + 0.2, yb - 0.1, pz0, left + b0 - 0.2, yt + 0.1, pz1))
+    pads = [box(left + a, yt - 0.01, pz0 + 0.75, left + b, yt + OLED_HOLDER_PAD, pz1 - 0.75) for a, b in OLED_RAILS]
+    holes = [ycyl(sx, z, OLED_SCREW_HOLE_R, yb - 0.1, yt + 0.1) for z in (z0, z1)]
+    return cut(fuse_many([body] + pads), fuse_many(holes))
 
 
 def screen_holder_on_bed():
-    """The OLED screen holder with its flat back face on the bed (clamp pads print upward)."""
+    """The screen holder with its back face on the bed, so the pads print upward (the STL axes are
+    the bed axes)."""
     turn = gp_Trsf()
     turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), np.pi / 2)         # y up -> z up
     s = BRepBuilderAPI_Transform(screen_holder(), turn, True).Shape()
     b = bbox(s)
     return translate(s, -b[0], -b[1], -b[2])
+
+
+def oled_bezel():
+    """The frame in front of the OLED, with the window of the upstream cover and a rim around the
+    PCB. At each post a spacer stands on the screen holder, so the plate stays OLED_GLASS_ROOM in
+    front of the glass."""
+    px0, px1, pz0, pz1 = oled_pocket()
+    (w, h), r = OLED_RIM, OLED_POST_R
+    y0 = oled_bezel_y()
+    y1 = y0 + OLED_BEZEL_T
+    seat = oled_post_top() + OLED_HOLDER_T
+    x0, x1, z0, z1 = px0 - w, px1 + w, pz0 - w, pz1 + w
+    rim = cut(box(x0, y0 - h, z0, x1, y0 + 0.01, z1), box(px0, y0 - h - 0.1, pz0, px1, y0 + 0.1, pz1))
+    parts = [box(x0, y0, z0, x1, y1, z1), rim]
+    for (x, z), zw in zip(OLED_POSTS, (z0, z1)):
+        parts += [ycyl(x, z, r, seat, y1), box(x - r, y0, min(z, zw), x + r, y1, max(z, zw))]   # the spacer with its ear, and the ear to the plate
+    a, e, wh = OLED_WINDOW
+    left, cz = oled_left(), OLED_XZ[1]
+    window = box(left + a, y0 - 0.1, cz - wh / 2, left + e, y1 + 0.1, cz + wh / 2)
+    holes = [ycyl(x, z, OLED_SCREW_HOLE_R, seat - 0.1, y1 + 0.1) for x, z in OLED_POSTS]
+    return cut(fuse_many(parts), fuse_many([window] + holes))
+
+
+def oled_bezel_on_bed():
+    """The bezel with its front face on the bed (the STL axes are the bed axes)."""
+    turn = gp_Trsf()
+    turn.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), -np.pi / 2)        # y down -> z up
+    s = BRepBuilderAPI_Transform(oled_bezel(), turn, True).Shape()
+    b = bbox(s)
+    return translate(s, -b[0], -b[1], -b[2])
+
+
+def oled_module(others):
+    """The OLED of the upstream STEP between its holder and its bezel, without its upstream holder:
+    (solids of the module, room for its plug). The pin header is not in the module. It is in the
+    room for the DuPont plug with its bent wires: the outline of the header, 0.3 mm larger each way,
+    from the back of the PCB to OLED_PLUG_DEPTH behind the face of the glass."""
+    X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
+    parts = []
+    for s in others:
+        x0, y0, z0, x1, y1, z1 = bb = bbox(s)
+        inside = x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
+        if inside and not _matches(bb, UPSTREAM_SCREEN_HOLDER, 0.2):
+            parts.append((s, bb))
+    px0, py0, pz0, px1, py1, pz1 = max(parts, key=lambda p: volume(p[0]))[1]        # the PCB with its glass
+    if not _matches((px0, py0, pz0, px1, py1, pz1), (OLED_PCB[0], OLED_T, OLED_PCB[1]), 0.05):
+        raise SystemExit(f"the OLED of the STEP is {px1 - px0:.2f} x {py1 - py0:.2f} x {pz1 - pz0:.2f} mm, not OLED_PCB and OLED_T")
+    behind = py0 - 2.0                                                               # the spacers start 2.54 mm behind the PCB; the highest part on its back is 1.12 mm
+    header = [bb for _, bb in parts if bb[1] < behind]                              # 4 spacers and 4 pins
+    if len(header) != 8:
+        raise SystemExit(f"the OLED of the STEP has {len(header)} header solids, not 4 spacers and 4 pins")
+    move = (OLED_XZ[0] - (px0 + px1) / 2, oled_glass_y() - py1, OLED_XZ[1] - (pz0 + pz1) / 2)
+    hx0, hz0 = min(bb[0] for bb in header) - 0.3, min(bb[2] for bb in header) - 0.3
+    hx1, hz1 = max(bb[3] for bb in header) + 0.3, max(bb[5] for bb in header) + 0.3
+    plug = translate(box(hx0, py1 - OLED_PLUG_DEPTH, hz0, hx1, py0, hz1), *move)
+    return [translate(s, *move) for s, bb in parts if bb[1] >= behind], plug
+
+
+def cable_clip_bore_r():
+    return (DC_PLUG_HANDLE_D + CABLE_CLIP_FIT) / 2
+
+
+def cable_clip_post_top():
+    """The lower tab of the clip lies here: the slit is at the height of the axis of the plug."""
+    return DC_JACK[1] - CABLE_CLIP_SLIT / 2 - CABLE_CLIP_TAB
+
+
+def cable_clip_post():
+    x, z = CABLE_CLIP_POST_XZ
+    return ycyl(x, z, CABLE_CLIP_POST_R, PLATE_TOP_Y - 0.05, cable_clip_post_top())
+
+
+def cable_clip():
+    """The clip for the handle of the DC plug: a ring with a slit toward the post, and a tab on each
+    side of the slit. An M3 x 10 screw through the 2 tabs goes into the insert of the post."""
+    jx, jy, _ = DC_JACK
+    px, pz = CABLE_CLIP_POST_XZ
+    z0, z1 = CABLE_CLIP_Z
+    ri = cable_clip_bore_r()
+    half = CABLE_CLIP_SLIT / 2 + CABLE_CLIP_TAB
+    # The ear on the post has 2 chamfered corners and not a round end: the clip prints with z up, and
+    # a round end starts on the bed 1.8 mm wide and goes out at 77 degrees.
+    ex, c = px - CABLE_CLIP_POST_R, CABLE_CLIP_EAR_CHAMFER
+    ear = yprism([(px, z0), (ex + c, z0), (ex, z0 + c), (ex, z1 - c), (ex + c, z1), (px, z1)], jy - half, jy + half)
+    body = fuse_many([zcyl(jx, jy, ri + CABLE_CLIP_WALL, z0, z1), box(px, jy - half, z0, jx, jy + half, z1), ear])
+    cuts = [zcyl(jx, jy, ri, z0 - 0.1, z1 + 0.1),
+            box(px - CABLE_CLIP_POST_R - 0.1, jy - CABLE_CLIP_SLIT / 2, z0 - 0.1, jx, jy + CABLE_CLIP_SLIT / 2, z1 + 0.1),
+            ycyl(px, pz, CABLE_CLIP_HOLE_R, jy - half - 0.1, jy + half + 0.1)]
+    return cut(body, fuse_many(cuts))
+
+
+def cable_clip_on_bed():
+    """The clip with one end of its ring on the bed (the STL axes are the bed axes): the layers go
+    around the ring."""
+    b = bbox(cable_clip())
+    return translate(cable_clip(), -b[0], -b[1], -b[2])
+
+
+def plug_paths():
+    """The paths that must stay free below the board, after BASE_STRETCH: the handle of the DC plug
+    with its cable, a USB plug, and the SD card."""
+    jx, jy, face = DC_JACK
+    paths = {DC_PLUG_NAME: zcyl(jx, jy, DC_PLUG_HANDLE_D / 2, face, PLUG_PATH_END_Z)}
+    paths.update({name: box(*b) for name, b in PLUG_PATHS.items()})
+    return paths
+
+
+def screw_heads():
+    """The heads of the 2 bezel screws and of the clip screw, for the checks."""
+    r, h = GUIDE_SCREW_HEAD
+    top = oled_bezel_y() + OLED_BEZEL_T
+    px, pz = CABLE_CLIP_POST_XZ
+    clip_top = DC_JACK[1] + CABLE_CLIP_SLIT / 2 + CABLE_CLIP_TAB
+    return compound([ycyl(x, z, r, top, top + h) for x, z in OLED_POSTS] + [ycyl(px, pz, r, clip_top, clip_top + h)])
 
 
 def servo_clamp():
@@ -1678,125 +1773,17 @@ def carrier_in_plate_axes(c):
     return translate(c, -(x0 + x1) / 2, -(y0 + y1) / 2, -(z0 + z1) / 2)
 
 
-def modify_cover(cover):
-    """The STEP cover, made to fit the mks-dlc32 bottom."""
-    c = stretch(cover, 0, COVER_WIDEN_X[0], -COVER_WIDEN_D)
-    c = stretch(c, 0, COVER_WIDEN_X[1], COVER_WIDEN_D)
-    c = shorten(c, 2, COVER_SHORTEN_Z0, COVER_SHORTEN_DZ)
-    # Close the old port window in the left wall with the wall's own section.
-    wx0, wx1, wz0, wz1, wy1 = COVER_WINDOW
-    wx0, wx1 = wx0 - COVER_WIDEN_D, wx1 - COVER_WIDEN_D
-    wall = common(c, box(wx0, PLATE_TOP_Y - 1, wz1, wx1, wy1, wz1 + 1.0))
-    faces = []
-    ex = TopExp_Explorer(wall, TopAbs_FACE)
-    while ex.More():
-        f = TopoDS.Face_s(ex.Current())
-        fb = bbox(f)
-        if abs(fb[2] - wz1) < 1e-4 and abs(fb[5] - wz1) < 1e-4:
-            faces.append(BRepPrimAPI_MakePrism(f, gp_Vec(0, 0, wz0 - wz1)).Shape())
-        ex.Next()
-    if not faces:
-        raise SystemExit("cover: no wall section found above the old port window")
-    c = fuse_many([c] + faces)
-    c = cut(c, box(*(COVER_LEDGE[i] for i in (0, 2, 4, 1, 3, 5))))
-    # The lower screw tubes: the widening put them at the new x, 6.2 mm below the new screws.
-    r = COVER_TUBE_R
-    ty0, ty1 = COVER_TUBE_Y
-    py0, py1 = COVER_PLATE_Y
-    for x, z in CORNER_SCREWS[:2]:
-        z_old = z - 6.2
-        tube = common(c, ycyl(x, z_old, r, COVER_TUBE_END_Y, ty1))
-        c = cut(c, ycyl(x, z_old, COVER_TUBE_CUT_R, COVER_TUBE_END_Y, ty1))
-        c = fuse_many([c, ycyl(x, z_old, r - 1.5, py0 - 0.01, py1)])   # fill the old hole in the plate
-        c = fuse_many([c, translate(tube, dz=z - z_old)])
-        c = cut(c, ycyl(x, z, COVER_HEAD_HOLE_R, py0 - 0.5, py1 + 0.1))  # the new hole for the head
-    # Move the OLED window, its 4 corner studs and its 2 screen-holder screw bosses down (+z) to
-    # just above the PD pocket rim. Both old and new patches sit in plain plate above BASE_STRETCH_Z.
-    ox0, ox1, oz0, oz1 = OLED_PATCH
-    oled_patch = common(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1))
-    c = cut(c, box(ox0, 20.0, oz0, ox1, py1 + 1.0, oz1 + OLED_SHIFT_Z))
-    c = fuse_many([c, box(ox0, py0, oz0, ox1, py1, oz0 + OLED_SHIFT_Z), translate(oled_patch, dz=OLED_SHIFT_Z)])
-    # Replace the 2 small upstream OLED bosses (2 mm tall, 3.2 mm holes) with 3 mm tall r = 4.1 mm
-    # M3 heat-set insert bosses, and beef up the free sides of the 2 PD clamp bosses for M3 inserts.
-    bx0, bx1 = OLED_OLD_BOSS_X
-    c = cut(c, fuse_many([box(bx0, 20.0, bz0 + OLED_SHIFT_Z, bx1, py0, bz1 + OLED_SHIFT_Z) for bz0, bz1 in OLED_OLD_BOSS_ZS]))
-    old_oled_fills = [ycyl(x, z + OLED_SHIFT_Z, 1.45, py0 - 0.05, py0 + 2.05) for x, z in OLED_OLD_HOLE_XZ]
-    new_oled_bosses = [ycyl(x, z, OLED_INSERT_BOSS_R, COVER_INSERT_FACE_Y, py0 + 0.05) for x, z in OLED_SCREWS]
-    p = PD_CLAMP_BOSS_PAD
-    pd_boss_pads = [
-        box(27.8 - p, COVER_INSERT_FACE_Y, 0.6873 - p, 34.8, py0 + 0.05, 7.6873),
-        box(55.2, COVER_INSERT_FACE_Y, 0.6873 - p, 62.2 + p, py0 + 0.05, 7.6873),
-    ]
-    old_pd_fills = [ycyl(x, z, 1.75, COVER_INSERT_FACE_Y, py0 + 0.05) for x, z in PD_CLAMP_SCREWS]
-    c = fuse_many([c] + old_oled_fills + new_oled_bosses + pd_boss_pads + old_pd_fills)
-    c = cut(c, fuse_many([insert_pocket(x, z, COVER_INSERT_FACE_Y, +1, CORNER_INSERT_DEPTH)
-                          for x, z in PD_CLAMP_SCREWS + OLED_SCREWS]))
-    c = stretch(c, 1, COVER_RAISE_Y, COVER_RAISE)
-    # Top-wall notch for the DC barrel plug + USB (open at the wall's lower edge: prints cleanly and
-    # lets the cover drop over plugged cables).
-    x0, x1 = (BOARD_X0 + BOARD_L + xs for xs in POWER_USB_OPENING_XS)
-    c = cut(c, box(x0, PLATE_TOP_Y - 1, TOP_WALL_Z[0], x1, POWER_USB_OPENING_TOP, TOP_WALL_Z[1]))
-    # Enlarge the two motor-wire exit notches at the motor-facing edge of the cover plate.
-    ny0, ny1 = py0 + COVER_RAISE - 0.1, py1 + COVER_RAISE + 0.5
-    nz0, nz1 = MOTOR_WIRE_NOTCH_Z
-    c = cut(c, fuse_many([box(nx0, ny0, nz0 - 0.5, nx1, ny1, nz1) for nx0, nx1 in MOTOR_WIRE_NOTCH_XS]))
-    # Clear the PCB: the corner screws are 4.4 mm outside the board edge, inside the tube radius.
-    m = PCB_CLEARANCE
-    c = cut(c, box(BOARD_X0 - m, PLATE_TOP_Y, BOARD_Z0 - m, BOARD_X0 + BOARD_L + m, BOSS_TOP_Y + BOARD_T + m,
-                   BOARD_Z0 + BOARD_W + m))
-    parts = sorted(solids(c), key=volume, reverse=True)
-    if len(parts) != 1:
-        raise SystemExit(f"cover: {len(parts)} solids, the largest {volume(parts[0]):.0f} mm3, the next {volume(parts[1]):.1f} mm3")
-    return parts[0]
-
-
-def heatsink_centres_x():
-    """x of each used driver heatsink in the Mural frame (the board STEP x + BOARD_L)."""
-    return [BOARD_X0 + BOARD_L + sum(DRIVER_SOCKETS_XS[s]) / 2 for s in USED_SOCKETS]
-
-
-def add_cover_vents(cover):
-    """Convection slots through the cover plate: lower inlets flanking the PD pocket, and upper
-    outlets above each driver heatsink. Call it after BASE_STRETCH. Each slot must cut only the
-    plate: a slot that also cut a rib or a tube would remove more than its plate volume."""
-    py0, py1 = (y + COVER_RAISE for y in COVER_PLATE_Y)
-    length, width = VENT_SLOT
-    groups = [(xc, VENT_INLET_Z) for xc in VENT_INLET_X] + [(xc, VENT_OUTLET_Z) for xc in heatsink_centres_x()]
-    slots = []
-    for xc, zc in groups:
-        for i in range(VENT_SLOTS):
-            z = zc + (i - (VENT_SLOTS - 1) / 2) * VENT_PITCH
-            slots.append(box(xc - length / 2, py0 - 0.01, z - width / 2, xc + length / 2, py1 + 0.01, z + width / 2))
-    plate_only = length * width * (py1 - py0)
-    for slot in slots:
-        removed = volume(common(cover, slot))
-        if abs(removed - plate_only) > 0.05:
-            raise SystemExit(f"cover vent at {bbox(slot)}: cuts {removed:.2f} mm3, the plate alone is {plate_only:.2f} mm3")
-    return cut(cover, fuse_many(slots))
-
-
 def place_others(others):
-    """Upstream components to clear, moved like the part they're mounted on."""
+    """Upstream components near the board bay, to check against. The OLED is not one of them:
+    oled_module() puts it above its posts."""
     keep = []
     for s in others:
         x0, y0, z0, x1, y1, z1 = bbox(s)
         if any(x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
-               for X0, Y0, Z0, X1, Y1, Z1 in DROPPED_COMPONENT_BOXES.values()):
-            continue  # replaced by the DLC32
-        if _matches((x0, y0, z0, x1, y1, z1), (17.74, 3.51, 24.0), 0.2):
-            continue  # replaced by screen_holder() for the M3 heat-set insert bosses
+               for X0, Y0, Z0, X1, Y1, Z1 in list(DROPPED_COMPONENT_BOXES.values()) + [OLED_BOX]):
+            continue  # replaced by the DLC32 and the power cable, or placed by oled_module()
         if x1 < -5 or x0 > 95 or y0 > 32 or z1 < -80 or z0 > 13:
             continue  # not near the board bay
-        if z0 > COVER_SHORTEN_Z0:
-            s = translate(s, dz=-COVER_SHORTEN_DZ)   # mounted in the top of the cover (PD trigger and clamp)
-        X0, Y0, Z0, X1, Y1, Z1 = OLED_BOX
-        in_oled = x0 >= X0 and y0 >= Y0 and z0 >= Z0 and x1 <= X1 and y1 <= Y1 and z1 <= Z1
-        if y0 >= COVER_RAISE_Y:
-            s = translate(s, dy=COVER_RAISE)         # mounted on the cover plate (PD trigger, clamp and OLED)
-        if in_oled:
-            if y0 < OLED_PIN_CUT_Y < y1 and x1 - x0 < 1.0:
-                s = common(s, box(X0, OLED_PIN_CUT_Y + COVER_RAISE, Z0, X1, Y1 + COVER_RAISE, Z1))   # an OLED pin, cut flush
-            s = translate(s, dz=OLED_SHIFT_Z)
         keep.append(s)
     return keep
 
@@ -1814,17 +1801,20 @@ class Clash:
 
 
 # Intentional contacts (e.g. the PCB resting on its bosses): (envelope name, target name).
-ALLOWED_CONTACT = {("PCB", "bottom (new)")}
+ALLOWED_CONTACT = {("PCB", "bottom (new)"), (DC_PLUG_NAME, "cable clip (new)"), (OLED_PLUG_NAME, "OLED module")}
 
 
 def check(envelope, targets):
     clashes = []
     # Check each solid of a compound on its own: the distance query on a compound of many
-    # solids reports false zero gaps.
+    # solids reports false zero gaps. The same for the targets: where 2 solids of a compound
+    # overlap each other (the parts on the back of the OLED and their terminals), common() with the
+    # compound gives nothing, and an overlap there was not found.
     pieces = [(ename, piece) for ename, eshape in envelope.items() for piece in solids(eshape)]
+    target_pieces = [(tname, piece) for tname, tshape in targets.items() for piece in solids(tshape)]
     for ename, eshape in pieces:
         eb = bbox(eshape)
-        for tname, tshape in targets.items():
+        for tname, tshape in target_pieces:
             tb = bbox(tshape)
             if any(eb[i] > tb[i + 3] + CLEARANCE_MIN or tb[i] > eb[i + 3] + CLEARANCE_MIN for i in range(3)):
                 continue
@@ -1866,7 +1856,7 @@ def render(shapes_colors, path, view, title):
     views = {
         "top": (np.array([-1, 0, 0]), np.array([0, 0, 1]), np.array([0, 1, 0])),    # look down -y, +x on the left
         "iso": None,
-        "end": (np.array([1, 0, 0]), np.array([0, 1, 0]), np.array([0, 0, 1])),     # from +z: the top wall, plate at the bottom
+        "end": (np.array([1, 0, 0]), np.array([0, 1, 0]), np.array([0, 0, 1])),     # from +z: the lower end, plate at the bottom
     }
     if view == "iso":
         d = np.array([0.55, 0.65, -0.52]); d /= np.linalg.norm(d)
@@ -1906,7 +1896,7 @@ def main():
     os.makedirs(OUT, exist_ok=True)
     os.makedirs(IMAGES, exist_ok=True)
     os.makedirs(STL_OUT, exist_ok=True)
-    bottom, cover, others = load_sources()
+    bottom, others = load_sources()
     others, motor_mask = lower_motors(others)
     import pen_lift   # imports this module, so it cannot be imported at the top
 
@@ -1920,46 +1910,26 @@ def main():
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid after the motor drop")
     holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
-    print("Widening + shortening the cover...")
-    new_cover = modify_cover(cover)
     print("Placing upstream components + building board envelope...")
     comps = place_others(others)
     env = make_envelope()
-    print("Making the PD adapter, OLED screen holder, and servo clamp...")
-    adapter = pd_adapter()
-    pd_clamp = [s for s in comps if _matches(bbox(s), (34.4, 4.85, 7.0), 0.1)]
-    if len(pd_clamp) != 1:
-        raise SystemExit(f"PD adapter: {len(pd_clamp)} solids look like the PD clamp")
-    for name, part in (("cover", new_cover), ("PD clamp", pd_clamp[0])):
-        if volume(common(adapter, part)) > 0.01:
-            raise SystemExit(f"the PD adapter overlaps the {name}")
-    if len(list(solids(adapter))) != 1:
-        raise SystemExit("the PD adapter is not one solid")
-    sh = screen_holder()
-    if len(list(solids(sh))) != 1:
-        raise SystemExit("the screen holder is not one solid")
-    if volume(common(sh, new_cover)) > 0.01:
-        raise SystemExit("the screen holder overlaps the cover")
-    for s in comps:
-        if volume(common(sh, s)) > 0.01:
-            raise SystemExit(f"the screen holder overlaps an OLED component at {bbox(s)}")
+    print("Making the servo clamp...")
     sc = servo_clamp()
     if len(list(solids(sc))) != 1:
         raise SystemExit("the servo clamp is not one solid")
     servo_all = compound([others[i] for i in pen_lift.SERVO])
-    for name, part in (("bottom", new_bottom), ("cover", new_cover), ("MG90S servo", servo_all)):
+    for name, part in (("bottom", new_bottom), ("MG90S servo", servo_all)):
         if volume(common(sc, part)) > 0.01:
             raise SystemExit(f"the servo clamp overlaps the {name}")
 
     print("Making the base longer...")
     new_bottom = stretch(new_bottom, 2, BASE_STRETCH_Z, BASE_STRETCH)
-    new_cover = stretch(new_cover, 2, BASE_STRETCH_Z, BASE_STRETCH)
-    new_cover = add_cover_vents(new_cover)
     for s in comps:
         if bbox(s)[2] < BASE_STRETCH_Z - 0.01 < BASE_STRETCH_Z + 0.01 < bbox(s)[5]:
             raise SystemExit(f"a component crosses the stretch plane: z {bbox(s)[2]:.1f}..{bbox(s)[5]:.1f}")
     comps = [translate(s, dz=BASE_STRETCH) if bbox(s)[2] >= BASE_STRETCH_Z - 0.01 else s for s in comps]
     env = {k: translate(v, dz=BASE_STRETCH) for k, v in env.items()}
+    env.update(plug_paths())
 
     print("Adding the base extension and the roller pockets...")
     new_bottom = add_rollers(new_bottom)
@@ -1972,23 +1942,44 @@ def main():
     cw, cd, cz0, cz1 = CABLE_CHANNEL
     cx = BOARD_X0 + BOARD_L / 2
     new_bottom = cut(new_bottom, box(cx - cw / 2, PLATE_TOP_Y - cd, cz0, cx + cw / 2, PLATE_TOP_Y + 0.1, cz1))
+    print("Removing the corner pads, adding the OLED posts and the post of the cable clip...")
+    new_bottom = remove_corner_pads(new_bottom)
+    new_bottom = fuse_many([new_bottom, oled_posts(bbox(new_bottom)[5]), cable_clip_post()])
     print("Cutting the heat-set insert pockets...")
     new_bottom = insert_holes(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
-        raise SystemExit("the bottom part is not one solid with the rollers")
+        raise SystemExit("the bottom part is not one solid with the rollers and the posts")
+    print("Making the screen holder, the OLED bezel and the cable clip...")
+    oled, oled_plug = oled_module(others)
+    screen, bezel, clip = screen_holder(), oled_bezel(), cable_clip()     # `holder` is the pen holder
+    for name, part in (("screen holder", screen), ("OLED bezel", bezel), ("cable clip", clip)):
+        if len(list(solids(part))) != 1:
+            raise SystemExit(f"the {name} is not one solid")
+    # These parts lie on each other, so only an overlap counts. The OLED is tested solid by solid:
+    # some of its solids overlap each other, and common() with their compound gives nothing there.
+    for parts, b, na, nb in ((oled, screen, "OLED", "screen holder"), (oled, bezel, "OLED", "bezel"),
+                             ([screen], new_bottom, "screen holder", "bottom"), ([bezel], screen, "OLED bezel", "screen holder"),
+                             ([bezel], new_bottom, "OLED bezel", "bottom"), ([clip], new_bottom, "cable clip", "bottom")):
+        ov = sum(volume(common(a, b)) for a in parts)
+        if ov > 0.01:
+            raise SystemExit(f"the {na} overlaps the {nb} by {ov:.2f} mm3")
+    env[OLED_PLUG_NAME] = oled_plug
 
     targets = {
         "bottom (new)": new_bottom,
-        "cover (new)": new_cover,
-        "PD adapter (new)": translate(adapter, dz=BASE_STRETCH),
-        "screen holder (new)": translate(sh, dz=BASE_STRETCH),
+        "screen holder (new)": screen,
+        "OLED bezel (new)": bezel,
+        "cable clip (new)": clip,
         "servo clamp (new)": sc,
+        "OLED module": compound(oled),
+        "screws of the bezel and the clip": screw_heads(),
     }
     for i, s in enumerate(comps):
         x0, y0, z0, x1, y1, z1 = bbox(s)
         targets[f"component#{i} x[{x0:.0f},{x1:.0f}] y[{y0:.0f},{y1:.0f}] z[{z0:.0f},{z1:.0f}]"] = s
     print(f"Checking {len(env)} envelope blocks against {len(targets)} parts...")
     clashes = check(env, targets)
+    clashes += check({OLED_PLUG_NAME: oled_plug}, plug_paths())     # the plug of the OLED hangs between the plug paths
 
     left_carrier, right_carrier = find_carriers(others)
     guide_parts = belt_guide_parts()
@@ -2014,7 +2005,7 @@ def main():
         raise SystemExit(f"the boss of the motor is at y {boss_face:.2f}, but the pulley ends at y {PULLEY_Y[1]:.2f}")
     moving = {"left belt strands": compound(belt_paths(True, False)), "right belt strands": compound(belt_paths(False, False)),
               "motors, shafts and pulleys": compound(motor_parts)}
-    motor_targets = {"bottom (new)": new_bottom, "cover (new)": new_cover, "servo clamp (new)": sc}
+    motor_targets = {"bottom (new)": new_bottom, "servo clamp (new)": sc}
     for i, x in enumerate(others):
         if motor_mask[i] or x is left_carrier or x is right_carrier or i == pen_lift.PEN_HOLDER:
             continue
@@ -2034,7 +2025,7 @@ def main():
         # the full carrier, with its plate: it lies on its seats in the bottom, so only an overlap counts
         cb = bbox(c)
         zone = box(cb[0] - 1, cb[1] - 1, cb[2] - 1, cb[3] + 1, cb[4] + 1, cb[5] + 1)
-        for tname in ("bottom (new)", "cover (new)", "servo clamp (new)"):
+        for tname in ("bottom (new)", "servo clamp (new)"):
             inter = common(c, common(zone, motor_targets[tname]))
             if volume(inter) > 1e-3:
                 ib = bbox(inter)
@@ -2067,10 +2058,10 @@ def main():
         write_stl(guide_on_bed(part), os.path.join(STL_OUT, f"{name}.stl"))
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
-    write_stl(new_cover, os.path.join(STL_OUT, "cover.stl"))
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
-    write_stl(pd_adapter_on_bed(), os.path.join(STL_OUT, "pd_adapter.stl"))
     write_stl(screen_holder_on_bed(), os.path.join(STL_OUT, "screen_holder.stl"))
+    write_stl(oled_bezel_on_bed(), os.path.join(STL_OUT, "oled_bezel.stl"))
+    write_stl(cable_clip_on_bed(), os.path.join(STL_OUT, "cable_clip.stl"))
     write_stl(servo_clamp_on_bed(), os.path.join(STL_OUT, "servo_clamp.stl"))
     print("Checking the pen mechanism...")
     scene = pen_lift.Scene(new_bottom, holder, others)
@@ -2079,15 +2070,15 @@ def main():
     env_all = compound(list(env.values()))
     write_stl(env_all, os.path.join(OUT, "dlc32v21_envelope.stl"), 0.2)
 
-    eb = bbox(new_bottom); cb = bbox(new_cover)
+    eb = bbox(new_bottom)
+    px0, px1, pz0, pz1 = oled_pocket()
     lines = [
         "MKS DLC32 V2.1 enclosure report",
-        f"bottom: upstream mks-dlc32; cover widened {COVER_WIDEN_D} mm each side, {COVER_SHORTEN_DZ} mm shorter",
+        "bottom: upstream mks-dlc32; no cover, the 4 corner pads are cut off",
         f"base: {BASE_STRETCH} mm longer at z {BASE_STRETCH_Z}; the board bay is {BASE_STRETCH} mm higher than the values below",
-        f"cover: {COVER_RAISE} mm taller at y {COVER_RAISE_Y}; board standoffs up to y {BOSS_TOP_Y}; cable channel {CABLE_CHANNEL[0]} x {CABLE_CHANNEL[1]} mm",
+        f"board standoffs up to y {BOSS_TOP_Y}; cable channel {CABLE_CHANNEL[0]} x {CABLE_CHANNEL[1]} mm",
         f"motors: {MOTOR_DROP} mm closer to the wall; belt centre at y {sum(BELT_Y) / 2:.1f}, {sum(BELT_Y) / 2 + 6.0:.1f} mm from the wall face",
         f"bottom bbox size: {eb[3]-eb[0]:.1f} x {eb[4]-eb[1]:.1f} x {eb[5]-eb[2]:.1f} mm, volume {volume(new_bottom)/1000:.1f} cm3 (STEP bottom {volume(bottom)/1000:.1f})",
-        f"cover  bbox size: {cb[3]-cb[0]:.1f} x {cb[4]-cb[1]:.1f} x {cb[5]-cb[2]:.1f} mm, volume {volume(new_cover)/1000:.1f} cm3 (STEP cover {volume(cover)/1000:.1f})",
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
         "idler bearings: %.2f mm from the motor axis, %.2f mm to the back of the belt" % (abs(IDLER_DIST), IDLER_BELT_GAP),
@@ -2097,8 +2088,10 @@ def main():
             3.0 + CARRIER_PLATE_EXTRA, 2 * BOSS_POCKET[0], BOSS_POCKET[1]),
         "pulley: on the boss of the motor in the model, 1.0 mm from it on the print (necessary, less than 1.3 mm); shoe y %.1f to %.1f, %.1f mm from the flange and %.1f mm from the hub" % (
             SHOE_Y[0], SHOE_Y[1], SHOE_Y[0] - (PULLEY_Y[0] + 1.0), PULLEY_Y[0] + 8.0 - SHOE_Y[1]),
-        "PD adapter: frame %.2f x %.2f x %.1f mm for a PCB of %.2f x %.2f x %.2f mm" % (
-            (PD_POCKET_X[1] - PD_POCKET_X[0] - 2 * PD_FRAME_FIT, PD_POCKET_Z[1] - PD_POCKET_Z[0] - 2 * PD_FRAME_FIT, PD_FRAME_H) + PD_PCB),
+        "OLED: room x %.2f..%.2f, z %.2f..%.2f for a PCB of %.1f x %.1f mm (STEP, not measured); glass at y %.2f, %.1f mm above the plate (the plug needs %.1f); posts up to y %.2f, bezel y %.2f..%.2f; M3 x 12 screws at %s" % (
+            px0, px1, pz0, pz1, OLED_PCB[0], OLED_PCB[1], oled_glass_y(), OLED_PLUG_ROOM, OLED_PLUG_DEPTH, oled_post_top(), oled_bezel_y(), oled_bezel_y() + OLED_BEZEL_T, OLED_POSTS),
+        "cable clip: bore %.1f mm for a plug handle of %.1f mm (estimate, not measured); post at x %.2f, z %.1f, top y %.2f; M3 x 10 screw" % (
+            (2 * cable_clip_bore_r(), DC_PLUG_HANDLE_D) + CABLE_CLIP_POST_XZ + (cable_clip_post_top(),)),
         f"clearance required: {CLEARANCE_MIN} mm",
         "",
     ]

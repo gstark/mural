@@ -15,8 +15,9 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | Main build | This variant |
 |---|---|
 | TMC2209 Pen/Laser FluidNC controller | MKS DLC32 V2.1 or V2.2 and **2 stepstick drivers** (TMC2209 or A4988) with heatsinks |
-| OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires. The OLED end is soldered (see [OLED](#oled)). |
-| `bottom`, `cover`, `pen`, both motor carriers and both belt loops from `STLs/` | `output/stl/bottom.stl`, `output/stl/cover.stl`, `output/stl/pen_holder.stl`, `output/stl/screen_holder.stl`, `output/stl/servo_clamp.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, the 4 belt guides `output/stl/left_belt_guide_in.stl`, `left_belt_guide_out.stl`, `right_belt_guide_in.stl` and `right_belt_guide_out.stl`, `output/stl/left_belt_loop.stl`, `output/stl/right_belt_loop.stl`, and `output/stl/pd_adapter.stl` from this folder (the bottom starts from the bottom of upstream's `mks-dlc32` branch) |
+| A cover over the board, with the OLED in its window | **No cover.** The board is open. The OLED stands on 2 posts of the bottom part, below the board, between a printed screen holder and a printed bezel. See [OLED](#oled). |
+| OLED wired to the controller | The same OLED, wired to the board's I2C header **J2** with 4 jumper wires and a 4-pin DuPont plug on the pins of the OLED (see [OLED](#oled)). |
+| `bottom`, `cover`, `pen`, `screen holder`, `pd clamp`, both motor carriers and both belt loops from `STLs/` | `output/stl/bottom.stl`, `output/stl/pen_holder.stl`, `output/stl/screen_holder.stl`, `output/stl/oled_bezel.stl`, `output/stl/cable_clip.stl`, `output/stl/servo_clamp.stl`, `output/stl/left_motor_carrier.stl`, `output/stl/right_motor_carrier.stl`, the 4 belt guides `output/stl/left_belt_guide_in.stl`, `left_belt_guide_out.stl`, `right_belt_guide_in.stl` and `right_belt_guide_out.stl`, `output/stl/left_belt_loop.stl` and `output/stl/right_belt_loop.stl` from this folder (the bottom starts from the bottom of upstream's `mks-dlc32` branch). No cover and no PD clamp. |
 | The belts leave the Mural 41 mm from the wall | The belts leave **28 mm** from the bottom plate, so the Mural hangs flat. The motors lie with their face on the carrier plate, which is 6 mm thick and has a pocket for the round boss of the motor. The motor bolts are **M3 × 8**. The belt guides and the idler bearings are under the carrier plate. See [Motors closer to the wall](#motors-closer-to-the-wall). |
 | 2 623ZZ ball bearings, one for each motor carrier. Each bolt cuts its thread in the plastic. | **4** 623ZZ ball bearings, two for each motor carrier, 2 more M3 × 10 bolts for them, **4 M3 washers**, and **4 more M3 heat-set inserts**: each bearing bolt goes into an insert, with a washer under its head. Without the washer the end of the bolt reaches the end of its hole (0.1 mm too far) before the bearing is tight |
 | The belt guides are one piece with each motor carrier | The 2 belt channels of each carrier are **separate printed parts**: the tunnel of the slack strand (IN) and the channel of the strand to the hook (OUT). Each has 2 **M3 × 8** screws in 2 M3 heat-set inserts of the carrier: **8 more inserts and 8 more screws**. A channel shape can then change with a print of one small part. See **Swappable channels** in [Motors closer to the wall](#motors-closer-to-the-wall). |
@@ -24,9 +25,8 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | PETG HF, upstream print settings | PETG HF with 4 walls, 25% gyroid infill and 4 bottom layers (see [Printed parts](#printed-parts)) |
 | — | 4 more M3 heat-set inserts for the board, the same as the main build's |
 | 2 M3 × 6 homing bolts, each in a plain hole of an ear | 2 **M3 thumb screws** as the homing stops, each in an M3 heat-set insert. The ears are new and 5 mm longer. See [Homing](#homing). |
-| 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 35 inserts (19 in the bottom, 12 in the carriers, 4 in the cover for the PD clamp and OLED screen holder). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
-| USB-C Power Delivery trigger module (the purple board with a 3-way switch and screw terminals), in a pocket of the cover | The same module, or a **PDC004-PD** 15 V module in the printed **PD adapter**. See [PD adapter](#pd-adapter). |
-| — | A **5.5 × 2.1 mm male DC barrel pigtail**, center positive, 18–22 AWG (search for "5.5x2.1mm male DC pigtail"), or the plug cut from an old power supply that fits the jack. Its bare leads go into the VCC and GND screw terminals of the PD trigger, and the plug goes into the board's DC-007B jack. A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin and makes a bad contact. |
+| 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 30 inserts (18 in the bottom, 12 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
+| USB-C Power Delivery trigger module (the purple board with a 3-way switch and screw terminals), in a pocket of the cover, and a barrel lead on its screw terminals | A **USB-C PD cable**: a USB-C socket with a PD trigger inside, on a short cable with a **5.5 × 2.1 mm** barrel plug (search for "USB-C female PD to DC 5.5x2.1mm"). No PD board and no solder work. A printed clip holds the plug. See [Power cable](#power-cable). |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
 
@@ -210,8 +210,8 @@ The rollers are nylon ball transfer units with a 1/3 inch ball (Amazon B0D1772H5
 
 - **Pockets.** Each roller goes into a pocket from the wall side, and the wall pushes it onto the seat of its flange. The pocket is 13.1 mm wide and has 3 crush ribs that leave 12.4 mm, so the fit does not depend on the exact size of the print. A 3 mm hole at the end of each pocket lets you push the roller out from inside.
 - **No supports.** The pocket prints with its opening on the bed. Its seat and its end are 45° cones, so nothing prints in the air. The first test piece had a flat seat ring and a flat end, and both came out as loose strings.
-- **Places.** A pocket needs a boss 13 mm high inside the case, and there are only 6 mm under the board. So 2 rollers are under the motors, and 2 are on a strip of plate below the cover.
-- **Longer base.** That strip makes the bottom part 24 mm longer at its lower end: 178 mm, not 154 mm, leaving ~6.5 mm between the cover wall and the roller bosses so the cover drops on easily. The cover is the same. The power and USB plugs come out over the strip.
+- **Places.** A pocket needs a boss 13 mm high inside the case, and there are only 6 mm under the board. So 2 rollers are under the motors, and 2 are on a strip of plate below the board.
+- **Longer base.** That strip makes the bottom part 24 mm longer at its lower end: 178 mm, not 154 mm. The 2 posts of the OLED and the post of the cable clip are on the strip, between the 2 lower rollers. The power plug, a USB plug and the SD card come out over the strip.
 - **Firmware.** The pulleys are now 29.5 mm from the wall: 28 mm to the plate and 1.5 mm for the balls. `MID_PULLEY_TO_WALL_MM` is 29.5 in `mural_variant.h` of this variant.
 
 In the hang model, the force on the wall is only 0.11 to 0.58 N, so the rollers do not change the drag much. They need a pair near the lower edge: with all rollers in the upper half, the Mural rocks on the lower pair and the pen distance changes by 0.6 mm. With the 4 rollers as built, the pen distance stays within 0.02 mm in the 6 cases, and the Mural is flat in 5 of them.
@@ -286,8 +286,8 @@ The BIGTREETECH TMC2209 V1.3 drivers we used read 1.25 V and 1.28 V from the fac
 | Left motor | **X-MOTOR** (X socket) | See [Motor plugs](#motor-plugs). |
 | Right motor | **Z-MOTOR** (Z socket) | See [Motor plugs](#motor-plugs). |
 | Servo | **Probe** connector (J12): **5** = red, **G** = brown, **S** (IO22) = yellow/orange | One 3-pin JST-XH plug. The order differs from the servo plug, so re-pin it. If the pen jitters, see [Servo signal on J18](#servo-signal-on-j18). |
-| OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 single dupont jumpers at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
-| Power | USB-C PD trigger → barrel lead → **DC jack** | The barrel lead leaves the case through the notch in the cover's top wall, and the plug goes into the jack from outside. The board's USB port does not power the motors. |
+| OLED | I2C header **J2**: pin 1 = 3V3, 2 = GND, 3 = SDA (IO0), 4 = SCL (IO4) | 4 jumper wires, with a 4-pin DuPont plug on the pins of the OLED and single DuPont plugs at the board end. Most 0.91" OLEDs are pinned GND, VCC, SCL, SDA, so match each wire by its label, not by position. |
+| Power | USB-C charger → USB-C PD cable → **DC jack** | The barrel plug goes into the jack, and the cable clip holds its handle. The board's USB port does not power the motors. See [Power cable](#power-cable). |
 | WiFi antenna | the antenna socket on the ESP32 module | The ESP32-WROOM-32U has no antenna on its PCB. Without the antenna, WiFi is weak or does not connect. |
 | SD card | on-board slot | FAT32. The firmware offers to format a card that it cannot mount. |
 
@@ -299,14 +299,28 @@ Do not connect power or anything else to these:
 
 ### OLED
 
-The OLED's 4 header pins point at the board. They end above the endstop and probe headers J10–J12, where the servo plugs in. Dupont plugs on the OLED pins would hit the servo plug, so do not use them at the OLED end:
+The OLED stands above the strip of plate below the board, with its glass toward you and its 4 pins at the left end. It has the same direction as in the upstream cover, so the text is upright with no change in the firmware.
 
-1. Cut 4 female-to-female dupont jumpers in half, or use 4 wires with a female dupont plug on one end.
-2. Solder the bare ends to the OLED pins: VCC, GND, SDA and SCL.
-3. Cut the OLED pins flush with their black plastic spacer.
-4. Plug the dupont ends onto J2 by their labels: VCC to pin 1 (3V3), GND to pin 2, SDA to pin 3, SCL to pin 4.
+The OLED lies between 2 printed parts, on 2 posts of the bottom part with M3 heat-set inserts:
+
+- `output/stl/screen_holder.stl` is behind the OLED. Its 2 pads carry the PCB on its 2 bare strips.
+- `output/stl/oled_bezel.stl` is in front of the OLED. Its rim keeps the PCB in place.
+- An **M3 × 12** screw goes through both parts into each post. The bezel stands on the holder and the holder on the posts, 0.2 mm from the glass, so the screws cannot press on the glass.
+
+A 4-pin DuPont plug goes on the pins, behind the OLED. The face of the glass is 20 mm above the plate (`OLED_PLUG_ROOM`). The plug with its bent wires needs 15 mm (measured with calipers on 2026-11-29), so 5 mm stay free. The pins are between the path of a USB plug and the path of the SD card, 4.7 mm from each.
+
+1. Put the 4-pin DuPont plug on the pins of the OLED and bend the wires toward the board.
+2. Lay the screen holder on the 2 posts, with its 2 pads up.
+3. Lay the OLED on the pads, with its glass up and its pins at the left. The plug hangs down at the left of the holder.
+4. Put the bezel over the OLED and fit the 2 screws.
+5. Bring the wires to the board through the gap between the USB socket and the SD card slot. They can go into the cable channel under the board, or over the board.
+6. Plug the wires onto J2 by their labels: VCC to pin 1 (3V3), GND to pin 2, SDA to pin 3, SCL to pin 4.
 
 SDA is on IO0, a boot strapping pin. The OLED's pull-up resistors hold it high, which is the normal boot level, so the board boots with the OLED connected.
+
+The OLED is over the path of the SD card, 8 mm above the card. Push a card in with a fingernail. To take a card out, push it to release it, then pull it down under the OLED: it comes out below the bezel.
+
+Not tested yet: the holder and the bezel are not printed. They are sized for the OLED of the upstream model: a PCB of 38.3 × 12.1 mm, 2.57 mm thick with the glass (`OLED_PCB`, `OLED_T` in `enclosure.py`). For a PCB of another length or thickness, only the holder and the bezel change. The 2 posts take a PCB up to 12.4 mm wide.
 
 ### Servo signal on J18
 
@@ -331,34 +345,20 @@ On the pancake motors we used, the coils are **red + green** and **blue + black*
 
 The motor plugs have no key. Turning a plug around reverses the motor. It does not damage anything. The left motor is mounted mirrored, so it must turn the other way from the right motor. The firmware does not invert either channel, so the plug orientation sets the direction. Check each motor as in [Testing the motors](#testing-the-motors), and turn a plug around if its belt moves the wrong way.
 
-### PD adapter
+### Power cable
 
-The cover has a pocket for the PD trigger of the main build, a board of 20 × 30.35 mm. The printed PD clamp holds that board with 2 screws. `output/stl/pd_adapter.stl` is a frame that holds a smaller **PDC004-PD** module (15 V, sold in packs, for example Amazon B09GVN9RZ3) in the same pocket, under the same clamp. The cover does not change.
+Power comes through one cable: a USB-C socket with a PD trigger inside at one end, and a 5.5 × 2.1 mm barrel plug at the other (sold as "USB-C Type C Female PD to DC 5.5x2.1mm", for 18 to 20 V). The upstream author uses the same part. The cable asks a USB-C PD charger for 20 V, so the charger must offer the 20 V profile. The board accepts 12 to 24 V.
 
-Sizes of the PDC004-PD module, measured on 2026-11-26. The listings give 17.6 × 10.2 × 4.2 mm, which is not correct for these boards:
+A 5.5 × 2.5 mm plug fits loosely on the 2.0 mm pin of the jack and makes a bad contact. Use the 5.5 × 2.1 mm version.
 
-| Item | Size |
-|---|---|
-| PCB width | 10.66 mm |
-| PCB thickness | 1.61 mm |
-| Length with the socket | 20.0 mm |
-| The socket past the edge of the PCB | about 1.1 mm (from a photo) |
+The cable hangs down from the Mural, and its USB-C end hangs below the bottom part. The printed clip `output/stl/cable_clip.stl` holds the handle of the barrel plug, so the pull of the cable goes into the bottom part and not into the DC jack. The clip is a ring with a slit and 2 tabs. It lies on a post at the left of the plug, with 1 M3 heat-set insert and an **M3 × 10** screw.
 
-The PCB is as thick as the PCB of the old module, and its socket also sits on top of the PCB. So the socket is at the height of the opening in the top wall, and the clamp presses on it as before. The frame only fills the pocket around the PCB:
+1. Push the ring over the barrel of the plug and onto its handle, with the 2 tabs **up**, away from the plate. With the tabs toward the post, they hit the boss of the left lower roller before the plug is home.
+2. Push the plug into the DC jack.
+3. Turn the clip on the handle until the 2 tabs lie on the post.
+4. Fit the screw through both tabs and tighten it until the ring grips the handle. Stop when the plug does not turn in the clip.
 
-- The frame is 20.1 × 30.45 × 4.5 mm. Its rails end 0.3 mm under the clamp, so the clamp also keeps the frame in the pocket.
-- The front edge of the PCB lies against the inside of the top wall and takes the pull of the USB plug. The end of the slot takes the push.
-- A channel behind the PCB holds the 2 wires, with 2 slots and a groove for a small cable tie (2.5 mm wide). The tie keeps the pull of the wires off the solder pads.
-
-Assembly:
-
-1. Solder the 2 leads of the barrel pigtail to the pads **+** and **−** of the module, from the socket face. Keep the back face of the PCB flat: cut the wire ends flush there.
-2. Put the frame into the pocket, with the slot toward the top wall and the groove toward the cover.
-3. Put the module into the slot, with the socket face toward you. Push the socket into the opening of the top wall first, then lay the PCB down.
-4. Lay the 2 wires in the channel and fasten them with the cable tie.
-5. Fit the PD clamp over the socket with its 2 screws.
-
-Not tested yet: the adapter is not printed. The socket reaches about 1.1 mm into the top wall, which is 2.0 mm thick, so it stays 0.9 mm behind the outside of the cover. Check that the USB plug goes in fully and that the board gets 15 V.
+Not tested yet: the clip is not printed and the cable is not measured. The clip is made for a handle of 10.5 mm, which is an estimate from the photo of the listing (`DC_PLUG_HANDLE_D` in `enclosure.py`). The open ring is 10.8 mm. The slit between the tabs is 2.5 mm, and the screw can close the ring to about 10.35 mm. For another handle diameter, change the value and print only the clip again. The post and its insert do not move: the same bottom part takes clips for handles from 9 to 11.5 mm.
 
 ## Testing the motors
 
@@ -494,10 +494,8 @@ The board uses a CH340 USB bridge (`/dev/cu.usbserial-*`). If USB drops during a
 
 Print **`output/3mf/mural-dlc32-v2.1.3mf`**. This Bambu Studio project holds every part for this variant on 2 plates for a Bambu Lab P1S (256 x 256 mm bed). Plate 1 has the bottom alone, because it is 178 mm long with the strip for the ball rollers. Plate 2 has all other parts. The project holds:
 
-- cover, bottom, pen (the new pen holder), screen holder, servo clamp, left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
-- PD clamp
+- bottom, pen (the new pen holder), servo clamp, screen holder, OLED bezel, cable clip, left motor carrier and right motor carrier, each marked "DLC32 V2.1" (this variant)
 - left belt loop, right belt loop, each with an 11.8 mm hole for the thumb screw (this variant, from `belt_loop.scad`)
-- PD adapter: only for a PDC004-PD module (this variant). See [PD adapter](#pd-adapter).
 
 All parts print with filament slot 1 (Bambu PETG HF), as upstream. Bambu Studio slices plate 1 in 3 h 15 min with 116 g, and plate 2 in 3 h 44 min with 118 g (2026-11-28). No part needs supports. Every part lies on the same bed face as in the upstream plates, but not the motor carriers: they lie with the top of their plate on the bed, so the belt guides print upward and need no supports. The 3 screw holes of each carrier then have their head recess on the bed side, so each screw-head seat starts with 2 bridge steps of one layer (a slot, then a square, `CARRIER_SCREW_BRIDGE_HALF`). The pocket for the boss of the motor also opens on the bed, so its floor prints as a ceiling with the pulley hole in it. That ceiling starts with 4 bridge steps, each one layer of 0.2 mm high: a slot across the pocket, a step that closes the thin side of the pocket wall, a square, then an octagon, and the round hole starts on the octagon (`PRINT_LAYER`, `BOSS_BRIDGE_HALF`). So every line of these layers is a straight bridge with both ends on plastic. Print the carriers with a layer height of 0.2 mm: with another layer height the steps do not fall on the layers. The pen holder stands on its wall end.
 
@@ -505,9 +503,9 @@ The print settings differ from the upstream plates: 4 walls, 25% gyroid infill a
 
 PLA is not tested. The fits of the pen mechanism are loose on purpose, so the material does not change them. The motor carriers hold warm motors under belt tension, and PLA softens at about 55 to 60 °C, so print the carriers in PETG.
 
-If you use another slicer, print the STLs in `output/stl/` (`cover`, `bottom`, `pen_holder`, `screen_holder`, `servo_clamp`, `left_motor_carrier`, `right_motor_carrier`, `left_belt_guide_in`, `left_belt_guide_out`, `right_belt_guide_in`, `right_belt_guide_out`, `left_belt_loop`, `right_belt_loop`, and `pd_adapter` for a PDC004-PD module) in PETG with the settings above, and take the PD clamp from the upstream plates in `STLs/`. Do not print the upstream `pen`, `screen holder`, `Spur Gear (20 teeth)` and belt loops: the upstream loops do not go over the head of the thumb screw, and the upstream screen holder does not match the M3 heat-set insert bosses.
+If you use another slicer, print the STLs in `output/stl/` (`bottom`, `pen_holder`, `screen_holder`, `oled_bezel`, `cable_clip`, `servo_clamp`, `left_motor_carrier`, `right_motor_carrier`, `left_belt_guide_in`, `left_belt_guide_out`, `right_belt_guide_in`, `right_belt_guide_out`, `left_belt_loop` and `right_belt_loop`) in PETG with the settings above. Do not print the upstream `cover`, `pd clamp`, `pen`, `screen holder`, `Spur Gear (20 teeth)` and belt loops: this variant has no cover, the upstream screen holder does not fit the 2 posts, and the upstream loops do not go over the head of the thumb screw.
 
-`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes the new cover, bottom, pen holder, screen holder, servo clamp, motor carriers, belt loops and PD adapter from `output/stl/`, and it takes the PD clamp and bed orientations from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
+`make_3mf.py` builds the project with [bambu3mf](https://github.com/gstark/bambu3mf). It takes every part from `output/stl/`, and it takes the bed orientations from the upstream plates, which it only reads. The plate layout is in `LAYOUT` in the script. The Bambu Studio settings are in `bambu_project_settings.config`, and `PRINT_SETTINGS` changes some of them. The parts nest on the plate, so an automatic arrange cannot fit them on one P1S plate. Run the script again after you regenerate the parts:
 
 ```sh
 uv run variants/mks-dlc32-v2.1/make_3mf.py
@@ -515,11 +513,12 @@ uv run variants/mks-dlc32-v2.1/make_3mf.py
 
 The STLs in `output/stl/` replace the upstream parts:
 
-- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in this folder as `bottom_base.stl`, the shape that `enclosure.py` starts from. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The old horizontal 1.0 mm servo pilot holes are filled solid so both ear posts act as front ear stops (`EAR_FACE_Z`), the y 3.4 servo bed extends under the full MG90S body, and two vertical M3 heat-set insert bosses (`r = 4.1 mm`, `SERVO_CLAMP_SCREWS`) straddle the servo outside its mounting ears so it slides straight forward into place and is clamped from above by `servo_clamp.stl` (no horizontal self-tapping servo screws). For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo. Wires under the board were pinched, because the upstream standoffs left only 3 mm under it. So each standoff is now an 8 mm cylinder up to 6 mm above the plate (`BOSS_TOP_Y`). A cable channel 10 mm wide and 2 mm deep runs along the centre line of the board, from 5 mm past its motor edge to the top wall (`CABLE_CHANNEL`). Under the channel, the plate is 1 mm thick.
+- **Bottom.** This is the bottom from upstream's `mks-dlc32` branch (Nik Ivanov, commit e5c6674), stored in this folder as `bottom_base.stl`, the shape that `enclosure.py` starts from. Its bay is 18 mm wider than the main build's, and its 4 standoffs are on the board's 82 x 62 mm hole pattern, with the board turned so its 90 mm side runs across the Mural. Our changes are added to it. The base is 10 mm longer between the board and the servo (`BASE_STRETCH` in `enclosure.py`), so the servo and its cable have room below the motor connectors of the board. Before this change, the servo was 4.8 mm below the plug of the Z motor connector. The pen guide bore is 21.3 mm and its slot is 0.3 mm wider. The old horizontal 1.0 mm servo pilot holes are filled solid so both ear posts act as front ear stops (`EAR_FACE_Z`), the y 3.4 servo bed extends under the full MG90S body, and two vertical M3 heat-set insert bosses (`r = 4.1 mm`, `SERVO_CLAMP_SCREWS`) straddle the servo outside its mounting ears so it slides straight forward into place and is clamped from above by `servo_clamp.stl` (no horizontal self-tapping servo screws). For the [pen mechanism](#pen-mechanism), it has a cone seat at the bottom of the pen guide and a mount wall for the switch beside the servo. Wires under the board were pinched, because the upstream standoffs left only 3 mm under it. So each standoff is now an 8 mm cylinder up to 6 mm above the plate (`BOSS_TOP_Y`). A cable channel 10 mm wide and 2 mm deep runs along the centre line of the board, from 5 mm past its motor edge to 3.2 mm past its lower edge (`CABLE_CHANNEL`). Under the channel, the plate is 1 mm thick. The build has no cover, so the 4 corner pads that held the cover screws are cut off at the plate with their webs to the board standoffs, and their insert holes are filled (`CORNER_PADS`). The strip below the board has the 2 posts for the [OLED](#oled), 14 mm high with a fin between them (`OLED_POSTS`), and the post for the clip of the [power cable](#power-cable) (`CABLE_CLIP_*`).
 - **Servo clamp.** Top-down clamp (`output/stl/servo_clamp.stl`) that bolts straight down into the bottom's two vertical servo M3 heat-set insert bosses (accepts M3 × 6, M3 × 8, or M3 × 9 screws). Its bridge presses the MG90S body flat onto the extended y 3.4 cradle bed, two downward side cheeks register the body in X (stopping clear of the servo wire exit), and a forward tab drops behind the right mounting ear (`z = -87.15`) to lock it against the front ear stops. Prints upside-down on its flat top face with no supports.
 - **Pen holder.** It replaces the upstream `pen`. The tube is 19.6 mm in the guide and ends in a cone. The key on the servo side has the slot for the horn arm and a ramp for the switch. The pen bore has 2 ribs opposite the clamp bolt, so the bolt centres pens of different diameters. At the wall end, the bore has a lip that narrows it to 14 mm, so the first print layer of the tube is 1.8 mm wide. Without the lip it was 0.4 mm wide, and the slicer left it out: the tube started above the bed and the end came out as loose loops (PLA print, 2026-11-25).
-- **Cover.** Upstream has no cover for the `mks-dlc32` bottom yet, so this one is made from the main build's cover. It is 9 mm wider on each side and 1.8 mm shorter at the top. It is 10 mm longer between the board and the servo, at the same plane as the bottom. Its 4 screw tubes stand on the new bottom's corner screws, and the tubes are notched where they would touch the board's edge. The old port window in the left wall is closed, and the wedge above it on the inner face of the wall is cut away. The old place of each lower screw tube is cut out from the end of the tube at y 0, with a radius 0.1 mm larger than the tube. A smaller cut left a skin 0.15 mm thick and thin walls there, and the base stretch made them 10 mm longer. The top wall has a notch at the DC/USB edge of the board, for the barrel plug and a USB cable. The OLED window and its 4 corner alignment studs are shifted 12.0 mm down toward the power connector (`OLED_SHIFT_Z`), leaving ~1.1 mm between the lower OLED boss and the PD pocket rim while keeping the upstream PD pocket and `pd_adapter.stl` unchanged. Both the PD clamp bosses and the 2 new cylindrical OLED bosses (`r = 4.1 mm`) sit 3.0 mm proud of the inner plate (6.0 mm to the outer cover face) and take tapered M3 heat-set insert pockets (`CORNER_INSERT_DEPTH = 4.8 mm`, leaving 1.2 mm of outer wall). The cover is 10 mm taller than upstream (`COVER_RAISE`), because the heatsinks of the TMC2209 drivers did not fit under its plate. The board is 3 mm higher, so the heatsinks have 7 mm more room than before. The PD trigger, its clamp and the OLED move up with the plate. The cover screws are the same length, because the screw head seats at the bottom of each tube. The plate has 12 vent slots of 14 × 2 mm (`VENT_*`): 2 lower inlet groups of 3 slots flanking the PD pocket symmetrically (`x = 16.2` and `73.8`, `z = -11..-1`), and 2 upper outlet groups of 3 slots above each driver heatsink. On the wall, air comes in at the lower slots, rises past the heatsinks and goes out at the upper slots. The slots are only in plain plate, and `add_cover_vents` stops the run if a slot would also cut a rib or a tube. Print the cover with its outer face on the bed, as upstream. The slots then go through the first layers and need no supports.
-- **Screen holder.** Replaces the upstream `screen holder` to match the cover's 2 taller, wider-spaced M3 heat-set insert bosses (`OLED_SCREWS`). It has 3.5 mm M3 clearance holes (use M3 × 6 screws), an open centre over the OLED's back-side SMD components, and two 0.43 mm pads that clamp the flat rails of the OLED PCB against the cover. Prints flat on its back face with no supports.
+- **Screen holder.** A plate 3 mm thick behind the OLED, on the 2 posts. It has 2 pads of 0.43 mm for the 2 bare strips on the back of the PCB, and it is open between them for the parts on the back of the PCB. Print it with its back face on the bed. It replaces the upstream `screen holder`. See [OLED](#oled).
+- **OLED bezel.** A frame of 42 × 15.8 mm (29.3 mm with its 2 ears) and 2 mm thick, with the window of the upstream cover (23.8 × 9.3 mm), a rim 2 mm high around the PCB, and a spacer at each screw that stands on the screen holder. Print it with its front face on the bed.
+- **Cable clip.** A ring with a slit and 2 tabs, 8 mm wide, for the handle of the barrel plug. Print it with one end of the ring on the bed, so the layers go around the ring. The ear of the tabs has 2 chamfered corners, so no face is steeper than 45°. See [Power cable](#power-cable).
 - **Belt loops.** The upstream loops, with a ring 2.0 mm thick, not 1.0 mm, and an 11.8 mm hole for the 11.1 mm head of the thumb screw (`belt_loop.scad`). Only the ring is thicker: the belt slot of the tab keeps its full 6 mm depth.
 - **Motor carriers.** The plate is 3 mm thicker than upstream on the motor side, with a pocket for the round boss of the motor and a recess of 1 mm for the head of each motor bolt (`CARRIER_PLATE_EXTRA`, `BOSS_POCKET`, `MOTOR_BOLT_HEAD`). The upstream hole for the bolt of the bearing is filled, because it was half outside the pocket wall. Nothing else is on top of it. The belt guides and the bosses for the 2 idler bearings are under the plate, because the belt now runs there. See [Motors closer to the wall](#motors-closer-to-the-wall).
 
@@ -527,21 +526,20 @@ The STLs in `output/stl/` replace the upstream parts:
 
 The inserts are M3 tapered brass inserts: 5.0 mm at the wide end, 4.2 mm at the narrow end and 4.0 mm long. The upstream hole is 4.2 mm with a 0.6 mm chamfer. A cold insert goes only 0.5 mm into it, rests on a cone and can lean while the iron pushes it in.
 
-All insert holes of this variant are tapered pockets (hole **D4** from a 16-pocket test print). The pocket has the taper of the insert along its 4 mm, 0.2 mm smaller on the diameter, with a 0.3 mm chamfer at the mouth. Most pockets are 5.4 mm deep, so the displaced plastic has room below the insert; the 4 corner pads of the bottom and the 4 bosses of the cover are 4.8 mm deep (`CORNER_INSERT_DEPTH`), leaving 1.2 mm to the outer face and 0.8 mm below the insert; the 2 servo clamp bosses are 7.5 mm deep (`SERVO_INSERT_DEPTH`), leaving 3.5 mm below the insert so M3 × 6, M3 × 8, or M3 × 9 screws all fit without bottoming out. A cold insert goes in about 2 mm and stands upright.
+All insert holes of this variant are tapered pockets (hole **D4** from a 16-pocket test print). The pocket has the taper of the insert along its 4 mm, 0.2 mm smaller on the diameter, with a 0.3 mm chamfer at the mouth. The pockets are 5.4 mm deep, so the displaced plastic has room below the insert; the post of the cable clip is 7.5 mm deep (`CABLE_CLIP_INSERT_DEPTH`), so the M3 × 10 screw has room when the tabs come together; the 2 servo clamp bosses are 7.5 mm deep (`SERVO_INSERT_DEPTH`), leaving 3.5 mm below the insert so M3 × 6, M3 × 8, or M3 × 9 screws all fit without bottoming out. A cold insert goes in about 2 mm and stands upright.
 
 | Part | Inserts | Where |
 |---|---|---|
 | Bottom | 7 | the posts for the carrier screws |
-| Bottom | 4 | the corner pads for the cover screws |
+| Bottom | 2 | the posts for the OLED (use M3 × 12 screws) |
+| Bottom | 1 | the post for the cable clip (use an M3 × 10 screw) |
 | Bottom | 4 | the standoffs for the board |
 | Bottom | 2 | the homing ears, for the thumb screws |
 | Bottom | 2 | the vertical servo clamp bosses (use M3 × 6, M3 × 8, or M3 × 9 screws) |
 | Motor carriers | 2 each | the bosses for the idler bearings |
 | Motor carriers | 4 each | the collars for the 2 channel parts (use M3 × 8 screws: a longer screw reaches the end of the pocket) |
-| Cover | 2 | the PD clamp bosses (USB-C power port; use M3 × 8 screws) |
-| Cover | 2 | the OLED screen holder bosses (use M3 × 6 screws) |
 
-`enclosure.py` fills each upstream hole of the bottom and cuts the pocket (`insert_holes`), adds the 2 vertical servo clamp bosses (`modify_bottom`), and does the same on the cover's PD clamp and OLED bosses (`modify_cover`). The 2 homing ears are new shapes with their own pockets (`homing_ear`). The 2 corner pads at the top end stand half on the base extension for the ball rollers. Before this change, the extension closed half of each of those 2 holes below 3 mm. The pockets are now cut after the extension, so they have their full depth.
+`enclosure.py` fills each upstream hole of the bottom and cuts the pocket (`insert_holes`). It adds the 2 vertical servo clamp bosses (`modify_bottom`), the 2 OLED posts (`oled_posts`) and the post of the cable clip (`cable_clip_post`), and cuts their pockets in the same step. The 2 homing ears are new shapes with their own pockets (`homing_ear`).
 
 Set each insert **flush** with the face around it. This matters most on the bearing bosses: the inner ring of the bearing must rest on the insert. An insert below the face lets the ring go into the mouth of the pocket, and then the boss can touch the shield of the bearing. Press a hot insert flush with a flat piece of metal.
 
@@ -551,7 +549,7 @@ Test prints, test rigs, simulations and helper scripts are in `experiments/`, ap
 
 ## Enclosure generator
 
-`enclosure.py` generates the cover, the pen holder and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It sews the `mks-dlc32` bottom mesh into a solid and adds our changes to it. The pen mechanism is in `pen_lift.py`, which `enclosure.py` and the test rig both use. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
+`enclosure.py` generates the pen holder and the motor carriers from the upstream `STLs/Mural v2.step`, so every upstream feature is kept. It sews the `mks-dlc32` bottom mesh into a solid and adds our changes to it. The pen mechanism is in `pen_lift.py`, which `enclosure.py` and the test rig both use. It is based on the DLC32 MAX generator by [michalrobertgora](https://github.com/michalrobertgora/mural/tree/dlc32-max).
 
 ```sh
 uv run variants/mks-dlc32-v2.1/enclosure.py
@@ -565,13 +563,13 @@ The first run downloads the board STEP model from [makerbase-mks/MKS-DLC32](http
 
 ### Board placement
 
-The board lies flat with its 90 mm side running across the Mural, as on upstream's `mks-dlc32` bottom. The DC/USB/SD edge faces the top wall, and the motor connectors face the motors. When you face the hanging Mural, the ESP32 end is on your left. This is the only placement on that bottom with the DC/USB edge at a wall that is not a mirror image.
+The board lies flat with its 90 mm side running across the Mural, as on upstream's `mks-dlc32` bottom. The DC/USB/SD edge faces down, and the motor connectors face the motors. When you face the hanging Mural, the DC jack is at the lower left and the ESP32 end is on your right.
 
-The DC jack and the USB port face the top wall, next to the PD trigger. The notch in the top wall is 31 mm wide and 23 mm high. The barrel plug goes into the jack through the notch, and its body stays outside the case.
+The barrel plug, a USB plug and the SD card come out over the strip of plate below the board. The OLED posts, the plug of the OLED and the cable clip leave these 3 paths free (`PLUG_PATHS`): the posts are at the right of the SD card path, the plug of the OLED hangs between the USB path and the SD card path, and the SD card goes under the OLED.
 
 ### Interference check
 
-The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the OLED jumpers on J2. Then it tests all of them against the new parts and every upstream component near the bay, including the OLED and its holder. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
+The check takes the board model and adds the drivers with heatsinks and the plug and cable keep-outs, including the OLED jumpers on J2. It also adds the 3 paths below the board (the barrel plug with its cable, a USB plug and the SD card) and the room for the plug of the OLED. Then it tests all of them against the new parts, the OLED, the screw heads of the bezel and the clip, and every upstream component near the bay. A part of many solids, such as the OLED, is tested solid by solid. It also checks the belt output channels against the enclosure and the other upstream parts. Each pair must have no overlap and at least 0.5 mm of clearance.
 
 For each pair, the check first cuts the target down to the piece's bounding box, grown by the clearance. If no target material is in that box, the clearance is met. Otherwise it tests overlap and distance on the cut-down target only. This keeps the check fast with the bottom, which is a mesh with about 11,000 faces, and it avoids the false zero gaps that the distance query reports on some small SMD solids in the board model.
 
@@ -580,13 +578,13 @@ For each pair, the check first cuts the target down to the piece's bounding box,
 Every dimension is a constant at the top of `enclosure.py`:
 
 - `BOARD_X0` and `BOARD_Z0` set the board position.
-- `COVER_WIDEN_*`, `COVER_SHORTEN_*` and `CORNER_SCREWS` make the cover fit the `mks-dlc32` bottom.
-- `POWER_USB_OPENING_*` and `TOP_WALL_Z` set the top-wall notch.
-- `PD_PCB` holds the size of the PDC004-PD module, and the other `PD_*` values set the PD adapter (`pd_adapter`). The build stops if the adapter overlaps the cover or the PD clamp.
+- `OLED_PCB` and `OLED_T` hold the size of the OLED, `OLED_PLUG_ROOM` and `OLED_PLUG_DEPTH` the room for its plug, and the other `OLED_*` values set its posts, its holder and its bezel. The build stops if the OLED of the upstream model has another size, or if the OLED overlaps its holder or its bezel.
+- `DC_JACK` and `DC_PLUG_HANDLE_D` hold the place of the DC jack and the diameter of the plug handle, and the `CABLE_CLIP_*` values set the clip and its post.
+- `CORNER_PADS` lists the 4 pads for cover screws that the build cuts off.
 - `BASE_STRETCH_Z` and `BASE_STRETCH` set the plane and the added length of the base. The board bay values above are for the base before the stretch: the build moves the bay up by `BASE_STRETCH` at the end.
-- `USED_SOCKETS`, `KEEP_OUTS` and the `HEATSINK` values hold the driver and plug sizes.
+- `USED_SOCKETS`, `KEEP_OUTS`, `PLUG_PATHS` and the `HEATSINK` values hold the driver and plug sizes.
 - `MOTOR_DROP` sets how far the motors come toward the wall. `BELT_SLOT_W`, `BELT_SLOT_Y`, `TOP_RIM_Z` and `SIDE_WALL_X` set the belt slots in the bottom part, and `HOMING_EAR` finds the upstream homing ears, which `homing_ears` replaces (`HOMING_STOP_XZ`, `HOMING_EAR_*`).
 
-`MOTOR_DROP` moves the motors toward the wall. The belt slots (`BELT_SLOT_*`, `TOP_RIM_Z`, `SIDE_WALL_X`) and the homing ears (`HOMING_EAR_TOP_Y`) follow it. The check tests the lowered motors, shafts and pulleys and both belt strands against the bottom, the cover and the other upstream parts.
+`MOTOR_DROP` moves the motors toward the wall. The belt slots (`BELT_SLOT_*`, `TOP_RIM_Z`, `SIDE_WALL_X`) and the homing ears (`HOMING_EAR_TOP_Y`) follow it. The check tests the lowered motors, shafts and pulleys and both belt strands against the bottom and the other upstream parts.
 
 The pen mechanism has its own constants at the top of `pen_lift.py`: the horn sizes (`HORN_*`), the travel (`LIFT_*`), the slot (`ROOF_Y`, `SLOT_H`), the cone seat (`SEAT_*`) and the switch (`SW_*`). Its check moves the holder and the horn through 6 positions and tests them against the bottom, the servo, the switch and both motor carriers. `check/report.txt` also lists the pen lift for each servo angle.

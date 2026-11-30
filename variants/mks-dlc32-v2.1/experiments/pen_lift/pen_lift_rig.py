@@ -26,7 +26,7 @@ import pen_lift as P  # noqa: E402
 
 
 def main():
-    bottom, _cover, others = E.load_sources()
+    bottom, others = E.load_sources()
     others, _moved = E.lower_motors(others)
     print("Building the parts...")
     holder = P.make_holder(others[P.PEN_HOLDER])

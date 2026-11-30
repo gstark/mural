@@ -583,4 +583,4 @@ def pictures(scene, out_dir, prefix, full=True):
                          f"Switch plane, pen {tag}, wall at the bottom", wall=True, pen_lift=lift)
     if full:
         section_plot(parts(DOWN_HOLD, theta_floor(DOWN_HOLD)), "y", 3.0, "x", "z", (25, 95), (-135, -75), path("key.png"),
-                     "Key through the slot, pen down, seen from the cover side")
+                     "Key through the slot, pen down, seen from the front")
