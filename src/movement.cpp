@@ -265,6 +265,10 @@ void Movement::wiggleMotors()
     dlog("Boot wiggle done: each belt out %ld steps and back", steps);
 }
 
+void Movement::setLoadLimit(const MotionProfile::LoadLimit &limit) {
+    loadLimit = limit;
+}
+
 void Movement::setVerbose(bool verbose) {
     this->verbose = verbose;
 }
@@ -390,10 +394,10 @@ float Movement::beginLinearTravel(double x, double y, int speed)
         // same factor, so the line stays straight.
         double factor = 1.0;
         if (leftLegSteps < leftMotor->currentPosition()) {
-            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.leftLoad) / std::max(leftSpeed, 1.0f));
+            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.leftLoad, loadLimit) / std::max(leftSpeed, 1.0f));
         }
         if (rightLegSteps < rightMotor->currentPosition()) {
-            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.rightLoad) / std::max(rightSpeed, 1.0f));
+            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.rightLoad, loadLimit) / std::max(rightSpeed, 1.0f));
         }
         leftSpeed *= factor;
         rightSpeed *= factor;

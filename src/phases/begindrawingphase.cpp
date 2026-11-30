@@ -54,6 +54,19 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
         speed = request->getParam("speed", true)->value().toInt();
         speed = max(300, min(3000, speed));
     }
+    // Optional load speed limit for this drawing; a parameter that is not given keeps its default.
+    MotionProfile::LoadLimit limit;
+    parseFiniteParam(request, "freeLoad", limit.freeLoad);
+    parseFiniteParam(request, "fullLoad", limit.fullLoad);
+    parseFiniteParam(request, "loadedSpeed", limit.loadedSpeed);
+    if (!limit.isValid()) {
+        request->send(400, "text/plain",
+                      "Load limit needs 0 < freeLoad < fullLoad and 0 < loadedSpeed <= " + String(limit.freeSpeed, 0));
+        return;
+    }
+    movement->setLoadLimit(limit);
+    dlog("Load limit: free load %.2f, full load %.2f, %.0f..%.0f steps/s", limit.freeLoad, limit.fullLoad,
+         limit.freeSpeed, limit.loadedSpeed);
     // The web server stays on, so the page can show the drawing. From here the server reports and
     // takes pause, resume and stop: main.cpp refuses every other request while the runner runs.
     uint32_t id = 0;

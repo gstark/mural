@@ -10,6 +10,7 @@
 #endif
 #include "Preferences.h"
 #include "kinematics.h"
+#include "motionprofile.h"
 
 // Motor driver parameters.
 constexpr int printSpeedSteps = 650;
@@ -49,6 +50,7 @@ private:
     bool startedHoming;
     unsigned long lastRunMicros = 0;   // last runSteppers() call while the motors moved
     unsigned long maxRunGapMicros = 0;
+    MotionProfile::LoadLimit loadLimit;   // slows a motor that pulls in a heavily loaded belt
     AccelStepper *leftMotor;
     AccelStepper *rightMotor;
 #ifdef HAS_TMC_UART
@@ -121,6 +123,8 @@ public:
     int extendToHome();
     void runSteppers();
     float beginLinearTravel(double x, double y, int speed);
+    // The load speed limit for the next moves. The caller must pass a valid limit.
+    void setLoadLimit(const MotionProfile::LoadLimit &limit);
 
     // Debug: verbose logs every move start and end. The runner turns it off while drawing,
     // because a log line per segment would slow the stepping.

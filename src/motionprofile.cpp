@@ -25,15 +25,19 @@ double junctionSpeed(double maxSpeed, double ux, double uy, double vx, double vy
     return clampTo(START_SPEED / (2.0 * sinHalf), START_SPEED, maxSpeed);
 }
 
-double loadSpeedLimit(double load) {
-    if (!(load > FREE_LOAD)) {
+bool LoadLimit::isValid() const {
+    return freeLoad > 0.0 && freeLoad < fullLoad && loadedSpeed > 0.0 && loadedSpeed <= freeSpeed;
+}
+
+double loadSpeedLimit(double load, const LoadLimit &limit) {
+    if (!(load > limit.freeLoad)) {
         return 1e9;
     }
-    if (load >= FULL_LOAD) {
-        return LOADED_SPEED;
+    if (load >= limit.fullLoad) {
+        return limit.loadedSpeed;
     }
-    const double f = (load - FREE_LOAD) / (FULL_LOAD - FREE_LOAD);
-    return FREE_SPEED + f * (LOADED_SPEED - FREE_SPEED);
+    const double f = (load - limit.freeLoad) / (limit.fullLoad - limit.freeLoad);
+    return limit.freeSpeed + f * (limit.loadedSpeed - limit.freeSpeed);
 }
 
 double segmentSpeed(double maxSpeed, double entrySpeed, double exitSpeed,

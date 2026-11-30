@@ -66,16 +66,44 @@ void test_slow_drawing_speed_is_never_exceeded() {
 }
 
 void test_load_speed_limit() {
+    const LoadLimit d;
+    TEST_ASSERT_TRUE(d.isValid());
     TEST_ASSERT_TRUE(loadSpeedLimit(0.70) > 1e6);                       // no limit at light load
-    TEST_ASSERT_TRUE(loadSpeedLimit(FREE_LOAD) > 1e6);
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, (FREE_SPEED + LOADED_SPEED) / 2.0,
-                              loadSpeedLimit((FREE_LOAD + FULL_LOAD) / 2.0));
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, LOADED_SPEED, loadSpeedLimit(FULL_LOAD));
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, LOADED_SPEED, loadSpeedLimit(1.2));
+    TEST_ASSERT_TRUE(loadSpeedLimit(d.freeLoad) > 1e6);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, (d.freeSpeed + d.loadedSpeed) / 2.0,
+                              loadSpeedLimit((d.freeLoad + d.fullLoad) / 2.0));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.loadedSpeed, loadSpeedLimit(d.fullLoad));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.loadedSpeed, loadSpeedLimit(1.2));
     // The measured slips are above the limit, the measured good runs at or below it.
     TEST_ASSERT_TRUE(626.0 > loadSpeedLimit(0.99));
     TEST_ASSERT_TRUE(418.0 > loadSpeedLimit(1.00));
     TEST_ASSERT_TRUE(279.0 > loadSpeedLimit(1.00) - 10.0);
+}
+
+void test_custom_load_speed_limit() {
+    LoadLimit l;
+    l.freeLoad = 0.9;
+    l.fullLoad = 1.0;
+    l.loadedSpeed = 350.0;
+    TEST_ASSERT_TRUE(l.isValid());
+    TEST_ASSERT_TRUE(loadSpeedLimit(0.88, l) > 1e6);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 500.0, loadSpeedLimit(0.95, l));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 350.0, loadSpeedLimit(1.05, l));
+}
+
+void test_invalid_load_limits() {
+    LoadLimit l;
+    l.fullLoad = l.freeLoad;                  // no range to fall over
+    TEST_ASSERT_FALSE(l.isValid());
+    l = LoadLimit();
+    l.freeLoad = 0.0;
+    TEST_ASSERT_FALSE(l.isValid());
+    l = LoadLimit();
+    l.loadedSpeed = 0.0;
+    TEST_ASSERT_FALSE(l.isValid());
+    l = LoadLimit();
+    l.loadedSpeed = l.freeSpeed + 1.0;        // a "limit" faster than free running
+    TEST_ASSERT_FALSE(l.isValid());
 }
 
 int main(int, char **) {
@@ -90,5 +118,7 @@ int main(int, char **) {
     RUN_TEST(test_full_speed_entry_and_exit_carry_through);
     RUN_TEST(test_slow_drawing_speed_is_never_exceeded);
     RUN_TEST(test_load_speed_limit);
+    RUN_TEST(test_custom_load_speed_limit);
+    RUN_TEST(test_invalid_load_limits);
     return UNITY_END();
 }

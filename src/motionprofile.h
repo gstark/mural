@@ -21,19 +21,25 @@ constexpr double ACCELERATION = 1000.0;  // [steps/s^2]
 double junctionSpeed(double maxSpeed, double ux, double uy, double vx, double vy);
 
 // Belt load (force as a fraction of the weight of the bot) up to which a motor that pulls its belt
-// in can run at any speed, the load from which it runs at most LOADED_SPEED, and that speed.
-// Measured on the MKS DLC32 bot (0.65 A drivers, square 8 top edge, 2026-11-29): no slip at load
-// 0.94 and 650 steps/s, or at load 1.0 and 279 steps/s; slips at load 0.99 and 626 steps/s, and at
-// load 1.0 and 418 steps/s.
-constexpr double FREE_LOAD = 0.85;
-constexpr double FULL_LOAD = 0.95;
-constexpr double LOADED_SPEED = 270.0;   // [steps/s]
-constexpr double FREE_SPEED = 650.0;     // [steps/s] the limit at FREE_LOAD; it falls linearly to LOADED_SPEED
+// in can run at any speed, the load from which it runs at most loadedSpeed, and that speed.
+// POST /run can set freeLoad, fullLoad and loadedSpeed for one drawing, to tune them without a flash.
+// The defaults were measured on the MKS DLC32 bot (0.65 A drivers, square 8 top edge, 2026-11-29):
+// no slip at load 0.94 and 650 steps/s, or at load 1.0 and 279 steps/s; slips at load 0.99 and
+// 626 steps/s, and at load 1.0 and 418 steps/s.
+struct LoadLimit {
+    double freeLoad = 0.85;
+    double fullLoad = 0.95;
+    double freeSpeed = 650.0;     // [steps/s] the limit at freeLoad; it falls linearly to loadedSpeed
+    double loadedSpeed = 270.0;   // [steps/s]
 
-// The highest speed of a motor that pulls in a belt with this load [steps/s]. Above FREE_LOAD it
-// falls linearly from FREE_SPEED to LOADED_SPEED at FULL_LOAD. Below FREE_LOAD there is no limit:
+    // True when 0 < freeLoad < fullLoad and 0 < loadedSpeed <= freeSpeed.
+    bool isValid() const;
+};
+
+// The highest speed of a motor that pulls in a belt with this load [steps/s]. Above freeLoad it
+// falls linearly from freeSpeed to loadedSpeed at fullLoad. Below freeLoad there is no limit:
 // it returns a very large value.
-double loadSpeedLimit(double load);
+double loadSpeedLimit(double load, const LoadLimit &limit = LoadLimit());
 
 // The speed of one segment of a line of lineSteps, from segmentStart to segmentEnd steps along it.
 // The line starts at entrySpeed and ends at exitSpeed, and the speed changes by at most
