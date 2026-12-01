@@ -40,6 +40,7 @@ import {
   useConnectionResync,
   useConnectionStatus,
 } from './connection'
+import { loadDrawing, saveDrawing } from './drawingCache'
 
 // The step the page shows. While the Home button runs, the board is at a homing step, and the page
 // keeps the step it goes back to; the homing shows in a modal over it.
@@ -154,6 +155,25 @@ export default function App() {
   useEffect(() => {
     followedDrawingRef.current = followedDrawing
   }, [followedDrawing])
+
+  // A page that follows a drawing it did not start in this session (a reload, for example) gets the
+  // commands from this browser's cache, if this browser started that drawing. With the commands,
+  // the drawing screen shows the whole drawing and the time left.
+  const followedId = followedDrawing?.id ?? null
+  const followedHasCommands = Boolean(followedDrawing?.commands)
+  useEffect(() => {
+    if (followedId === null || followedHasCommands) return
+    let current = true
+    void loadDrawing(followedId).then((saved) => {
+      if (!current || !saved || followedDrawingRef.current?.id !== followedId) return
+      const next = { id: followedId, commands: saved.commands, speed: saved.speed }
+      followedDrawingRef.current = next
+      setFollowedDrawing(next)
+    })
+    return () => {
+      current = false
+    }
+  }, [followedId, followedHasCommands])
 
   // Reads the board state when the page opens, and again each time the board comes back or
   // restarts (resync): the board can then be at another step.
@@ -520,6 +540,7 @@ export default function App() {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++
             const next = { id: drawingId, commands: renderedLines, speed }
+            if (drawingId !== null && renderedLines) void saveDrawing(drawingId, renderedLines, speed)
             followedDrawingRef.current = next
             setFollowedDrawing(next)
             setDrawingScreenKey((k) => k + 1)
