@@ -18,37 +18,61 @@ Display::Display() {
     display->clearDisplay();
     display->setTextColor(WHITE);
     display->setTextSize(1);
+    display->setTextWrap(false);
     display->display();
-    lock = xSemaphoreCreateMutex();
     // Core 0: loop() and the steps run on core 1.
-    xTaskCreatePinnedToCore(drawingTaskLoop, "display", 4096, this, 1, &drawingTask, 0);
+    xTaskCreatePinnedToCore(taskLoop, "display", 4096, this, 1, &task, 0);
 }
 
-void Display::drawingTaskLoop(void *self) {
+void Display::taskLoop(void *self) {
     auto *d = static_cast<Display *>(self);
-    char command[sizeof(d->pendingCommand)];
     for (;;) {
         ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
-        xSemaphoreTake(d->lock, portMAX_DELAY);
-        // Another screen that was shown after the notification clears drawingPending.
-        portENTER_CRITICAL(&d->pendingMux);
-        const bool pending = d->drawingPending;
-        const int progress = d->pendingProgress;
-        strlcpy(command, d->pendingCommand, sizeof(command));
-        d->drawingPending = false;
-        portEXIT_CRITICAL(&d->pendingMux);
-        if (pending) d->drawDrawing(progress, command);
-        xSemaphoreGive(d->lock);
+        portENTER_CRITICAL(&d->mux);
+        const bool pending = d->pending;
+        const Screen s = d->screen;
+        char last[TEXT_LEN];
+        strlcpy(last, d->lastCommand, sizeof(last));
+        d->pending = false;
+        portEXIT_CRITICAL(&d->mux);
+        if (pending) {
+            if (s.drawing) {
+                d->drawDrawing(s.progress, s.lines[0]);
+            } else {
+                const char *lines[3] = {s.lines[0], s.lines[1], last};
+                int n = s.lineCount;
+                if (s.withLastCommand && last[0] != '\0') {
+                    lines[n++] = last;
+                }
+                d->drawLines(lines, n);
+            }
+        }
         vTaskDelay(pdMS_TO_TICKS(100));   // at most 10 screens a second; the last one wins
     }
 }
 
-void Display::drawLines(String lines[], int n) {
-    xSemaphoreTake(lock, portMAX_DELAY);
-    // This screen replaces a drawing screen that the task did not write yet.
-    portENTER_CRITICAL(&pendingMux);
-    drawingPending = false;
-    portEXIT_CRITICAL(&pendingMux);
+void Display::show(const String &line1, const String &line2, bool withLastCommand) {
+    portENTER_CRITICAL(&mux);
+    screen.drawing = false;
+    strlcpy(screen.lines[0], line1.c_str(), TEXT_LEN);
+    strlcpy(screen.lines[1], line2.c_str(), TEXT_LEN);
+    screen.lineCount = line2.isEmpty() ? 1 : 2;
+    screen.withLastCommand = withLastCommand;
+    pending = true;
+    portEXIT_CRITICAL(&mux);
+    xTaskNotifyGive(task);
+}
+
+void Display::setLastCommand(const String &text) {
+    portENTER_CRITICAL(&mux);
+    // 21 characters fill one line.
+    strlcpy(lastCommand, text.c_str(), 22);
+    if (screen.withLastCommand) pending = true;
+    portEXIT_CRITICAL(&mux);
+    xTaskNotifyGive(task);
+}
+
+void Display::drawLines(const char *lines[], int n) {
     display->clearDisplay();
     int16_t x1, y1;
     uint16_t w, h;
@@ -60,63 +84,53 @@ void Display::drawLines(String lines[], int n) {
         display->print(lines[i]);
     }
     display->display();
-    xSemaphoreGive(lock);
 }
 
 void Display::showStarting() {
-    String lines[] = {"Starting up..."};
-    drawLines(lines, 1);
+    show("Starting up...", "", false);
 }
 
 void Display::showConnecting() {
-    String lines[] = {"Connecting", "to WiFi..."};
-    drawLines(lines, 2);
+    show("Connecting", "to WiFi...", false);
 }
 
 void Display::showHotspot() {
-    String lines[] = {"Connect to hotspot", "SSID: Mural"};
-    drawLines(lines, 2);
+    show("Connect to hotspot", "SSID: Mural", false);
 }
 
 void Display::showHotspotReady(String ipAddress) {
-    ip = ipAddress;
-    String lines[] = {"SSID: Mural", "http://" + ip};
-    drawLines(lines, 2);
+    show("SSID: Mural", "http://" + ipAddress, true);
 }
 
 void Display::showConnected(String ipAddress) {
-    ip = ipAddress;
-    String lines[] = {ip, "http://mural.local"};
-    drawLines(lines, 2);
+    show(ipAddress, "http://mural.local", true);
 }
 
 void Display::showCalibration(double x, double y) {
-    String lines[] = {"X:" + String(x, 1) + " Y:" + String(y, 1)};
-    drawLines(lines, 1);
+    show("X:" + String(x, 1) + " Y:" + String(y, 1), "", true);
 }
 
 void Display::showNoCard() {
-    String lines[] = {"NO CARD"};
-    drawLines(lines, 1);
+    show("NO CARD", "", false);
 }
 
 void Display::showFormatCountdown(int secondsLeft) {
-    String lines[] = {"Formatting SD in", String(secondsLeft) + "s..."};
-    drawLines(lines, 2);
+    show("Formatting SD in", String(secondsLeft) + "s...", false);
 }
 
 void Display::showFormatting() {
-    String lines[] = {"Formatting", "SD Card..."};
-    drawLines(lines, 2);
+    show("Formatting", "SD Card...", false);
 }
 
 void Display::showDrawing(int progress, const char *command) {
-    portENTER_CRITICAL(&pendingMux);
-    pendingProgress = progress;
-    strlcpy(pendingCommand, command, sizeof(pendingCommand));
-    drawingPending = true;
-    portEXIT_CRITICAL(&pendingMux);
-    xTaskNotifyGive(drawingTask);
+    portENTER_CRITICAL(&mux);
+    screen.drawing = true;
+    screen.progress = progress;
+    strlcpy(screen.lines[0], command, TEXT_LEN);
+    screen.withLastCommand = false;
+    pending = true;
+    portEXIT_CRITICAL(&mux);
+    xTaskNotifyGive(task);
 }
 
 // Top: a progress bar with the percent in it. Bottom: the command that Mural does now.

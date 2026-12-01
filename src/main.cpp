@@ -141,6 +141,13 @@ void logRequest(AsyncWebServerRequest *request) {
     }
     dlog("HTTP %s%s [phase %s]", request->url().c_str(), params.c_str(),
          phaseManager->getCurrentPhase()->getName());
+    // For the OLED: the path and the parameter values, for example "penTo up".
+    String text = request->url().substring(1);
+    for (size_t i = 0; i < request->params(); i++) {
+        const AsyncWebParameter *p = request->getParam(i);
+        if (!p->isFile()) text += " " + p->value();
+    }
+    display->setLastCommand(text);
 }
 
 // GET /debug?since=N: log lines newer than N, plus a live motion snapshot.

@@ -19,7 +19,8 @@ MOTOR_DROP and changes nothing inside it.
 
 Writes into this folder:
   * carrier_spacers.stl: CARRIER_COUNT tubes, one under each carrier screw, between the top of its
-    post in the bottom part and the underside of the carrier plate (7 posts and 1 spare).
+    post in the bottom part and the underside of the carrier plate. 6 of the 7 posts in
+    enclosure.CARRIER_SCREWS are under a carrier (3 each); the post at x 45 is not. 2 are spares.
   * homing_spacers.stl: 2 tubes, one under each homing thumb screw, on the pad of the ear. They are
     wider than the 11.8 mm hole of the belt loop, so the loop rests on the top of the tube, under
     the head, at the new belt height, and cannot slide down.
@@ -45,7 +46,7 @@ from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
 LIFT = E.MOTOR_DROP                 # 13 mm: the belt goes back to BELT_CENTRE_Y0, 41 mm from the wall
 HOLE_D = 3.4                        # M3 clearance
 CARRIER_OD = 8.0                    # the posts are 8.2 to 8.9 mm at their top (y 27.3 in bottom.stl)
-CARRIER_COUNT = 8                   # 7 posts (enclosure.CARRIER_SCREWS) and 1 spare
+CARRIER_COUNT = 8                   # 6 carrier screws and 2 spares
 HOMING_OD = 14.0                    # over the 11.8 mm hole of the belt loop; 1.5 mm from the side wall
 HOMING_COUNT = 2
 CHAMFER = 0.4                       # both ends: no elephant foot on the bed side, an easy start on top
