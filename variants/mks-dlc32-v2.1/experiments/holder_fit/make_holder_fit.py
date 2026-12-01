@@ -43,7 +43,7 @@ import pen_lift as P  # noqa: E402
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone  # noqa: E402
 from OCP.gp import gp_Ax2, gp_Dir, gp_Pnt  # noqa: E402
 
-HOLDER_TUBE_D = 20.9                # 0.2 mm per side in the 21.3 mm bore (was 19.6)
+HOLDER_TUBE_D = 21.1                # 0.1 mm per side in the 21.3 mm bore (was 19.6). Plug test 2026-12-01: the 21.1 plug (5 holes) fit best
 PLUG_DS = (20.7, 20.8, 20.9, 21.0, 21.1)   # 0.3 to 0.1 mm per side
 PLUG_H = 10.0
 PLUG_CHAMFER = 0.5                  # both ends: an easy start, and no elephant foot on the bed side
