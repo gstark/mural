@@ -8,6 +8,7 @@ This folder holds the test prints, test rigs, simulations and helper scripts of 
 - `insert_pocket_test/`: 16 bosses with different holes for the M3 heat-set inserts (OpenSCAD), to find the hole that holds an insert upright while the iron pushes it in. `profiles.png` shows the 16 sections. Printed on 2026-11-26: hole D4 worked best, and the build now uses it (see [Heat-set inserts](../README.md#heat-set-inserts)).
 - `hang_sim/`: the [hang simulation](#hang-simulation) (below).
 - `print_check/`: the [print path check](#print-path-check) (below).
+- `calibration_pen/`: a copy of the Crayola broad line marker (barrel 14.67 mm, 115 mm long) with a mm scale on 4 sides of the barrel. The scale gives the distance from the nib tip. The pen prints in one color with 4 dovetail slots. The scale is on 4 flat strips that print beside it, with the marks inlaid in their top 3 layers, so the plate has only 4 filament changes. `make_3mf.py [petg|pla]` builds the plate.
 - `guide_test/`: more shapes for the [OUT channel part](#swappable-out-shapes) of the motor carriers (below).
 
 ## Hang simulation
