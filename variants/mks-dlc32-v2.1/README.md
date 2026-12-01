@@ -48,7 +48,7 @@ This variant does not use the upstream gear and rack. Three printed fits decided
 
 - The **stock horn** of the MG90S is on the servo spline. No printed part touches the spline.
 - The pen holder has a **slot with a roof and a floor**. The horn arm turns in the slot. The roof and the floor each have a round lip at their outer end. The side of the arm pushes the roof lip to lift the pen and the floor lip to lower it. The end of the arm touches nothing.
-- The end of the holder tube is a **cone**, and the bottom of the pen guide has a cone seat. The cone centres the holder only on the stop pad, 0.3 mm above the seat. At pen down (1.8 mm above the seat) and at the clamp position (4.8 mm) the tube end is out of the cone, and it has 0.85 mm of side play (`check/report.txt`).
+- The end of the holder tube is a **cone**, and the bottom of the pen guide has a cone seat. The cone centres the holder only on the stop pad, 0.3 mm above the seat. At pen down (1.8 mm above the seat) and at the insert position (4.8 mm) the tube end is out of the cone, and it has 0.85 mm of side play (`check/report.txt`).
 - The tube is 19.6 mm in the 21.3 mm guide bore. A print error of 0.3 mm on both parts cannot bind it.
 - The slot is 6.9 mm high between the crests of the lips (`SLOT_H`). The arm is 4.4 to 5.6 mm high there, so the holder follows the arm with 1.5 to 2.5 mm of play.
 - The mechanism has no spring.
@@ -114,11 +114,11 @@ So the `mks_dlc32` firmware never pushes into the stop:
 | Position | Degrees above the stop | Holder above its cone seat |
 |---|---|---|
 | Pen down | 6 | 1.8 mm |
-| Clamp (firmware: load) | 34 | 4.8 mm, with the roof lip on the arm |
+| Insert pen (firmware: load) | 34 | 4.8 mm, with the roof lip on the arm |
 | Pen up | 72 | 12.5 mm |
 
-- You clamp the pen at the clamp position, with its tip on the wall. Pen down is 3 mm lower, so it presses the tip 3 mm into the wall. The first value was 0.5 mm. On the first wall drawing (2026-11-30) the pen did not touch the wall in the lower left. The hang model gives a gap of up to 1.0 mm at the pen at the bottom of the drawing area. Where the Mural lies flat, the tip pushes it off the wall, and the pen is a third contact point. The force on the tip is at most the force that holds the Mural on the wall, 0.1 to 0.6 N.
-- After each move, the servo gets no pulses, so it does not hum or heat. There are two exceptions. At the clamp position the servo holds, because you push the holder on the arm. During a drawing the servo holds pen up and pen down until the drawing ends: with no pulses, the bumps of a textured wall pushed the pen back through the gears, and the line became faint. Otherwise the gears of the servo hold the position. The firmware sets the pulse width to 0 for this and keeps the servo attached. A detach and a new attach for each move made the servo go to a wrong angle on the rig.
+- You clamp the pen at the insert position, with its tip on the wall. Pen down is 3 mm lower, so it presses the tip 3 mm into the wall. The first value was 0.5 mm. On the first wall drawing (2026-11-30) the pen did not touch the wall in the lower left. The hang model gives a gap of up to 1.0 mm at the pen at the bottom of the drawing area. Where the Mural lies flat, the tip pushes it off the wall, and the pen is a third contact point. The force on the tip is at most the force that holds the Mural on the wall, 0.1 to 0.6 N.
+- After each move, the servo gets no pulses, so it does not hum or heat. There are two exceptions. At the insert position the servo holds, because the pen pushes the holder on the arm. During a drawing the servo holds pen up and pen down until the drawing ends: with no pulses, the bumps of a textured wall pushed the pen back through the gears, and the line became faint. Otherwise the gears of the servo hold the position. The firmware sets the pulse width to 0 for this and keeps the servo attached. A detach and a new attach for each move made the servo go to a wrong angle on the rig.
 - The bottom part has a **stop pad** under the key of the holder. The key lands on it 0.3 mm above the cone seat, in line with the arm. So a command that goes too low pushes on the pad and cannot tilt the holder.
 
 The main build (`esp32dev`) keeps the angle slider of the gear and rack.
@@ -133,27 +133,35 @@ Do this one time, and again after you take the horn off the shaft. The spline ha
 4. Press **Lower 1°**, and feel the play again. Do this until the play is gone. One degree changes the play by 0.2 mm.
 5. Do not go lower when the play is gone. Press **The holder has no play**. The arm moves up to pen down.
 
-The stop does not need to be exact, because you clamp the pen at the clamp position after it. An error of 2° moves all positions by 0.4 mm. This method is not tested by hand yet. On the rig, a camera fit gave the stop.
+The stop does not need to be exact, because you clamp the pen at the insert position after it. An error of 2° moves all positions by 0.4 mm. This method is not tested by hand yet. On the rig, a camera fit gave the stop.
 
 ### Set the pen
 
-The page can open with the holder, the pen and the horn in any position, and a pen from an earlier set can be clamped too deep. So free the pen before the arm moves.
+The page can open with the holder, the pen and the horn in any position, and a pen from an earlier set can be clamped at any depth. So start with the pen out of the holder. The page shows these steps as an animation.
 
-1. Loosen the bolt. Pull the pen back until its tip is off the wall. With no pen in the holder, skip this step.
-2. Press **Clamp position**. The servo holds this position with power.
-3. Push the pen holder toward the wall until it stops on the arm.
-4. Put the pen in the holder. Push it until its tip touches the wall, and tighten the bolt.
-5. Press **Pen down** and **Pen up** to try it. Pen down presses the tip 3 mm into the wall, so the Mural moves a little off the wall near the pen. Pen up moves the tip 7.7 mm off the wall.
-6. Press **Pen up**, then a corner button: **Top left**, **Top right**, **Bottom left** or **Bottom right** moves the Mural to that corner of the drawing. Try pen down and pen up at each corner. The bottom corners are the hardest: the hang model gives up to 1.0 mm of gap at the pen there. **Raise Mural** and **Lower Mural** move the Mural 100 mm, and **Back to home** moves it home. The board refuses a move when the pen is not up.
-7. Press **The pen is set**.
+1. Loosen the bolt and take the pen out of the holder. Press **Move holder to insert pen**. The servo holds the holder 3 mm above pen down, with power.
+2. Put the pen in from the back. Slide it gently until its tip touches the wall. The pen takes the holder the last 1.5 mm of play onto the arm. Do not push the holder by hand: a hard push turns the servo back, and the holder drops to its lowest point. A pen clamped there is above pen down, and pen down cannot press it on the wall (2026-11-30).
+3. Tighten the bolt.
+4. Press **Pen down** and **Pen up** to try it. Pen down presses the tip 3 mm into the wall, so the Mural moves a little off the wall near the pen. Pen up moves the tip 7.7 mm off the wall.
+5. Press **Pen up**, then a corner button: **Top left**, **Top right**, **Bottom left** or **Bottom right** moves the Mural to that corner of the drawing. Try pen down and pen up at each corner. The bottom corners are the hardest: the hang model gives up to 1.0 mm of gap at the pen there. **Raise Mural** and **Lower Mural** move the Mural 100 mm, and **Back to home** moves it home. The board refuses a move when the pen is not up.
+6. Press **The pen is set**.
 
 After a restart, the pen step offers **The pen is set** at once, because the stop is saved.
 
-In **Tools**, the buttons **Up**, **Clamp** and **Down** move the holder to the same positions.
+In **Tools**, the buttons **Up**, **Insert pen** and **Down** move the holder to the same positions.
+
+### Home and Pen buttons
+
+Beside the **Debug** button, at every step:
+
+- **Home** opens the homing steps (**Where is Mural?**, retract the belts, extend to home) in a modal. After the homing, the page is at the same step as before. ✕ cancels the homing. If a motor moved, Mural no longer knows its position, and the pen and draw steps then go to the belts step. The button is off while Mural draws, before the distance between the nails is set, and on the homing steps.
+- **Pen** opens **Set the pen** in a modal. **The pen is set** saves the pen and lifts it, and the page stays at its step. The tests on the wall need a homed Mural.
+
+The firmware keeps the step that the page shows while **Home** runs (`homingReturn` in `/getState`), so a reload shows the modal again.
 
 ### Check the travel from a terminal
 
-`/setServo` sends a raw angle, with no limit, on the top distance and pen screens. The other 3 routes work when the Mural does not move.
+`/setServo` sends a raw angle, with no limit, on the top distance and pen screens. The other routes work at every step when the Mural does not move. `/penMove` also needs a homed Mural with the pen up.
 
 ```sh
 B=http://mural.local
@@ -161,6 +169,10 @@ curl -X POST -d delta=-1 $B/penJog          # 1 degree toward the wall, answers 
 curl -X POST $B/penStop                     # the holder is at its stop now
 curl -X POST -d position=load $B/penTo      # up, load, down or fit
 curl -X POST -d angle=90 $B/setServo        # raw angle
+curl -X POST -d command=corner -d corner=bl $B/penMove   # raise, lower, home, or corner tl/tr/bl/br
+curl -X POST $B/savePen                     # the pen is set: saves it and lifts it
+curl -X POST $B/startHoming                 # Home button: goes to the belts step and back after homing
+curl -X POST $B/cancelHoming                # back to the step without homing
 ```
 
 With the horn on the tooth of the model, the stop is at about 21° and pen up is at 90°. On the blue test rig the stop is at 26°. Above 90° over the stop, the arm leaves the lips.
@@ -401,7 +413,7 @@ The firmware does not invert either channel (`LEFT_DIR_INVERTED` and `RIGHT_DIR_
 
 ### Pen servo
 
-In Tools, **Up**, **Load** and **Down** move the pen holder, after the stop is found. From a terminal: `curl -X POST -d angle=70 $B/setServo` sends a raw angle. Use a JST-XH plug on the Probe connector. Dupont housings on JST-XH pins sit too high and lose contact: on 2026-11-24 they caused a servo that moved for some commands and not for others. `/setServo` works only on the top distance and pen calibration screens.
+In Tools, **Up**, **Insert pen** and **Down** move the pen holder, after the stop is found. From a terminal: `curl -X POST -d angle=70 $B/setServo` sends a raw angle. Use a JST-XH plug on the Probe connector. Dupont housings on JST-XH pins sit too high and lose contact: on 2026-11-24 they caused a servo that moved for some commands and not for others. `/setServo` works only on the top distance and pen calibration screens.
 
 A smaller angle moves the pen toward the wall. See [Pen mechanism](#pen-mechanism) for the angles and their limits.
 

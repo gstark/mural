@@ -10,17 +10,19 @@ PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Moveme
 
 constexpr double PEN_CAL_STEP_MM = 100.0;
 
-// Commands: raise, lower (PEN_CAL_STEP_MM up or down), home, and corner with the parameter
-// corner = tl, tr, bl or br: a corner of the drawing, so the user can try the pen where the bot
-// hangs least flat. Each answers with the seconds the move takes, or 0 when Mural does not move.
-void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
+void handlePenMove(AsyncWebServerRequest *request, PhaseManager *manager, Pen *pen, Movement *movement,
+                   Display *display) {
     String command = request->arg("command");
     if (command != "raise" && command != "lower" && command != "home" && command != "corner") {
         request->send(400, "text/plain", "Unsupported command");
         return;
     }
 
-    if (movement->isMoving()) {
+    if (!manager->isHomed()) {
+        request->send(409, "text/plain", "Home Mural first");
+        return;
+    }
+    if (movement->isMoving() || manager->isTracing()) {
         request->send(200, "text/plain", "0");
         return;
     }
@@ -74,20 +76,25 @@ void PenCalibrationPhase::setServo(AsyncWebServerRequest *request) {
     request->send(200, "text/plain", "OK");
 }
 
-void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
+bool savePen(AsyncWebServerRequest *request, Pen *pen) {
 #if defined(PEN_HORN_LIFT)
     // The pen-down angle follows from the stop. The saved value only records that the pen is set.
     if (pen->getStop() < 0) {
         request->send(409, "text/plain", "Find the stop of the pen holder first");
-        return;
+        return false;
     }
     pen->setPenDistance(pen->getStop());
 #else
     double angle;
-    if (!numberParam(request, "angle", angle)) return;
+    if (!numberParam(request, "angle", angle)) return false;
     pen->setPenDistance(constrain(int(angle), 0, 180));
 #endif
     pen->requestSlowUp();
+    return true;
+}
+
+void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
+    if (!savePen(request, pen)) return;
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);
 }

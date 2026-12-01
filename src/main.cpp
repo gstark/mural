@@ -18,6 +18,7 @@
 #include "shiftregister.h"
 #include "portalhtml.h"
 #include "phases/phasemanager.h"
+#include "phases/pencalibrationphase.h"
 #include "phases/commandhandlingphase.h"
 #include "debuglog.h"
 #include "library.h"
@@ -367,6 +368,22 @@ void setup()
         }
     });
 #endif
+
+    // The Home and Pen buttons of the web UI, at any step.
+    server.on("/startHoming", HTTP_POST, [](AsyncWebServerRequest *request)
+              { logRequest(request); phaseManager->startHoming(request); });
+
+    server.on("/cancelHoming", HTTP_POST, [](AsyncWebServerRequest *request)
+              { logRequest(request); phaseManager->cancelHoming(request); });
+
+    server.on("/penMove", HTTP_POST, [](AsyncWebServerRequest *request)
+              { logRequest(request); handlePenMove(request, phaseManager, pen, movement, display); });
+
+    server.on("/savePen", HTTP_POST, [](AsyncWebServerRequest *request) {
+        logRequest(request);
+        if (movement->isMoving() || phaseManager->isTracing()) { request->send(409, "text/plain", "Mural is moving"); return; }
+        if (savePen(request, pen)) handleGetState(request);
+    });
 
     server.on("/estepsCalibration", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->estepsCalibration(request); });

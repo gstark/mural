@@ -26,6 +26,12 @@ class PhaseManager {
     // Homing can happen before or after the image upload. These two flags pick the next phase.
     bool homed;
     bool commandsReady;
+    // Homing from the Home button at any step: the phase to go back to after homing, or nullptr.
+    std::atomic<Phase*> homingReturn{nullptr};
+    bool homedBeforeHoming = false;
+    long leftStepsAtHomingStart = 0;
+    long rightStepsAtHomingStart = 0;
+    void enterPhase(Phase* phase);
     public:
     enum PhaseNames {RetractBelts, SetTopDistance, ExtendToHome, PenCalibration, SvgSelect, BeginDrawing};
     PhaseManager(Movement* movement, Pen* pen, Runner* runner, Display* display);
@@ -42,6 +48,13 @@ class PhaseManager {
     // Moves back to an earlier step: "distance", "belts", "drawing" or "pen". Answers with the
     // state, or 400 when the step is not earlier, is not allowed, or the motors are moving.
     void goBack(AsyncWebServerRequest *request);
+    // Home button: saves the step and goes to RetractBelts, where the homing routes work. Homing
+    // then ends with finishHoming(), which goes back to the saved step. Answers with the state.
+    void startHoming(AsyncWebServerRequest *request);
+    // Goes back to the saved step. Mural stays homed only when no motor moved since startHoming().
+    void cancelHoming(AsyncWebServerRequest *request);
+    // The homing phases call it when Mural is at home: the saved step, or the next step.
+    void finishHoming();
     // A chunk of /uploadCommands that failed. The upload callback records it, and the request
     // handler answers with it after the body: one answer for each request.
     void failUpload(int code, const String &message) { uploadErrorCode = code; uploadErrorMessage = message; }

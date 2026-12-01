@@ -32,6 +32,8 @@ export interface BackendState {
   tracing?: boolean
   startedHoming?: boolean
   homed?: boolean
+  /** The Home button runs: the board is at RetractBelts or ExtendToHome, and goes back to this step. */
+  homingReturn?: Phase
   /** A drawing runs. The board then only reports, see drawingStatus.ts. */
   drawing?: boolean
   /** Board-issued ID of the drawing that runs. Absent when no drawing runs. */

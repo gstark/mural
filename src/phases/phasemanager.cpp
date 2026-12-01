@@ -75,6 +75,75 @@ void PhaseManager::setPhase(PhaseNames name) {
     dlog("Phase -> %s (homed=%d, commands=%d)", currentPhase.load()->getName(), homed, commandsReady);
 }
 
+void PhaseManager::enterPhase(Phase* phase) {
+    currentPhase = phase;
+    dlog("Phase -> %s (homed=%d, commands=%d)", phase->getName(), homed, commandsReady);
+}
+
+void PhaseManager::startHoming(AsyncWebServerRequest *request) {
+    Phase *phase = currentPhase.load();
+    if (movement->isMoving() || beginDrawingPhase->isTracing() || pen->isMoving()) {
+        request->send(409, "text/plain", "Wait until Mural stops");
+        return;
+    }
+    if (movement->getTopDistance() <= 0) {
+        request->send(409, "text/plain", "Set the distance between the nails first");
+        return;
+    }
+    // On the homing steps, the step itself does the homing.
+    if (phase != retractBeltsPhase && phase != extendToHomePhase) {
+        if (homingReturn.load() == nullptr) {
+            homingReturn = phase;
+            homedBeforeHoming = homed;
+            const Movement::DebugSnapshot s = movement->debugSnapshot();
+            leftStepsAtHomingStart = s.leftPos;
+            rightStepsAtHomingStart = s.rightPos;
+        }
+        homed = false;
+        pen->requestSlowUp();   // the belts move next: a pen on the wall would draw
+        setPhase(RetractBelts);
+        dlog("Homing from %s", homingReturn.load()->getName());
+    }
+    respondWithState(request);
+}
+
+void PhaseManager::cancelHoming(AsyncWebServerRequest *request) {
+    Phase *back = homingReturn.load();
+    if (back == nullptr) {
+        request->send(409, "text/plain", "No homing to cancel");
+        return;
+    }
+    if (movement->isMoving()) {
+        request->send(409, "text/plain", "Wait until the motors stop");
+        return;
+    }
+    const Movement::DebugSnapshot s = movement->debugSnapshot();
+    const bool moved = s.leftPos != leftStepsAtHomingStart || s.rightPos != rightStepsAtHomingStart ||
+                       movement->hasStartedHoming();
+    homed = homedBeforeHoming && !moved;
+    homingReturn = nullptr;
+    // The pen and drawing steps need the position. Without it, the homing step of the sequence follows.
+    if (!homed && (back == penCalibrationPhase || back == beginDrawingPhase)) {
+        setPhase(RetractBelts);
+    } else {
+        enterPhase(back);
+    }
+    dlog("Homing cancelled (motors moved=%d)", moved);
+    respondWithState(request);
+}
+
+void PhaseManager::finishHoming() {
+    homed = true;
+    Phase *back = homingReturn.exchange(nullptr);
+    // The pen and drawing steps also need the drawing.
+    if (back != nullptr && (commandsReady || (back != penCalibrationPhase && back != beginDrawingPhase))) {
+        enterPhase(back);
+    } else {
+        // Homed before the upload: go back and pick the image. Otherwise on to the pen.
+        setPhase(commandsReady ? PenCalibration : SvgSelect);
+    }
+}
+
 void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     // The runner moves the phase on before it stops, so "drawing" counts only in BeginDrawing:
     // a page must never see the next phase with drawing true.
@@ -111,6 +180,9 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["commandsInRam"] = inRam;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
+    if (Phase *back = homingReturn.load()) {
+        root["homingReturn"] = back->getName();   // the Home button runs: the step to go back to
+    }
     root["drawing"] = drawing;   // the page then shows the drawing status
     if (drawing) {
         root["drawingId"] = drawingId;
@@ -137,6 +209,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
 
 void PhaseManager::reset() {
     homed = false;
+    homingReturn = nullptr;
     commandsReady = false;
     setPhase(PhaseManager::SetTopDistance);
 }
@@ -172,6 +245,7 @@ void PhaseManager::goBack(AsyncWebServerRequest *request) {
         request->send(400, "text/plain", "Cannot go back to that step");
         return;
     }
+    homingReturn = nullptr;
     dlog("Went back to %s", step.c_str());
     respondWithState(request);
 }

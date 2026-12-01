@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
-import { getState, enableMockMode, doneWithPhase, goBack } from './api'
+import { getState, enableMockMode, doneWithPhase, goBack, startHoming } from './api'
 import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
@@ -30,6 +30,8 @@ import { UploadProgressScreen } from './screens/UploadProgressScreen'
 import { BeginDrawingScreen } from './screens/BeginDrawingScreen'
 import { DrawingBeganScreen } from './screens/DrawingBeganScreen'
 import { DebugPanel } from './components/DebugPanel'
+import { HomingModal } from './components/HomingModal'
+import { Sheet } from './components/Sheet'
 import { ConnectionBadge, ConnectionLostOverlay } from './components/ConnectionStatus'
 import {
   getConnectionStatus,
@@ -38,6 +40,15 @@ import {
   useConnectionResync,
   useConnectionStatus,
 } from './connection'
+
+// The step the page shows. While the Home button runs, the board is at a homing step, and the page
+// keeps the step it goes back to; the homing shows in a modal over it.
+function flowPhase(s: BackendState): BackendState['phase'] {
+  return s.homingReturn ?? s.phase
+}
+
+const TOOL_BUTTON =
+  'rounded-full px-3 py-1.5 text-xs font-mono border bg-well border-line text-ink disabled:opacity-40 disabled:cursor-not-allowed'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
@@ -82,7 +93,7 @@ export default function App() {
   function resolvePhase(requested: UiPhase | null): UiPhase {
     if (!backendState) return 'loading'
     if (followedDrawing) return 'DrawingBegan'
-    const entry = entryPhase(backendState.phase, backendState.drawing)
+    const entry = entryPhase(flowPhase(backendState), backendState.drawing)
     // While Mural draws, no other screen of the step can do anything.
     if (backendState.drawing) return entry
     if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
@@ -137,7 +148,7 @@ export default function App() {
   useEffect(() => startConnectionMonitor(), [])
 
   useEffect(() => {
-    boardPhase.current = backendState?.phase ?? null
+    boardPhase.current = backendState ? flowPhase(backendState) : null
   }, [backendState])
 
   useEffect(() => {
@@ -158,7 +169,7 @@ export default function App() {
           followedDrawingRef.current = next
           setFollowedDrawing(next)
         }
-        if (followedDrawingRef.current === null && boardPhase.current !== null && boardPhase.current !== s.phase) {
+        if (followedDrawingRef.current === null && boardPhase.current !== null && boardPhase.current !== flowPhase(s)) {
           handleStateUpdate(s)
         } else {
           // No navigation: a reload keeps its route when the board is still at that step.
@@ -187,7 +198,27 @@ export default function App() {
       setFollowedDrawing(next)
     }
     setBackendState(s)
-    setUiPhase(entryPhase(s.phase, s.drawing))
+    setUiPhase(entryPhase(flowPhase(s), s.drawing))
+  }
+
+  // A state from the Home or Pen modal. The page stays on its screen while the step is the same.
+  function handleModalState(s: BackendState) {
+    if (backendState && flowPhase(s) === flowPhase(backendState)) {
+      stateVersion.current++
+      setBackendState(s)
+    } else {
+      handleStateUpdate(s)
+    }
+  }
+
+  const [penOpen, setPenOpen] = useState(false)
+
+  async function handleHomeButton() {
+    try {
+      handleModalState(await startHoming())
+    } catch (err) {
+      await showAlert(`Homing did not start: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   // Mural is at home after a drawing, and the board is at the drawing step again.
@@ -400,6 +431,7 @@ export default function App() {
           <PenLiftScreen
             penStop={backendState.penStop}
             savedPenDistance={backendState.savedPenDistance}
+            homed={backendState.homed}
             onDone={handleStateUpdate}
           />
         ) : (
@@ -547,9 +579,55 @@ export default function App() {
         >
           Mural
         </a>
-        <DebugPanel />
+        <DebugPanel
+          actions={
+            backendState && (
+              <>
+                <button
+                  onClick={handleHomeButton}
+                  className={TOOL_BUTTON}
+                  disabled={
+                    backendState.drawing ||
+                    backendState.tracing ||
+                    !(backendState.topDistance && backendState.topDistance > 0) ||
+                    backendState.phase === 'RetractBelts' ||
+                    backendState.phase === 'ExtendToHome'
+                  }
+                  title="Home Mural"
+                >
+                  Home
+                </button>
+                {backendState.penMode === 'lift' && (
+                  <button
+                    onClick={() => setPenOpen(true)}
+                    className={TOOL_BUTTON}
+                    disabled={backendState.drawing || backendState.tracing}
+                    title="Set the pen"
+                  >
+                    Pen
+                  </button>
+                )}
+              </>
+            )
+          }
+        />
         {!connectionLost && <ConnectionBadge status={connection} />}
       </div>
+      {backendState?.homingReturn && <HomingModal state={backendState} onState={handleModalState} />}
+      {penOpen && backendState && (
+        <Sheet title="Set the pen" onClose={() => setPenOpen(false)}>
+          <PenLiftScreen
+            penStop={backendState.penStop}
+            savedPenDistance={backendState.savedPenDistance}
+            homed={backendState.homed}
+            modal
+            onDone={(s) => {
+              setPenOpen(false)
+              handleModalState(s)
+            }}
+          />
+        </Sheet>
+      )}
       {connectionLost && <ConnectionLostOverlay />}
     </div>
   )

@@ -299,13 +299,20 @@ export function downloadCommands(
   })
 }
 
-// Motor helpers
-export const raiseBot = (): Promise<number> => post<number>('/command', { command: 'raise' })
-export const lowerBot = (): Promise<number> => post<number>('/command', { command: 'lower' })
-/** Moves Mural to a corner of the drawing (pen step only). Answers with the seconds the move takes. */
+// Pen test moves, at any step with a homed Mural and the pen up. Each answers with the seconds the move takes.
+export const raiseBot = (): Promise<number> => post<number>('/penMove', { command: 'raise' })
+export const lowerBot = (): Promise<number> => post<number>('/penMove', { command: 'lower' })
+/** Moves Mural to a corner of the drawing. */
 export const botToCorner = (corner: DrawingCorner): Promise<number> =>
-  post<number>('/command', { command: 'corner', corner })
-export const botToHome = (): Promise<number> => post<number>('/command', { command: 'home' })
+  post<number>('/penMove', { command: 'corner', corner })
+export const botToHome = (): Promise<number> => post<number>('/penMove', { command: 'home' })
+
+/** Home button: the board saves the step and goes to the homing step. The state has homingReturn. */
+export const startHoming = (): Promise<BackendState> => post('/startHoming')
+/** Back to the saved step. Mural stays homed only when no motor moved. */
+export const cancelHoming = (): Promise<BackendState> => post('/cancelHoming')
+/** Pen button: marks the pen as set and lifts it, with no change of step (horn lift). */
+export const savePen = (): Promise<BackendState> => post('/savePen')
 
 export const leftRetractDown = (speed?: number, options?: MotorCommandOptions) =>
   postMotorCommand('l-ret', speed, options)

@@ -21,8 +21,7 @@ void RetractBeltsPhase::resumeTopDistance(AsyncWebServerRequest *request) {
     }
     dlog("Resuming at home with top distance %d mm", distance);
     movement->resumeTopDistance(distance);
-    manager->setHomed();
-    manager->setPhase(manager->hasCommands() ? PhaseManager::PenCalibration : PhaseManager::SvgSelect);
+    manager->finishHoming();
     manager->respondWithState(request);
 }
 

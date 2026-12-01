@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { getDebug, isMockMode } from '../api'
 import {
   addDebugEntry,
@@ -14,7 +14,8 @@ const POLL_MS = 1000
 // While the drawer is open, polls GET /debug, feeds firmware lines into the shared debug log, and
 // shows the log plus a live motion snapshot. It does not poll while closed: each answer is a WiFi
 // burst on the board, and the board keeps its recent lines, so opening the drawer catches up.
-export function DebugPanel() {
+// actions: more buttons, shown to the left of the Debug button.
+export function DebugPanel({ actions }: { actions?: ReactNode }) {
   const entries = useSyncExternalStore(subscribeDebug, getDebugEntries)
   const [open, setOpen] = useState(false)
   const [fw, setFw] = useState<FirmwareDebug | null>(null)
@@ -68,14 +69,17 @@ export function DebugPanel() {
 
   return (
     <>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className={`fixed bottom-3 right-3 z-40 rounded-full px-3 py-1.5 text-xs font-mono border ${
-          !open || online ? 'bg-well border-line text-ink' : 'bg-caution border-caution text-marker-ink'
-        }`}
-      >
-        {open ? 'Close debug' : 'Debug'}
-      </button>
+      <div className="fixed bottom-3 right-3 z-40 flex items-center gap-2">
+        {actions}
+        <button
+          onClick={() => setOpen((o) => !o)}
+          className={`rounded-full px-3 py-1.5 text-xs font-mono border ${
+            !open || online ? 'bg-well border-line text-ink' : 'bg-caution border-caution text-marker-ink'
+          }`}
+        >
+          {open ? 'Close debug' : 'Debug'}
+        </button>
+      </div>
       {open && (
         <div className="fixed inset-x-0 bottom-0 z-30 h-[45vh] bg-wall/95 border-t border-line flex flex-col font-mono text-xs text-ink">
           <div className="flex flex-wrap gap-x-4 gap-y-1 px-3 py-2 border-b border-line">
