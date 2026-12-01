@@ -73,6 +73,11 @@ uint32_t Runner::start(int speed) {
     return id;
 }
 
+void Runner::showCommand(const char *text) {
+    if (text != commandText) strlcpy(commandText, text, sizeof(commandText));
+    display->showDrawing(getProgress(), commandText);
+}
+
 Task *Runner::homeTask() {
     return new InterpolatingMovementTask(movement, movement->getHomeCoordinates(), speed,
                                          MotionProfile::START_SPEED, MotionProfile::START_SPEED);
@@ -113,6 +118,15 @@ Task *Runner::getNextTask()
     ParsedCommand cmd;
     if (readCommand(cmd))
     {
+        // The number counts from 1. commandIndex is the number of commands that are done.
+        const unsigned long number = (unsigned long)commandIndex + 1;
+        char text[sizeof(commandText)];
+        if (cmd.type == ParsedCommand::Pen) {
+            snprintf(text, sizeof(text), "Command %lu\nPen %s", number, cmd.penUp ? "up" : "down");
+        } else {
+            snprintf(text, sizeof(text), "Command %lu\nMove X%.1f Y%.1f", number, cmd.x, cmd.y);
+        }
+        showCommand(text);
         if (cmd.type == ParsedCommand::Pen)
         {
             lastExitSpeed = MotionProfile::START_SPEED;
@@ -133,6 +147,7 @@ Task *Runner::getNextTask()
         return new InterpolatingMovementTask(movement, targetPosition, speed, entrySpeed, exitSpeed);
     }
     // All commands are done: lift the pen and go home.
+    showCommand("Done\nGoing home");
     commands.reset();
     havePeeked = false;
     returningHome = true;
@@ -153,6 +168,7 @@ void Runner::goHome() {
     havePeeked = false;
     returningHome = true;
     dlog("Drawing stopped at %d%%%s%s", getProgress(), error.isEmpty() ? "" : ": ", error.c_str());
+    showCommand("Stopped\nGoing home");
     // A failed move home throws after currentTask is set, and the catch in run() deletes it.
     currentTask = homeTask();
     currentTask->startRunning();
@@ -202,6 +218,7 @@ void Runner::run()
                 penDownBeforePause = pen->isDown();
                 if (penDownBeforePause) pen->slowUp();
                 dlog("Drawing paused at %d%%", getProgress());
+                display->showDrawing(getProgress(), "Paused");
                 return;
             }
             if (paused && !pauseRequested) {
@@ -212,6 +229,7 @@ void Runner::run()
                 }
                 if (penDownBeforePause) pen->slowDown();
                 dlog("Drawing resumed");
+                showCommand(commandText);
                 return;
             }
             if (paused) {
@@ -234,7 +252,7 @@ void Runner::run()
                     dlog("Drawing progress: %d%% (longest step gap %.1f ms)", newProgress,
                          movement->takeMaxRunGapMicros() / 1000.0);
                     progress = newProgress;
-                    display->showDrawing(progress);
+                    display->showDrawing(progress, commandText);
                 }
             }
             if (!returningHome) {

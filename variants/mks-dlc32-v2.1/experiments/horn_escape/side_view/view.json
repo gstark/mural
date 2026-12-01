@@ -1,0 +1,7 @@
+{
+  "title": "Pen lift against the servo command: bot flat on the desk, 1 degree for each step",
+  "pen_box": [515, 345, 577, 520],
+  "ref_box": [398, 748, 452, 802],
+  "crop": [360, 170, 780, 880],
+  "barrel_px": 72.5
+}

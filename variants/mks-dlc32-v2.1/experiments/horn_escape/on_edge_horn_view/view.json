@@ -1,0 +1,35 @@
+{
+  "title": "Pen lift against the servo command: bot on its edge, 1 degree for each step",
+  "pen_box": [
+    350,
+    295,
+    425,
+    350
+  ],
+  "ref_box": [
+    540,
+    297,
+    590,
+    345
+  ],
+  "crop": [
+    0,
+    230,
+    900,
+    700
+  ],
+  "barrel_px": 127.0,
+  "perspective": {
+    "f_px": 1360,
+    "cx": 540,
+    "p1": [
+      75,
+      9.68
+    ],
+    "p2": [
+      244,
+      8.66
+    ]
+  },
+  "zero_text": "Driven to the bottom by the servo"
+}

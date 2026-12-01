@@ -19,9 +19,36 @@ Display::Display() {
     display->setTextColor(WHITE);
     display->setTextSize(1);
     display->display();
+    lock = xSemaphoreCreateMutex();
+    // Core 0: loop() and the steps run on core 1.
+    xTaskCreatePinnedToCore(drawingTaskLoop, "display", 4096, this, 1, &drawingTask, 0);
+}
+
+void Display::drawingTaskLoop(void *self) {
+    auto *d = static_cast<Display *>(self);
+    char command[sizeof(d->pendingCommand)];
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        xSemaphoreTake(d->lock, portMAX_DELAY);
+        // Another screen that was shown after the notification clears drawingPending.
+        portENTER_CRITICAL(&d->pendingMux);
+        const bool pending = d->drawingPending;
+        const int progress = d->pendingProgress;
+        strlcpy(command, d->pendingCommand, sizeof(command));
+        d->drawingPending = false;
+        portEXIT_CRITICAL(&d->pendingMux);
+        if (pending) d->drawDrawing(progress, command);
+        xSemaphoreGive(d->lock);
+        vTaskDelay(pdMS_TO_TICKS(100));   // at most 10 screens a second; the last one wins
+    }
 }
 
 void Display::drawLines(String lines[], int n) {
+    xSemaphoreTake(lock, portMAX_DELAY);
+    // This screen replaces a drawing screen that the task did not write yet.
+    portENTER_CRITICAL(&pendingMux);
+    drawingPending = false;
+    portEXIT_CRITICAL(&pendingMux);
     display->clearDisplay();
     int16_t x1, y1;
     uint16_t w, h;
@@ -33,6 +60,7 @@ void Display::drawLines(String lines[], int n) {
         display->print(lines[i]);
     }
     display->display();
+    xSemaphoreGive(lock);
 }
 
 void Display::showStarting() {
@@ -82,29 +110,44 @@ void Display::showFormatting() {
     drawLines(lines, 2);
 }
 
-void Display::showDrawing(int progress) {
-   display->clearDisplay();
+void Display::showDrawing(int progress, const char *command) {
+    portENTER_CRITICAL(&pendingMux);
+    pendingProgress = progress;
+    strlcpy(pendingCommand, command, sizeof(pendingCommand));
+    drawingPending = true;
+    portEXIT_CRITICAL(&pendingMux);
+    xTaskNotifyGive(drawingTask);
+}
 
-    const int x = 8;
-    const int y = 8;
-    const int width = SCREEN_WIDTH - 16;
-    const int height = SCREEN_HEIGHT - 16;
+// Top: a progress bar with the percent in it. Bottom: the command that Mural does now.
+void Display::drawDrawing(int progress, const char *command) {
+    display->clearDisplay();
 
-    display->drawRect(x, y, width, height, WHITE);
-
-    int fillWidth = (width - 2) * progress / 100;
+    const int barHeight = 12;
+    display->drawRect(0, 0, SCREEN_WIDTH, barHeight, WHITE);
+    int fillWidth = (SCREEN_WIDTH - 2) * progress / 100;
     if (fillWidth > 0) {
-        display->fillRect(x + 1, y + 1, fillWidth, height - 2, WHITE);
+        display->fillRect(1, 1, fillWidth, barHeight - 2, WHITE);
     }
 
     String label = String(progress) + "%";
     int16_t x1, y1;
     uint16_t w, h;
     display->getTextBounds(label, 0, 0, &x1, &y1, &w, &h);
-    display->setCursor(x + (width - w) / 2, y + (height - h) / 2 - y1);
+    display->setCursor((SCREEN_WIDTH - w) / 2, (barHeight - h) / 2 - y1);
     display->setTextColor(INVERSE);
     display->print(label);
     display->setTextColor(WHITE);
+
+    // Two lines of 21 characters. The command text breaks at its first '\n'.
+    const char *newline = strchr(command, '\n');
+    String first = newline ? String(command).substring(0, newline - command) : String(command);
+    display->setCursor(0, 14);
+    display->print(first);
+    if (newline) {
+        display->setCursor(0, 24);
+        display->print(newline + 1);
+    }
 
     display->display();
 }

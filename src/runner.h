@@ -40,6 +40,9 @@ class Runner {
     Movement::Point targetPosition;
     int progress;
     int speed;
+    // What the OLED shows below the progress bar: the command that Mural does now.
+    char commandText[32] = "";
+    void showCommand(const char *text);
     // The web server sets these, and run() acts on them between two moves.
     std::atomic<bool> pauseRequested{false};
     std::atomic<bool> stopRequested{false};
