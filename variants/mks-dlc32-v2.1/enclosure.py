@@ -2124,6 +2124,7 @@ def main():
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
+    write_stl(pen_lift.printed_horn_set(), os.path.join(STL_OUT, "servo_horns.stl"))
     write_stl(screen_holder_on_bed(), os.path.join(STL_OUT, "screen_holder.stl"))
     write_stl(oled_bezel_on_bed(), os.path.join(STL_OUT, "oled_bezel.stl"))
     write_stl(cable_clip_on_bed(), os.path.join(STL_OUT, "cable_clip.stl"))

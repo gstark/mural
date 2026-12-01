@@ -46,7 +46,7 @@ This variant does not use the upstream gear and rack. Three printed fits decided
 
 ### How it works
 
-- The **stock horn** of the MG90S is on the servo spline. No printed part touches the spline.
+- A **printed horn** is on the servo spline: a round hole that the metal spline cuts its teeth into, held by the horn screw (see [Prepare the horn](#prepare-the-horn)). A stock double-arm horn with one arm cut off also works.
 - The pen holder has a **slot with a roof and a floor**. The horn arm turns in the slot. The roof and the floor each have a round lip at their outer end. The side of the arm pushes the roof lip to lift the pen and the floor lip to lower it. The end of the arm touches nothing.
 - The end of the holder tube is a **cone**, and the bottom of the pen guide has a cone seat. The cone centres the holder only on the stop pad, 0.3 mm above the seat. At pen down (1.8 mm above the seat) and at the insert position (4.8 mm) the tube end is out of the cone, and it has 0.85 mm of side play (`check/report.txt`).
 - The tube is 19.6 mm in the 21.3 mm guide bore. A print error of 0.3 mm on both parts cannot bind it.
@@ -63,12 +63,27 @@ The pictures show a cut through the horn arm, seen along the wall from above. Th
 
 | Part | Notes |
 |---|---|
-| Horn of the MG90S, with its screw | From the servo bag. The model uses a horn that is 15.0 mm from the shaft centre to the arm end, 4.0 mm wide at the end and 2.15 mm thick. Measure yours. For another size, change the `HORN_*` values in `pen_lift.py` and build again. |
+| `output/stl/servo_horns.stl` and the horn screw | 6 printed horns, one for each hole size. You keep the one that fits (see [Prepare the horn](#prepare-the-horn)). The horn screw comes from the servo bag. A stock double-arm horn with one arm cut off also works. |
 | `output/stl/pen_holder.stl` | It replaces the upstream `pen` part. The upstream `Spur Gear (20 teeth)` is not used. |
 
 ### Prepare the horn
 
-A double-arm horn must lose one arm: at pen up, the second arm would hit the bottom plate. Cut it off flush with the round hub, with side cutters.
+The plate has 6 printed horns. Each has the arm of the model (15.0 mm from the shaft centre to the arm end, 4.0 mm wide at the end, 2.15 mm thick) and the height of the stock horn (4.85 mm, toothed hole 2.16 mm deep). The hole is round: the metal spline of the MG90S cuts its own teeth into it. The horns differ only in the hole size. The grooves on the hub, opposite the arm, give the size:
+
+| Grooves | 1 | 2 | 3 | 4 | 5 | 6 |
+|---|---|---|---|---|---|---|
+| Hole (mm, as modelled) | 4.4 | 4.5 | 4.6 | 4.7 | 4.8 | 4.9 |
+
+The spline of an MG90S is 4.8 to 4.9 mm over the teeth, and it differs between batches by up to 0.2 mm. A printed hole comes out about 0.1 to 0.2 mm small. A PETG horn on an MG90S fitted best at 4.6 mm in another project.
+
+1. Start at 3 grooves (4.6 mm). Push the horn onto the shaft by hand. It must go on with firm pressure and not turn on the shaft. If it does not go on, try the next larger hole. If it goes on easily or turns, try the next smaller hole.
+2. Keep the horn that fits, and take it off again for [Fit the servo, the horn and the pen holder](#fit-the-servo-the-horn-and-the-pen-holder). The teeth it cut stay in the hole.
+3. A metal-gear servo cuts cleaner teeth when the shaft is warm: hold a soldering iron near the shaft (not on it) for a few seconds before the first push.
+4. Always fit the horn screw. It holds the horn on the shaft.
+
+These are the first printed horns, and the wall test is not done yet. If no printed horn fits, use the stock **double-arm horn** with one arm cut off flush with the hub: at pen up, the second arm would hit the bottom plate. Do not use the single-arm half horn.
+
+The half horn has the same hub height, arm thickness and arm width at the lips, but its arm is 17.5 mm long, not 15.4 mm. With the half horn fitted (wall test, 2026-11-30), pen down worked every time, but pen up was erratic: a full lift, a part lift, or no lift at all. The arm turned with no stall buzz, so it slid past the roof lip. The stroke was about 5 mm, and the lift stopped at 66° above the stop. With the double-arm horn on the same bot, the lift was linear to the end of the slot (88° above the stop), and 5 of 5 down and up cycles reached the same two positions within about 0.2 mm. After a horn change, find the stop again: on that bot it moved from 41° to 25°.
 
 ### Fit the servo, the horn and the pen holder
 
@@ -80,7 +95,7 @@ The exact tooth of the horn on the shaft is not important. The firmware finds th
 2. Connect the servo (see [Wiring](#wiring)) and power the board. In the web UI, open the **Pen** step and press **Horn fitting position**. The servo goes to 45°.
 3. Put the arm of the horn into the slot of the key, and put the pen holder into the pen guide from above, with its key toward the servo.
 4. Push the holder down to its stop, toward the wall.
-5. Push the horn onto the shaft at the tooth that fits. Do not turn the shaft.
+5. Push the horn onto the shaft. For a stock horn, use the tooth that fits. Do not turn the shaft.
 6. Put in the horn screw through the hole in the top rim of the bottom part. The hole is in line with the servo shaft.
 7. Do [Find the stop](#find-the-stop).
 

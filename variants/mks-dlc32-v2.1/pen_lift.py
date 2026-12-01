@@ -45,7 +45,7 @@ from OCP.BRepAdaptor import BRepAdaptor_Curve  # noqa: E402
 from OCP.BRepAlgoAPI import BRepAlgoAPI_Section  # noqa: E402
 from OCP.BRepBuilderAPI import (BRepBuilderAPI_MakeFace, BRepBuilderAPI_MakePolygon,  # noqa: E402
                                 BRepBuilderAPI_Transform)
-from OCP.BRepPrimAPI import BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism  # noqa: E402
+from OCP.BRepPrimAPI import BRepPrimAPI_MakeCone, BRepPrimAPI_MakeCylinder, BRepPrimAPI_MakePrism  # noqa: E402
 from OCP.GCPnts import GCPnts_QuasiUniformDeflection  # noqa: E402
 from OCP.TopAbs import TopAbs_EDGE  # noqa: E402
 from OCP.TopExp import TopExp_Explorer  # noqa: E402
@@ -98,21 +98,41 @@ SWITCH_LIFT = 6.5                   # the switch closes near this lift. At 6.5 t
 # 2.6 mm thick, back face of the ear to the outer face of the arm 15.4 mm with the horn fully on the
 # shaft. So the outer face of the arm is 12.8 mm from the ear face that rests on the posts
 # (E.EAR_FACE_Z). Photo with a 30.0 mm scale: arm 4.0 mm wide at the end, 5.0 mm at 4 mm from the
-# axis; the arm is at the outer end of the hub, and the hub sticks out 1.5 mm toward the servo.
+# axis; the arm is at the outer end of the hub.
+# Calipers on the stock half horn (2026-11-30): the hub is 4.85 mm from its toothed face to the arm
+# face (H), and the toothed hole is 2.16 mm deep (D), so the shaft end rests on a floor 2.69 mm thick.
+# The double-arm horn has the same height (photo with a ruler). The earlier value, arm + 1.5 mm, was
+# from a photo.
 HORN_TIP_R = 15.0                   # shaft axis to the end of the arm
 HORN_TIP_W = 4.0                    # arm width at the end (the end is round)
 HORN_HUB_W = 5.6                    # arm width at the axis, from the taper (5.0 at 4 mm from the axis)
 HORN_ARM_T = 2.15                   # arm thickness
-HORN_HUB_D = 7.0
-HORN_HUB_H = HORN_ARM_T + 1.5
+HORN_HUB_D = 8.0                    # the printed horn (PRINTED_HORN_*). The stock hub is 6.5 mm.
+HORN_HUB_H = 4.85                   # toothed face to the arm face (H)
+HORN_BORE_DEPTH = 2.16              # depth of the toothed hole (D)
 HORN_ARM_Z0 = E.EAR_FACE_Z - 12.8   # -102.9: outer face of the arm and of the hub
 HORN_HUB_Z1 = HORN_ARM_Z0 + HORN_HUB_H   # hub face on the servo side
 HORN_SCREW = (5.0, 1.5)             # head diameter and height, past the hub (not measured)
 HORN_RC = HORN_TIP_R - HORN_TIP_W / 2   # axis to the centre of the round end
 ARM_Z = (HORN_ARM_Z0, HORN_ARM_Z0 + HORN_ARM_T)
 # The real servo has a round gear boss around the shaft that is longer than the upstream servo model
-# (which ends at z -97.65). From the MG90S drawing: about 11.8 mm diameter, to 8.4 mm from the ear face.
-SERVO_BOSS = (6.0, -98.6, -97.6)    # radius, z0, z1: added to the servo for the checks
+# (which ends at z -97.65). From the MG90S drawing: about 11.8 mm diameter, to 8.4 mm from the ear
+# face, z -98.5. But the stock horn turns freely with its hub face at HORN_HUB_Z1 (-98.05), so the boss
+# ends at least that far from the horn. The check uses 0.3 mm short of the hub face.
+SERVO_BOSS = (6.0, HORN_HUB_Z1 + 0.3, -97.6)    # radius, z0, z1: added to the servo for the checks
+
+# --- Printed horn ----------------------------------------------------------------------------------
+# The build prints its own horn, in place of a stock double-arm horn with one arm cut off: the stock
+# half horn has a 17.5 mm arm, and with it pen up was erratic (2026-11-30, see README). The printed
+# horn has the arm of the model (HORN_*), the height of the stock horn, and a round hole that the
+# metal spline of the MG90S cuts its teeth into when the horn is pressed on. The stock horn screw
+# holds it. The spline size is not measured, so the plate has one horn for each hole in
+# PRINTED_HORN_BORES; the user keeps the one that presses on firmly. Grooves on the hub, opposite the
+# arm, count the hole: 1 groove for the first.
+PRINTED_HORN_BORES = (4.4, 4.5, 4.6, 4.7, 4.8, 4.9)
+PRINTED_HORN_SCREW_D = 2.3          # through the floor, for the stock horn screw (M2)
+PRINTED_HORN_LEAD_IN = 0.4          # 45 degree chamfer at the mouth of the hole
+PRINTED_HORN_GROOVE = (0.6, 0.4)    # width, depth of the count grooves
 
 # --- Holder ----------------------------------------------------------------------------------------
 TUBE_R = 9.8                        # 19.6 mm in the 21.3 mm bore
@@ -309,6 +329,43 @@ def horn(theta):
     t = gp_Trsf()
     t.SetRotation(gp_Ax1(gp_Pnt(SERVO_X, SERVO_Y, 0), gp_Dir(0, 0, 1)), -math.radians(theta))
     return BRepBuilderAPI_Transform(E.fuse_many([hub, screw, arm, end]), t, True).Shape()
+
+
+def printed_horn(bore_d, grooves):
+    """The printed horn as it prints: arm face on the bed (z 0), hub axis at the origin, arm along +x."""
+    hub = E.zcyl(0, 0, HORN_HUB_D / 2, 0, HORN_HUB_H)
+    arm = prism([(0, -HORN_HUB_W / 2), (HORN_RC, -HORN_TIP_W / 2), (HORN_RC, HORN_TIP_W / 2), (0, HORN_HUB_W / 2)],
+                "z", 0, HORN_ARM_T)
+    end = E.zcyl(HORN_RC, 0, HORN_TIP_W / 2, 0, HORN_ARM_T)
+    floor = HORN_HUB_H - HORN_BORE_DEPTH
+    lead = PRINTED_HORN_LEAD_IN
+    cuts = [E.zcyl(0, 0, bore_d / 2, floor, HORN_HUB_H + 1),
+            BRepPrimAPI_MakeCone(gp_Ax2(gp_Pnt(0, 0, HORN_HUB_H - lead), gp_Dir(0, 0, 1)),
+                                 bore_d / 2, bore_d / 2 + lead + 0.5, lead + 0.5).Shape(),
+            E.zcyl(0, 0, PRINTED_HORN_SCREW_D / 2, -1, floor + 1)]
+    w, depth = PRINTED_HORN_GROOVE
+    r = HORN_HUB_D / 2
+    for i in range(grooves):
+        # vertical grooves on the far side of the hub, above the arm, 1.2 mm apart
+        a = math.radians(180 + (i - (grooves - 1) / 2) * math.degrees(1.2 / r))
+        g = E.box(-w / 2, -depth, HORN_ARM_T + 0.4, w / 2, depth, HORN_HUB_H + 1)
+        t = gp_Trsf()
+        t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(0, 0, 1)), a - math.pi / 2)
+        g = BRepBuilderAPI_Transform(E.translate(g, 0, r), t, True).Shape()
+        cuts.append(g)
+    return one_solid(E.cut(E.fuse_many([hub, arm, end]), E.fuse_many(cuts)), f"printed horn {bore_d}")
+
+
+def printed_horn_set():
+    """All printed horns, 2 rows of 3, on the bed with the min corner at the origin."""
+    gap = 3.0
+    pitch_x = HORN_HUB_D / 2 + HORN_TIP_R + gap
+    pitch_y = HORN_HUB_D + gap
+    horns = [E.translate(printed_horn(d, i + 1), (i % 3) * pitch_x, (i // 3) * pitch_y)
+             for i, d in enumerate(PRINTED_HORN_BORES)]
+    s = E.compound(horns)
+    x0, y0, z0, *_ = E.bbox(s)
+    return E.translate(s, -x0, -y0, -z0)
 
 
 # --- Parts -----------------------------------------------------------------------------------------

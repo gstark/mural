@@ -16,12 +16,13 @@ project settings (printer, process, filaments) are in bambu_project_settings.con
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
 The build has no cover. The new bottom, pen holder, motor carriers, belt guides, belt loops, servo
-clamp, screen holder, OLED bezel and cable clip come from output/stl/. The upstream plates in STLs/ are only read:
+clamp, screen holder, OLED bezel, cable clip and printed servo horns come from output/stl/. The upstream plates in STLs/ are only read:
 they give each part its bed face. Bambu Studio stores each mesh in its own axes, and the plate item
 holds the rotation onto the bed. The new parts use the same axes as the upstream part they replace
 (the STEP axes for the bottom and the carriers), so they take its rotation. The pen holder is the
-exception: its STL already stands on the bed (ON_BED). The build has no spur gear: the stock
-servo horn drives the pen holder.
+exception: its STL already stands on the bed (ON_BED). The build has no spur gear: a printed servo
+horn drives the pen holder. The plate has one horn for each hole size; the user keeps the one that
+presses onto the spline firmly.
 """
 
 import json
@@ -89,6 +90,8 @@ NEW_PARTS = [
     ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (90.70, 10.00)),
     ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 10.00)),
     ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 10.00)),
+    # behind the servo clamp: one printed servo horn for each hole size (pen_lift.PRINTED_HORN_BORES)
+    ("Servo horns - DLC32 V2.1.stl", os.path.join(STL, "servo_horns.stl"), (120.00, 41.00)),
 ]
 
 # Part name: (turn about Z in degrees, bed position of the bounding-box min corner in mm), after
