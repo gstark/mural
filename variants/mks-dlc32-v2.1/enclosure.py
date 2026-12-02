@@ -470,58 +470,22 @@ PULLEY_Y = (17.3, 31.3)
 # The guides hang under the plate, so the carrier prints with the top of its plate on the bed and
 # needs no supports.
 
-# Swappable channels (2026-11-29). The tunnel of the slack strand (IN: a new belt goes in there) and
-# the channel of the strand to the hook (OUT) are 2 separate printed parts on each carrier. The
-# carrier keeps its plate, the bosses of the 2 bearings, the shoe and its post. So a channel shape
-# can change with a print of one small part. experiments/guide_test has more OUT shapes, with the
-# design of the council of 2026-11-29: a tongue between the flanges of the pulley. Only a part that
-# goes on after the pulley can reach inside the radius of the flanges.
-#   * Each part lies with its flat face on the plate, on 2 round collars with a heat-set insert,
-#     and has 2 M3 x 8 screws from the guide side. It has a round counterbore on its first collar
-#     and a slot on the second, along the line between them, so it goes back to the same place.
-#   * GUIDE_MOUNTS are (u, v) from the axis of the right motor: u along x and v along z. Each is
-#     outside the pocket of the motor boss (r 11.15), so the plate is 6 mm thick there, and
-#     GUIDE_PAD_R and the room of a bolt head (8.6 mm) or more from the motor bolts. In the bottom
-#     part each pad is CLEARANCE_MIN or more from the blocks of the carrier screw posts and from
-#     the walls. On the first test carrier the IN mount was at (23.9, 13.2), 0.5 mm inside a block.
-#   * The second OUT mount is above the first one, between a post block and the rib behind the
-#     post of the shoe. The rib cuts a corner off its pad, 0.6 mm from the counterbore. Below the
-#     first one there is no place for it: at (-22.5, -20.8) the pad is 3.8 mm inside a post block,
-#     and at (-24.0, -12.0), the mount of the parts printed on 2026-11-29, the pad is in the way
-#     of the pen holder at pen up on the right side (5.8 mm3), with the motor bolt on its other side.
-#   * A part adds only a roof of GUIDE_ROOF_T over its channel, where the plate was, and its pads.
-#     The belt slots of the bottom part end at the height of the roof too (BELT_SLOT_Y).
+# Channels in one piece with the carrier (2026-12-01). From 2026-11-29 to 2026-12-01 the tunnel of
+# the slack strand (IN) and the channel of the strand to the hook (OUT) were separate printed parts,
+# each on 2 collars with M3 heat-set inserts and 2 M3 x 8 screws, so a channel shape could change
+# with a print of one small part. The shapes of the build worked well (fan exit, 2026-11-30), so the
+# carrier is one piece again, with those shapes: each channel and its roof are fused to the plate.
+# The inside of a channel is as in the separate parts, so a channel keeps the roof of GUIDE_ROOF_T
+# below the plate. The belt slots of the bottom part end at the height of the roof too (BELT_SLOT_Y).
+# experiments/guide_test needs the separate parts: it runs at commit 4cbeb2c.
 CARRIER_PLATE_UNDER_Y = CARRIER_PLATE_TOP_Y - 3.0   # the face of the plate on the guide side
-GUIDE_MOUNTS = {
-    "in": [(23.4, 11.9), (14.0, -5.5)],             # one on each side of the tunnel
-    "out": [(-14.5, -6.9), (-18.4, 7.0)],           # both on the back side of the hook channel: the plate ends on the teeth side
-}
-GUIDE_STRIPS = {                                    # pads from the mounts to the walls, as (u0, u1, v0, v1)
-    "in": [(18.2, 28.6, 8.0, 11.9), (8.8, 19.2, -5.5, 2.0)],
-    "out": [(-14.5, -8.5, -12.1, -1.7), (-21.0, -16.0, -6.9, 7.0)],
-}
-GUIDE_ROOFS = {                                     # (u0, u1, v0, v1)
+GUIDE_ROOFS = {                                     # (u0, u1, v0, v1) from the axis of the right motor: u along x, v along z
     "in": (7.0, TUNNEL_X[1] - MOTOR_XZ[0], 3.44, 6.74),
     "out": (-7.6, -3.7, HOOK_OUTER_WALL[1] - MOTOR_XZ[1], -7.0),
 }
-GUIDE_COLLAR_R = IDLER_BOSS_R                       # 3.5, as the bosses of the bearings
-GUIDE_COLLAR_H = 1.2
-GUIDE_COLLAR_CHAMFER = 0.3
-GUIDE_FIT = 0.1                                     # radial room between a collar and its counterbore
-GUIDE_SLOT = 0.5                                    # the slot is this much longer each way
-# The counterbore is this much deeper than the collar: 2 layers. Its ceiling is a bridge, and one of
-# its lines can have a free end (print path check). A line that hangs down by one layer then does
-# not touch the collar, so the part still lies flat on the plate.
-GUIDE_BORE_ROOM = 0.4
-GUIDE_BORE_CHAMFER = 0.3                            # at the bed face of the part, for the first layer
-GUIDE_PAD_T = 4.0                                   # an M3 x 8 screw then ends 0.2 mm before the end of the insert pocket
-# The wall around a counterbore. With 1.0 mm, the chamfer left 0.6 mm on the bed, and the slicer
-# left parts of that ring out: the second layer was in the air there (print path check).
-GUIDE_PAD_R = GUIDE_COLLAR_R + GUIDE_FIT + 1.6
-GUIDE_SCREW_HOLE_R = 1.7
-GUIDE_SCREW_HEAD = (2.9, 3.2)                       # radius and height of the head of an M3 socket screw, for the checks
 GUIDE_ROOF_T = 0.8                                  # 4 layers
-GUIDE_PAD_ROOM = 0.4                                # the pads stay this far from the bearings, the bosses and the bolt heads
+GUIDE_ROOF_ROOM = 0.4                               # a roof stays this far from the bearings, the bosses and the bolt heads
+M3_SCREW_HEAD = (2.9, 3.2)                          # radius and height of the head of an M3 socket screw, for the checks
 
 # Longer base: the plane and the added length. The plane is at the top of the servo (z -69.3),
 # 1 mm below the upper corner pads. Only the plate crosses it. Before this, the servo was 4.8 mm
@@ -1150,103 +1114,35 @@ def belt_guide_parts():
     return out
 
 
-def guide_mounts():
-    return [m for kind in ("in", "out") for m in GUIDE_MOUNTS[kind]]
-
-
-def guide_collar(u, v):
-    """The collar of a mount on the plate of the right carrier. It goes 1 mm into the plate."""
-    x, z = guide_uv(u, v)
-    c, face = GUIDE_COLLAR_CHAMFER, CARRIER_PLATE_UNDER_Y - GUIDE_COLLAR_H
-    return fuse_many([ycyl(x, z, GUIDE_COLLAR_R, face + c - 0.01, CARRIER_PLATE_UNDER_Y + 1.0),
-                      ycone(x, z, GUIDE_COLLAR_R - c, GUIDE_COLLAR_R, face, face + c)])
-
-
 def guide_keepout():
-    """Where a pad or a roof of a channel part must not be: the hole for the pulley, the bearings,
-    their bosses, the rib behind the post of the shoe and the heads of the motor bolts."""
+    """Where a roof of a channel must not be: the hole for the pulley, the bearings, their bosses,
+    the rib behind the post of the shoe and the heads of the motor bolts."""
     lo, hi = GUIDE_Y0 - 5.0, CARRIER_PLATE_UNDER_Y + 1.0
-    parts = [ycyl(*MOTOR_XZ, PULLEY_WALL_R, lo, hi), post_rib(lo, hi, GUIDE_PAD_ROOM)]
+    parts = [ycyl(*MOTOR_XZ, PULLEY_WALL_R, lo, hi), post_rib(lo, hi, GUIDE_ROOF_ROOM)]
     for x, z in IDLERS:
-        parts.append(ycyl(x, z, IDLER_R + IDLER_GAP, lo, IDLER_Y[1] + GUIDE_PAD_ROOM))
-        parts.append(ycyl(x, z, IDLER_BOSS_R + GUIDE_PAD_ROOM, lo, hi))
+        parts.append(ycyl(x, z, IDLER_R + IDLER_GAP, lo, IDLER_Y[1] + GUIDE_ROOF_ROOM))
+        parts.append(ycyl(x, z, IDLER_BOSS_R + GUIDE_ROOF_ROOM, lo, hi))
     parts += [ycyl(x, z, MOTOR_BOLT_HEAD[0] + 0.1, lo, hi) for x, z in MOTOR_BOLTS]
     return fuse_many(parts)
 
 
-def guide_bore(u, v, ax, az, slot=0.0):
-    """The counterbore for a collar and the hole for the screw, as one tool. (ax, az) is the unit
-    vector along the line between the 2 mounts. With slot, the bore and the hole are longer by slot
-    each way along that line.
-
-    The part prints with this face on the bed, so the end of the counterbore is a ceiling with the
-    screw hole in it. As for a carrier screw seat (CARRIER_SCREW_BRIDGE_HALF), the ceiling starts
-    with a slot of one layer and then a rectangle of one layer, so every line is a straight bridge.
-    The slot ends 0.4 mm inside the bore, as the slot of a carrier screw seat does: a slot through
-    the whole bore gave a bridge line with a free end (print path check)."""
-    under = CARRIER_PLATE_UNDER_Y
-    r, c = GUIDE_COLLAR_R + GUIDE_FIT, GUIDE_BORE_CHAMFER
-    y0, y_end = under - GUIDE_COLLAR_H - GUIDE_BORE_ROOM, under - GUIDE_PAD_T - 1.0
-    px, pz = -az, ax                                                    # across the line
-    ends = [guide_uv(u + s * slot * ax, v + s * slot * az) for s in ((-1, 1) if slot else (0,))]
-
-    def rect(half_along, half_across, ya, yb):
-        pts = [guide_uv(u + a * half_along * ax + b * half_across * px, v + a * half_along * az + b * half_across * pz)
-               for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
-        return yprism(pts, ya, yb)
-
-    def obround(radius, ya, yb):
-        parts = [ycyl(x, z, radius, ya, yb) for x, z in ends]
-        if slot:
-            parts.append(rect(slot, radius, ya, yb))
-        return fuse_many(parts)
-
-    h = CARRIER_SCREW_BRIDGE_HALF
-    steps = fuse_many([rect(r + slot - 0.4, h, y0 - PRINT_LAYER, y0 + 0.05),
-                       rect(h + slot, h, y0 - 2 * PRINT_LAYER, y0 + 0.05)])
-    mouth = fuse_many([ycone(x, z, r, r + c + 0.01, under - c, under + 0.01) for x, z in ends])
-    return fuse_many([obround(r, y0, under + 0.01), mouth, obround(GUIDE_SCREW_HOLE_R, y_end, y0 + 0.05), steps])
-
-
-def guide_module(kind, channel):
-    """A channel part for the right carrier ("in" or "out"): the channel solid below the plate, a
-    roof over the channel, the pads, and the bores for the 2 mounts. The first mount has the round
-    bore. The channel is a solid of belt_guide_parts(), or another shape in the same axes."""
-    under = CARRIER_PLATE_UNDER_Y
-    (u0, v0), (u1, v1) = GUIDE_MOUNTS[kind]
-    walls = common(channel, box(-BIG, -BIG, -BIG, BIG, under, BIG))
-    pads = [ycyl(*guide_uv(u, v), GUIDE_PAD_R, under - GUIDE_PAD_T, under) for u, v in GUIDE_MOUNTS[kind]]
-    for a0, a1, b0, b1 in GUIDE_STRIPS[kind]:
-        (x0, z0), (x1, z1) = guide_uv(a0, b0), guide_uv(a1, b1)
-        pads.append(box(x0, under - GUIDE_PAD_T, z0, x1, under, z1))
+def guide_channel(kind, channel):
+    """A channel of the right carrier ("in" or "out") with its roof of GUIDE_ROOF_T under the plate.
+    The channel is a solid of belt_guide_parts(), or another shape in the same axes."""
     a0, a1, b0, b1 = GUIDE_ROOFS[kind]
     (x0, z0), (x1, z1) = guide_uv(a0, b0), guide_uv(a1, b1)
-    pads.append(box(x0, under - GUIDE_ROOF_T, z0, x1, under, z1))
-    added = cut(fuse_many(pads), guide_keepout())
-    n = np.hypot(u1 - u0, v1 - v0)
-    ax, az = (u1 - u0) / n, (v1 - v0) / n
-    holes = fuse_many([guide_bore(u0, v0, ax, az), guide_bore(u1, v1, ax, az, GUIDE_SLOT)])
-    parts = [p for p in solids(cut(fuse_many([walls, added]), holes)) if volume(p) > 0.5]
+    roof = cut(box(x0, CARRIER_PLATE_UNDER_Y - GUIDE_ROOF_T, z0, x1, CARRIER_PLATE_UNDER_Y + 0.5, z1), guide_keepout())
+    parts = [p for p in solids(fuse_many([channel, roof])) if volume(p) > 0.5]
     if len(parts) != 1:
-        raise SystemExit(f"{kind} channel part: {len(parts)} solids")
+        raise SystemExit(f"{kind} channel: {len(parts)} solids")
     return parts[0]
 
 
-def guide_screw_heads(kind):
-    """The heads of the 2 screws of a channel part of the right carrier, for the checks."""
-    r, h = GUIDE_SCREW_HEAD
-    y1 = CARRIER_PLATE_UNDER_Y - GUIDE_PAD_T
-    return compound([ycyl(*guide_uv(u, v), r, y1 - h, y1) for u, v in GUIDE_MOUNTS[kind]])
-
-
-def guide_on_bed(s):
-    """Turn a channel part so that its plate face lies on the bed (z = 0), with the walls up, and
-    its bounding box starts at x 0 and y 0."""
-    t = gp_Trsf()
-    t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), -np.pi / 2)     # (x, y, z) -> (x, z, -y)
-    s = BRepBuilderAPI_Transform(s, t, True).Shape()
-    b = bbox(s)
-    return translate(s, -b[0], -b[1], CARRIER_PLATE_UNDER_Y)
+def carrier_guides():
+    """The guide solids of the right carrier, in the order that make_carrier() fuses them: the core
+    (largest first), then the IN and OUT channels with their roofs."""
+    parts = belt_guide_parts()
+    return parts["core"] + [guide_channel(kind, parts[kind]) for kind in ("in", "out")]
 
 
 def guide_room(mirror):
@@ -1522,7 +1418,7 @@ def plug_paths():
 
 def screw_heads():
     """The heads of the 2 bezel screws and of the clip screw, for the checks."""
-    r, h = GUIDE_SCREW_HEAD
+    r, h = M3_SCREW_HEAD
     top = oled_bezel_y() + OLED_BEZEL_T
     px, pz = CABLE_CLIP_POST_XZ
     clip_top = DC_JACK[1] + CABLE_CLIP_SLIT / 2 + CABLE_CLIP_TAB
@@ -1565,11 +1461,10 @@ def servo_clamp_on_bed():
     return translate(s, -b[0], -b[1], -b[2])
 
 
-def make_carrier(carrier, core):
+def make_carrier(carrier, guides):
     """The upstream right motor carrier for the lower motor, in the upstream STEP axes: the plate,
     thicker by CARRIER_PLATE_EXTRA and with a pocket for the boss of the motor, nothing above it,
-    and under it the core of the belt guides (belt_guide_parts) and the collars for the 2 channel
-    parts. The left carrier is the mirror image (make_carriers)."""
+    and under it the belt guides (carrier_guides). The left carrier is the mirror image (make_carriers)."""
     c = shorten(carrier, 1, CARRIER_PLATE_TOP_Y + 1.0, MOTOR_DROP)
     plate = cut(c, box(-BIG, CARRIER_PLATE_TOP_Y, -BIG, BIG, BIG, BIG))        # no posts: the motor lies on the plate
     top, under = CARRIER_PLATE_TOP_Y + CARRIER_PLATE_EXTRA, CARRIER_PLATE_UNDER_Y
@@ -1610,7 +1505,7 @@ def make_carrier(carrier, core):
     # all the solids, the left carrier did not end when the bearings are less than 10.67 mm from the
     # motor axis (more than 20 minutes; one at a time takes 0.1 s).
     c = plate
-    for guide in core:
+    for guide in guides:
         c = fuse_many([c, guide])
     # The pocket is cut after the guides are on. The guides go GUIDE_INTO_PLATE into the plate, and
     # fused after this cut they filled the bridge steps again with slivers 0.2 mm wide.
@@ -1627,19 +1522,6 @@ def make_carrier(carrier, core):
     # A fuse can give one solid and still lose the plate: the guides alone are much smaller.
     if volume(parts[0]) < 0.9 * volume(plate):
         raise SystemExit(f"motor carrier: {volume(parts[0]):.0f} mm3, less than its plate ({volume(plate):.0f} mm3)")
-    # The collars of the channel parts go on after the cut of the pocket, one at a time. As more
-    # solids of the guides, before the cut, the fuse left them as separate solids (2026-11-29).
-    c = parts[0]
-    for u, v in guide_mounts():
-        fused = [p for p in solids(fuse_many([c, guide_collar(u, v)])) if volume(p) > 1.0]
-        if len(fused) != 1:
-            raise SystemExit(f"motor carrier: {len(fused)} solids with the collar at ({u}, {v})")
-        c = fused[0]
-    # The insert pockets of the mounts end INSERT_DEPTH from the face of the collar: 1.8 mm below the motor.
-    c = cut(c, fuse_many([insert_pocket(*guide_uv(u, v), under - GUIDE_COLLAR_H, +1) for u, v in guide_mounts()]))
-    parts = [p for p in solids(c) if volume(p) > 1.0]
-    if len(parts) != 1:
-        raise SystemExit(f"motor carrier: {len(parts)} solids with the inserts of the channel parts")
     return parts[0]
 
 
@@ -1651,7 +1533,7 @@ def _mass(s):
     return p.Mass(), np.array([c.X(), c.Y(), c.Z()])
 
 
-def make_carriers(left_carrier, right_carrier, core):
+def make_carriers(left_carrier, right_carrier, guides):
     """{"left_motor_carrier", "right_motor_carrier"}. The left carrier is the mirror image of the
     right one about CARRIER_MIRROR_X: make_carrier() on the upstream left carrier, with the mirror
     image of the core, failed in the cut of the boss pocket (2026-11-29). So this stops if the
@@ -1659,18 +1541,14 @@ def make_carriers(left_carrier, right_carrier, core):
     (lv, lc), (rv, rc) = _mass(left_carrier), _mass(mirror_x(right_carrier))
     if abs(lv - rv) > 0.5 or np.abs(lc - rc).max() > 0.005:
         raise SystemExit(f"the upstream left carrier is not the mirror image of the right one: {lv:.1f} and {rv:.1f} mm3, centres {lc} and {rc}")
-    right = make_carrier(right_carrier, core)
+    right = make_carrier(right_carrier, guides)
     return {"left_motor_carrier": mirror_x(right), "right_motor_carrier": right}
 
 
 def carrier_assemblies(others):
-    """[left, right]: each motor carrier with its 2 channel parts, as one compound, for checks and
-    pictures of the parts around the carriers."""
-    parts = belt_guide_parts()
-    carriers = make_carriers(*find_carriers(others), parts["core"])
-    modules = [guide_module(kind, parts[kind]) for kind in ("in", "out")]
-    return [compound([carriers["left_motor_carrier"]] + [mirror_x(m) for m in modules]),
-            compound([carriers["right_motor_carrier"]] + modules)]
+    """[left, right]: the motor carriers, for checks and pictures of the parts around them."""
+    carriers = make_carriers(*find_carriers(others), carrier_guides())
+    return [carriers["left_motor_carrier"], carriers["right_motor_carrier"]]
 
 
 def is_pulley_spacer(s):
@@ -2046,18 +1924,7 @@ def main():
     clashes += check({OLED_PLUG_NAME: oled_plug}, plug_paths())     # the plug of the OLED hangs between the plug paths
 
     left_carrier, right_carrier = find_carriers(others)
-    guide_parts = belt_guide_parts()
-    new_carriers = make_carriers(left_carrier, right_carrier, guide_parts["core"])
-    # The channel parts of both carriers and the heads of their screws, in the upstream STEP axes.
-    channel_parts, channel_screws = {}, {}
-    for kind in ("in", "out"):
-        part, heads = guide_module(kind, guide_parts[kind]), guide_screw_heads(kind)
-        for side, place in (("left", mirror_x), ("right", lambda s: s)):
-            channel_parts[f"{side}_belt_guide_{kind}"] = place(part)
-            channel_screws[f"{side} screws of the belt guide {kind}"] = place(heads)
-    screw_end = CARRIER_PLATE_UNDER_Y - GUIDE_PAD_T + 8.0
-    if screw_end > CARRIER_PLATE_UNDER_Y - GUIDE_COLLAR_H + INSERT_DEPTH:
-        raise SystemExit("an M3 x 8 screw of a belt guide is longer than its insert pocket")
+    new_carriers = make_carriers(left_carrier, right_carrier, carrier_guides())
     motor_parts = [x for x, m in zip(others, motor_mask) if m]
     # The shoe uses PULLEY_Y. Stop if the pulley of the model is not there. The STEP has a pulley
     # only on the right motor.
@@ -2100,27 +1967,12 @@ def main():
     under = box(-BIG, -BIG, -BIG, BIG, CARRIER_PLATE_UNDER_Y - 0.05, BIG)
     guides = {"left belt guides": common(new_carriers["left_motor_carrier"], under),
               "right belt guides": common(new_carriers["right_motor_carrier"], under)}
-    guides.update({name.replace("_", " "): part for name, part in channel_parts.items()})
     bearings = {"left idler bearings": idlers(True), "right idler bearings": idlers(False)}
-    hanging = dict(guides, **channel_screws, **bearings)
+    hanging = dict(guides, **bearings)
     clashes += check(hanging, dict(motor_targets, **{"pen switch": pen_lift.switch_parts()[0]}))
     clashes += check(guides, moving)
-    clashes += check(channel_screws, moving)
-    # A channel part lies on its carrier and is 0.4 mm from the bearings (IDLER_GAP), so only an
-    # overlap counts here: with its carrier, with the bearings, and with the other part of its side.
-    for side in ("left", "right"):
-        mine = {name.replace("_", " "): part for name, part in channel_parts.items() if name.startswith(side)}
-        others_here = {f"{side} motor carrier": new_carriers[f"{side}_motor_carrier"], f"{side} idler bearings": bearings[f"{side} idler bearings"]}
-        names = list(mine)
-        for i, name in enumerate(names):
-            for tname, t in list(others_here.items()) + [(n, mine[n]) for n in names[i + 1:]]:
-                ov = volume(common(mine[name], t))
-                if ov > 1e-3:
-                    clashes.append(Clash(name, tname, ov, 0.0, "overlap"))
     for name, c in new_carriers.items():
         write_stl(carrier_in_plate_axes(c), os.path.join(STL_OUT, f"{name}.stl"))
-    for name, part in channel_parts.items():
-        write_stl(guide_on_bed(part), os.path.join(STL_OUT, f"{name}.stl"))
 
     write_stl(new_bottom, os.path.join(STL_OUT, "bottom.stl"))
     write_stl(pen_lift.upright(holder), os.path.join(STL_OUT, "pen_holder.stl"))
@@ -2148,8 +2000,7 @@ def main():
         f"board holes (x,z): {[(round(x,1), round(z,1)) for x, z in board_holes()]}",
         f"drivers in sockets: {', '.join(USED_SOCKETS)}",
         "idler bearings: %.2f mm from the motor axis, %.2f mm to the back of the belt" % (abs(IDLER_DIST), IDLER_BELT_GAP),
-        "belt guides: the tunnel (in) and the hook channel (out) are separate parts, each on 2 collars with M3 inserts and M3 x 8 screws; mounts from the right motor axis: in %s, out %s" % (
-            GUIDE_MOUNTS["in"], GUIDE_MOUNTS["out"]),
+        "belt guides: the tunnel (in) and the hook channel (out) are one piece with the carrier, each with a roof of %.1f mm under the plate" % GUIDE_ROOF_T,
         "motor: face on the carrier plate (%.1f mm thick), boss in a pocket of %.1f x %.1f mm; M3 x 8 motor bolts" % (
             3.0 + CARRIER_PLATE_EXTRA, 2 * BOSS_POCKET[0], BOSS_POCKET[1]),
         "pulley: on the boss of the motor in the model, 1.0 mm from it on the print (necessary, less than 1.3 mm); shoe y %.1f to %.1f, %.1f mm from the flange and %.1f mm from the hub" % (

@@ -15,7 +15,7 @@ the layout. Every part prints with filament slot FILAMENT_SLOT, so the plate nee
 project settings (printer, process, filaments) are in bambu_project_settings.config, saved from
 Bambu Studio; PRINT_SETTINGS changes some of them.
 
-The build has no cover. The new bottom, pen holder, motor carriers, belt guides, belt loops, servo
+The build has no cover. The new bottom, pen holder, motor carriers, belt loops, servo
 clamp, screen holder, OLED bezel, cable clip and printed servo horns come from output/stl/. The upstream plates in STLs/ are only read:
 they give each part its bed face. Bambu Studio stores each mesh in its own axes, and the plate item
 holds the rotation onto the bed. The new parts use the same axes as the upstream part they replace
@@ -83,11 +83,7 @@ NEW_PARTS = [
     # the left strip, from the back, below the 2 motor carriers
     ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (5.00, 107.40)),
     ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (50.50, 107.40)),
-    ("Left belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_out.stl"), (5.00, 63.50)),
-    ("Right belt guide OUT - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_out.stl"), (30.60, 63.50)),
     # the front strip, from the left, after the pen holder
-    ("Left belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "left_belt_guide_in.stl"), (63.00, 10.00)),
-    ("Right belt guide IN - DLC32 V2.1.stl", os.path.join(STL, "right_belt_guide_in.stl"), (90.70, 10.00)),
     ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 10.00)),
     ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 10.00)),
     # behind the servo clamp: one printed servo horn for each hole size (pen_lift.PRINTED_HORN_BORES)

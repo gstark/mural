@@ -136,7 +136,7 @@ The test card (`experiments/test_card/`, a 240 × 180 mm drawing to judge the li
 
 ## Swappable OUT shapes
 
-`guide_test/` holds OUT channel parts with other shapes, for a carrier of the build. The build has [swappable channels](../README.md#motors-closer-to-the-wall): take the OUT part of the build off and put one of these on.
+`guide_test/` holds OUT channel parts with other shapes, for the carriers with swappable channels (2026-11-29 to 2026-12-01). The carriers of the build are one piece again (see **Channels in one piece** in [Motors closer to the wall](../README.md#motors-closer-to-the-wall)), so these parts do not fit them, and `guide_test.py` runs only at commit 4cbeb2c.
 
 - `guide_test.py` makes the parts with the code of `enclosure.py` (`guide_module`) and checks them against the pulley, the bearings, the bolt heads and the carrier. `make_guide_test_3mf.py` puts them on one plate for each side.
 - The shapes: `no_floor`, `fin_ramp`, `fin_ramp_no_floor`, `tongue`, `tall` and `fin_ramp_tall`. The docstring of the script says what each one is for.

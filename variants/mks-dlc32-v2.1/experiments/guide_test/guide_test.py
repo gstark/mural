@@ -8,6 +8,9 @@
 # ///
 """More shapes for the OUT channel part (the hook channel) of the motor carriers.
 
+This script runs only at commit 4cbeb2c. After it, the carriers are one piece again and enclosure.py
+has no swappable channel parts (guide_module and the mounts).
+
 The build has swappable belt guides (enclosure.py, "Swappable channels"): each motor carrier keeps
 its plate, the bosses of the 2 bearings, the shoe and its post, and the tunnel of the slack strand
 (IN) and the hook channel (OUT) are separate parts on 2 collars with 2 M3 x 8 screws. This script
