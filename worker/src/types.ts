@@ -20,6 +20,14 @@ export type InfilledPath = {
     originalPath: paper.PathItem,
 }
 
+import type { RasterFieldOpts } from './rasterField';
+import type { SpiralOptions } from './spiral';
+import type { HatchOptions } from './hatch';
+import type { EdgeOptions } from './edges';
+import type { ContourOptions } from './contours';
+
+export type RasterStyleOptions = SpiralOptions | HatchOptions | EdgeOptions | ContourOptions;
+
 export type InfillDensity = 0 | 1 | 2 | 3 | 4;
 export const InfillDensities: InfillDensity[] = [0, 1, 2, 3, 4];
 
@@ -59,6 +67,8 @@ export namespace RequestTypes {
         gamma: number,
         angle: number,
         continuousPath: boolean,
+        /** amplitude: darker is a taller zig-zag. frequency: darker is more zig-zags of a fixed height. */
+        modulation: 'amplitude' | 'frequency',
         /** Lift the pen over the background: transparent pixels, and runs of nearly white ones. */
         liftOnBackground: boolean,
         /** Bounding box of the actual image content within the canvas (mm).
@@ -67,6 +77,18 @@ export namespace RequestTypes {
         imageTop: number,
         imageRight: number,
         imageBottom: number,
+    }
+
+    /** The photo styles that make strokes: spiral, hatching, edges and contours. */
+    export type RenderRasterStyleRequest = {
+        type: 'renderRasterStyle',
+        imageData: ImageData,
+        widthMm: number,
+        heightMm: number,
+        homeX: number,
+        homeY: number,
+        tone: RasterFieldOpts,
+        options: RasterStyleOptions,
     }
 
     export type RenderFiniteCurveRequest = {

@@ -1,9 +1,7 @@
 import { Command, RequestTypes, updateStatusFn } from './types';
-import { trimCommands } from './trimmer';
-import { dedupeCommands } from './deduplicator';
-import { measureDistance } from './measurer';
-import { renderCommandsToSvgJson, RESULT_STEP } from './toSvgJson';
+import { RESULT_STEP } from './toSvgJson';
 import { createRasterField } from './rasterField';
+import { finishCommands, RenderOutput, WHITE_DARKNESS } from './strokes';
 
 /**
  * Clip parametric line P(t) = (ox + t*dx, oy + t*dy) to the rectangle
@@ -44,21 +42,32 @@ export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP];
 // ~1 mm pen to show, yet the pen still moved up and down every millimetre to draw it.
 // White is tested on the source image, before the tone settings: contrast -60 made that same
 // background darkness 0.17, and it got a zig-zag again.
-const WHITE_DARKNESS = 0.06;        // source darkness at or below this is white
 const MIN_ZIGZAG_MM = 0.3;          // a smaller displacement is drawn flat
 // With liftOnBackground, a run of white samples lifts the pen only when it is at least this many
 // samples (1 mm each) long, or at an end of the scan line. Sunlit skin has short white spots, and
 // a lift for each one would cost many lifts and leave dashes in a face.
-const MIN_LIFT_RUN = 5;
+export const MIN_LIFT_RUN = 5;
 
-type ScanPoint = { x: number; y: number; flat: boolean; white: boolean };
+// Frequency modulation keeps the zig-zag height fixed and packs the zig-zags closer in dark areas.
+// The wavelength goes from FM_MAX_WAVELENGTH_MM (light) to FM_MIN_WAVELENGTH_MM (black) on a log
+// scale. The minimum is the same 2 mm wavelength that amplitude modulation always uses.
+const FM_MIN_WAVELENGTH_MM = 2;
+const FM_MAX_WAVELENGTH_MM = 30;
+const FM_STEP_MM = 0.25;
+const FM_MIN_DARKNESS = 0.05;      // lighter samples get a flat line
+
+export function fmWavelength(darkness: number): number {
+    return FM_MAX_WAVELENGTH_MM * Math.pow(FM_MIN_WAVELENGTH_MM / FM_MAX_WAVELENGTH_MM, darkness);
+}
+
+export type ScanPoint = { x: number; y: number; flat: boolean; white: boolean };
 
 /**
  * Splits a scan line where the pen lifts: at every transparent sample, and over each run of white
  * samples that is MIN_LIFT_RUN or longer or that touches an end of the line. Shorter white runs
  * stay in the line, drawn flat. Pieces of 1 point are dropped: they would be dots.
  */
-function splitOnBackground(points: ScanPoint[], alphas: number[]): ScanPoint[][] {
+export function splitOnBackground(points: ScanPoint[], alphas: number[]): ScanPoint[][] {
     const segments: ScanPoint[][] = [];
     let current: ScanPoint[] = [];
     const isBackground = (i: number) => alphas[i] === 0 || points[i].white;
@@ -81,15 +90,16 @@ function splitOnBackground(points: ScanPoint[], alphas: number[]): ScanPoint[][]
 }
 
 /** Drops the inner points of each run of flat points, so a flat run is one straight move. */
-function dropFlatInterior(seg: ScanPoint[]): ScanPoint[] {
+export function dropFlatInterior(seg: ScanPoint[]): ScanPoint[] {
     return seg.filter((p, i) => !(p.flat && i > 0 && i < seg.length - 1 && seg[i - 1].flat && seg[i + 1].flat));
 }
 
 export function renderRasterZigZag(
     request: RequestTypes.RenderRasterZigZagRequest,
     updateStatus: updateStatusFn,
-): { commands: string[]; svgJson: string; distance: number; drawDistance: number; penLiftCount: number } {
-    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnBackground, imageLeft, imageTop, imageRight, imageBottom } = request;
+): RenderOutput {
+    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnBackground, modulation, imageLeft, imageTop, imageRight, imageBottom } = request;
+    const fm = modulation === 'frequency';
 
     updateStatus('Sampling image');
     const field = createRasterField(imageData, widthMm, heightMm, { brightness, contrast, blackPoint, whitePoint, gamma });
@@ -143,17 +153,39 @@ export function renderRasterZigZag(
 
         const alphas: number[] = [];
 
-        // AM-only: fixed 1 mm steps, triangle wave.
-        const numSamples = Math.ceil(tMax - tMin) + 1;
+        // Amplitude modulation: 1 mm steps, a peak at each step, its height set by the darkness.
+        // Frequency modulation: FM_STEP_MM steps, peaks of fixed height, one each time the phase
+        // passes a half wave. Only the peaks and the flat samples become points.
+        const step = fm ? FM_STEP_MM : 1;
+        const numSamples = Math.ceil((tMax - tMin) / step) + 1;
+        let halfWaves = 0;
+        let previousFlat = true;
         for (let j = 0; j < numSamples; j++) {
-            const t = Math.min(tMin + j, tMax);
+            const t = Math.min(tMin + j * step, tMax);
             const x_mm = ox + t * lineDx;
             const y_mm = oy + t * lineDy;
             const { darkness, white, alpha } = samplePixel(x_mm, y_mm);
+            let flat: boolean;
+            let displacement: number;
+            if (fm) {
+                flat = white || darkness < FM_MIN_DARKNESS;
+                if (flat) {
+                    displacement = 0;
+                } else {
+                    const before = Math.floor(halfWaves);
+                    halfWaves += step / (fmWavelength(darkness) / 2);
+                    const after = Math.floor(halfWaves);
+                    if (previousFlat || j === numSamples - 1) displacement = 0;
+                    else if (after !== before) displacement = (after % 2 === 0 ? 1 : -1) * amplitude;
+                    else { previousFlat = false; continue; }
+                }
+                previousFlat = flat;
+            } else {
+                const sign = j % 2 === 0 ? 1 : -1;
+                flat = white || darkness * amplitude < MIN_ZIGZAG_MM;
+                displacement = flat ? 0 : sign * darkness * amplitude;
+            }
             alphas.push(alpha);
-            const sign = j % 2 === 0 ? 1 : -1;
-            const flat = white || darkness * amplitude < MIN_ZIGZAG_MM;
-            const displacement = flat ? 0 : sign * darkness * amplitude;
             const rawX = x_mm + displacement * perpDx;
             const rawY = y_mm + displacement * perpDy;
             rawPoints.push({ x: rawX, y: rawY });
@@ -217,27 +249,5 @@ export function renderRasterZigZag(
     }
 
     rawCommands.push('p0');
-
-
-    const trimmed = trimCommands(rawCommands);
-    const deduped = dedupeCommands(trimmed);
-
-    deduped.unshift(`h${heightMm}`);
-    const distances = measureDistance(deduped);
-    const totalDistance = +distances.totalDistance.toFixed(1);
-    deduped.unshift(`d${totalDistance}`);
-
-    const commandStrings = deduped.map((c) =>
-        typeof c === 'string' ? c : `${c.x} ${c.y}`,
-    );
-
-    const svgJson = renderCommandsToSvgJson(commandStrings, widthMm, heightMm, updateStatus);
-
-    return {
-        commands: commandStrings,
-        svgJson,
-        distance: totalDistance,
-        drawDistance: +distances.drawDistance.toFixed(1),
-        penLiftCount: distances.penLiftCount,
-    };
+    return finishCommands(rawCommands, widthMm, heightMm, updateStatus);
 }

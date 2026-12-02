@@ -3,11 +3,13 @@ import { renderSvgJsonToCommands } from "./toCommands";
 import { vectorizeImageData } from './vectorizer';
 import { renderRasterZigZag } from './zigzag';
 import { renderFiniteCurve } from './finiteCurve';
+import { RASTER_STYLE_STEPS, renderRasterStyle } from './rasterStyles';
 import { svgSteps } from "./toCommands";
 import { RESULT_STEP } from "./toSvgJson";
 import { ZIGZAG_STEPS } from './zigzag';
 import { FINITE_CURVE_STEPS } from './finiteCurve';
 import { InfillDensities, RequestTypes, updateStatusFn } from "./types";
+import { RenderOutput } from "./strokes";
 
 // A step that counts its work reports it this often, at most. [ms]
 const PROGRESS_INTERVAL_MS = 100;
@@ -38,6 +40,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
         renderZigZag(e.data);
     } else if (isRenderFiniteCurveRequest(e.data)) {
         await renderFiniteCurveRequest(e.data);
+    } else if (isRenderRasterStyleRequest(e.data)) {
+        postResult(renderRasterStyle(e.data, progressReporter(RASTER_STYLE_STEPS)));
     } else {
         throw new Error("Bad request");
     }
@@ -90,8 +94,7 @@ function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
 }
 
 
-function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
-    const result = renderRasterZigZag(request, progressReporter(ZIGZAG_STEPS));
+function postResult(result: RenderOutput) {
     self.postMessage({
         type: "renderer",
         payload: {
@@ -104,18 +107,12 @@ function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
     });
 }
 
+function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
+    postResult(renderRasterZigZag(request, progressReporter(ZIGZAG_STEPS)));
+}
+
 async function renderFiniteCurveRequest(request: RequestTypes.RenderFiniteCurveRequest) {
-    const result = await renderFiniteCurve(request, progressReporter(FINITE_CURVE_STEPS));
-    self.postMessage({
-        type: "renderer",
-        payload: {
-            commands: result.commands,
-            svgJson: result.svgJson,
-            distance: result.distance,
-            drawDistance: result.drawDistance,
-            penLiftCount: result.penLiftCount,
-        }
-    });
+    postResult(await renderFiniteCurve(request, progressReporter(FINITE_CURVE_STEPS)));
 }
 
 function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRasterZigZagRequest {
@@ -133,6 +130,7 @@ function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRaster
         && typeof obj.gamma === 'number'
         && typeof obj.angle === 'number'
         && typeof obj.continuousPath === 'boolean'
+        && (obj.modulation === 'amplitude' || obj.modulation === 'frequency')
         && typeof obj.imageLeft === 'number'
         && typeof obj.imageTop === 'number'
         && typeof obj.imageRight === 'number'
@@ -149,6 +147,27 @@ function isRenderFiniteCurveRequest(obj: any): obj is RequestTypes.RenderFiniteC
         && typeof obj.contrast === 'number'
         && typeof obj.whiteCutoff === 'number'
         && typeof obj.invert === 'boolean';
+}
+
+const RASTER_STYLES = ['spiral', 'hatch', 'edges', 'contours'];
+
+function isRenderRasterStyleRequest(obj: any): obj is RequestTypes.RenderRasterStyleRequest {
+    const numbersIn = (o: any, keys: string[]) => keys.every((k) => typeof o?.[k] === 'number');
+    if (!(typeof obj === 'object' && obj !== null && obj.type === 'renderRasterStyle'
+        && numbersIn(obj, ['widthMm', 'heightMm', 'homeX', 'homeY'])
+        && numbersIn(obj.tone, ['brightness', 'contrast', 'blackPoint', 'whitePoint', 'gamma'])
+        && typeof obj.options === 'object' && obj.options !== null
+        && RASTER_STYLES.includes(obj.options.style))) {
+        return false;
+    }
+    const o = obj.options;
+    switch (o.style) {
+        case 'spiral': return numbersIn(o, ['spacing', 'amplitude', 'centerX', 'centerY']) && typeof o.autoCenter === 'boolean';
+        case 'hatch': return numbersIn(o, ['spacing', 'layers', 'joinGap']);
+        case 'edges': return numbersIn(o, ['edgeThreshold', 'edgeSmoothing', 'minEdgeLength', 'spacing', 'layers', 'joinGap']);
+        case 'contours': return numbersIn(o, ['levels', 'smoothing', 'minLength']);
+    }
+    return false;
 }
 
 function isRenderSvgRequest(obj: any): obj is RequestTypes.RenderSVGRequest {

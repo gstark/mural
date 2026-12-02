@@ -119,12 +119,17 @@ import { pathTracingRenderer } from './pathTracing'
 import { outlineTraceRenderer } from './outlineTrace'
 import { rasterZigZagRenderer } from './rasterZigZag'
 import { finiteCurveRenderer } from './finiteCurve'
+import { spiralRenderer, hatchRenderer, edgesRenderer, contoursRenderer } from './rasterStyles'
 
 export const RENDERERS: RendererDefinition[] = [
   pathTracingRenderer,
   outlineTraceRenderer,
   rasterZigZagRenderer,
   finiteCurveRenderer,
+  spiralRenderer,
+  hatchRenderer,
+  edgesRenderer,
+  contoursRenderer,
 ]
 
 export function getRenderersByInputType(type: 'svg' | 'raster'): RendererDefinition[] {

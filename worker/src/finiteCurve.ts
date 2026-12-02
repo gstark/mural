@@ -1,8 +1,6 @@
 import { Command, RequestTypes, updateStatusFn } from './types';
-import { trimCommands } from './trimmer';
-import { dedupeCommands } from './deduplicator';
-import { measureDistance } from './measurer';
-import { renderCommandsToSvgJson, RESULT_STEP } from './toSvgJson';
+import { RESULT_STEP } from './toSvgJson';
+import { finishCommands, RenderOutput } from './strokes';
 
 declare const importScripts: (url: string) => void;
 
@@ -145,7 +143,7 @@ export const FINITE_CURVE_STEPS = [
 export async function renderFiniteCurve(
     request: RequestTypes.RenderFiniteCurveRequest,
     updateStatus: updateStatusFn,
-): Promise<{ commands: string[]; svgJson: string; distance: number; drawDistance: number; penLiftCount: number }> {
+): Promise<RenderOutput> {
     const { imageData, widthMm, heightMm, homeX, homeY, resolution, contrast, whiteCutoff, invert } = request;
 
     updateStatus('Loading engine');
@@ -200,27 +198,7 @@ export async function renderFiniteCurve(
             rawCommands.push('p0');
         }
 
-        const trimmed = trimCommands(rawCommands);
-        const deduped = dedupeCommands(trimmed);
-
-        deduped.unshift(`h${heightMm}`);
-        const distances = measureDistance(deduped);
-        const totalDistance = +distances.totalDistance.toFixed(1);
-        deduped.unshift(`d${totalDistance}`);
-
-        const commandStrings = deduped.map((c) =>
-            typeof c === 'string' ? c : `${c.x} ${c.y}`,
-        );
-
-        const svgJson = renderCommandsToSvgJson(commandStrings, widthMm, heightMm, updateStatus);
-
-        return {
-            commands: commandStrings,
-            svgJson,
-            distance: totalDistance,
-            drawDistance: +distances.drawDistance.toFixed(1),
-            penLiftCount: distances.penLiftCount,
-        };
+        return finishCommands(rawCommands, widthMm, heightMm, updateStatus);
     } finally {
         oneLine.delete?.();
     }
