@@ -37,6 +37,9 @@ interface Palette {
   ink: string
   muted: string
   marker: string
+  paper: string
+  drawn: string
+  belt: string
 }
 
 function readPalette(): Palette {
@@ -51,6 +54,9 @@ function readPalette(): Palette {
     ink: c('ink'),
     muted: c('muted'),
     marker: c('marker'),
+    paper: c('paper'),
+    drawn: c('drawn'),
+    belt: c('belt'),
   }
 }
 
@@ -529,8 +535,8 @@ function useScene(
 
     if (tl && pose) {
       const g = tl.geometry
-      // Drawing area
-      ctx.fillStyle = p.plaster
+      // Drawing area: white paper in both themes
+      ctx.fillStyle = p.paper
       ctx.fillRect(g.offsetX, g.offsetY, g.width, tl.height)
       ctx.strokeStyle = p.line
       ctx.lineWidth = 1.5 * px
@@ -553,7 +559,7 @@ function useScene(
       // Ink
       const layer = ink.current
       if (layer) {
-        updateInk(layer, tl, pose, penWidthMm, p.ink)
+        updateInk(layer, tl, pose, penWidthMm, p.drawn)
         ctx.drawImage(layer.canvas, g.offsetX + layer.ox, g.offsetY + layer.oy, layer.canvas.width / layer.ppm, layer.canvas.height / layer.ppm)
       }
 
@@ -574,7 +580,7 @@ function useScene(
 
       // Belts, from the tangent points to the nails
       const t = tangentPoints(g, bx, by, pose.gamma)
-      ctx.strokeStyle = p.ink
+      ctx.strokeStyle = p.belt
       ctx.lineWidth = Math.max(1.25 * px, 1.5)
       ctx.beginPath()
       ctx.moveTo(0, 0)

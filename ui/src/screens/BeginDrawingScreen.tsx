@@ -13,11 +13,13 @@ interface Props {
   state: BackendState
   /** The commands that this page sent to Mural. null after a reload: the board keeps them only on its SD card. */
   commands: string[] | null
+  /** True while the drawing is saved to the library. Mural refuses the save while it draws. */
+  librarySaving: boolean
   onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
 
-export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props) {
+export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, onReset }: Props) {
   const [busy, setBusy] = useState(false)
   const [tracing, setTracing] = useState(state.tracing === true)
   const [simulating, setSimulating] = useState(false)
@@ -124,8 +126,14 @@ export function BeginDrawingScreen({ state, commands, onBegin, onReset }: Props)
           <span>Tracing the drawing frame with the pen up…</span>
         </div>
       )}
-      <Button onClick={handleBegin} disabled={controlsDisabled}>
-        {busy ? 'Starting…' : 'Start drawing'}
+      {librarySaving && (
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+          <span>Saving the drawing to the library…</span>
+        </div>
+      )}
+      <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
+        {busy ? 'Starting…' : librarySaving ? 'Saving to the library…' : 'Start drawing'}
       </Button>
       <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
         {tracing ? 'Tracing frame…' : 'Trace frame (pen up)'}

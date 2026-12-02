@@ -42,7 +42,9 @@ export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP];
 // Nearly white areas get a flat line, not a zig-zag. A photo background is rarely pure white
 // (a cut-out portrait measured darkness 0.04), and the zig-zag it gave was too small for the
 // ~1 mm pen to show, yet the pen still moved up and down every millimetre to draw it.
-const WHITE_DARKNESS = 0.06;        // darkness at or below this is white
+// White is tested on the source image, before the tone settings: contrast -60 made that same
+// background darkness 0.17, and it got a zig-zag again.
+const WHITE_DARKNESS = 0.06;        // source darkness at or below this is white
 const MIN_ZIGZAG_MM = 0.3;          // a smaller displacement is drawn flat
 // With liftOnBackground, a run of white samples lifts the pen only when it is at least this many
 // samples (1 mm each) long, or at an end of the scan line. Sunlit skin has short white spots, and
@@ -133,8 +135,9 @@ export function renderRasterZigZag(
         const rawPoints: { x: number; y: number }[] = []; // unclamped, used for boundary trimming
 
         // 1 mm footprint = the sample step, so each sample averages the ink area it covers.
-        const samplePixel = (x_mm: number, y_mm: number): { darkness: number; alpha: number } => ({
+        const samplePixel = (x_mm: number, y_mm: number): { darkness: number; white: boolean; alpha: number } => ({
             darkness: field.darknessAt(x_mm, y_mm, 1),
+            white: field.sourceDarknessAt(x_mm, y_mm, 1) <= WHITE_DARKNESS,
             alpha: field.alphaAt(x_mm, y_mm),
         });
 
@@ -146,10 +149,9 @@ export function renderRasterZigZag(
             const t = Math.min(tMin + j, tMax);
             const x_mm = ox + t * lineDx;
             const y_mm = oy + t * lineDy;
-            const { darkness, alpha } = samplePixel(x_mm, y_mm);
+            const { darkness, white, alpha } = samplePixel(x_mm, y_mm);
             alphas.push(alpha);
             const sign = j % 2 === 0 ? 1 : -1;
-            const white = darkness <= WHITE_DARKNESS;
             const flat = white || darkness * amplitude < MIN_ZIGZAG_MM;
             const displacement = flat ? 0 : sign * darkness * amplitude;
             const rawX = x_mm + displacement * perpDx;

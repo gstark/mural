@@ -26,6 +26,10 @@
   --caution: 200 54 29;         /* #C8361D */
   --ok: 31 122 77;              /* #1F7A4D */
   --warn: 166 101 0;            /* #A66500 */
+  /* The drawing as it comes out: black pen on white paper, in both themes. */
+  --paper: 255 255 255;
+  --drawn: 20 20 20;            /* #141414 */
+  --belt: 217 115 13;           /* #D9730D amber: stands out on the wall and on the paper */
   color-scheme: light;
 }
 
@@ -45,6 +49,7 @@
     --caution: 240 116 92;
     --ok: 92 194 143;
     --warn: 230 170 80;
+    --belt: 245 165 36;         /* #F5A524 */
     color-scheme: dark;
   }
 }

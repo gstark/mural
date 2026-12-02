@@ -63,6 +63,9 @@ export default function App() {
   const renderedLines = useMemo(() => renderedCommands?.split('\n') ?? null, [renderedCommands])
   // Drawing library: the save request from the preview, and whether the image came from the library
   const [libraryRequest, setLibraryRequest] = useState<LibrarySaveRequest | null>(null)
+  // True while the library save runs. Mural writes nothing to the library while it draws, so the
+  // drawing must not start before the save ends.
+  const [librarySaving, setLibrarySaving] = useState(false)
   // The saved drawing that is open, the one whose settings are being edited, and whether
   // "Draw it" sends the drawing without the editor
   const [openEntry, setOpenEntry] = useState<LibraryMeta | null>(null)
@@ -411,9 +414,10 @@ export default function App() {
     const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
     const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
     if (!source || !transform || !inputType) return
-    saveToLibrary(source, inputType, transform, libraryRequest, editingEntry).catch((e) =>
-      addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`),
-    )
+    setLibrarySaving(true)
+    saveToLibrary(source, inputType, transform, libraryRequest, editingEntry)
+      .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => setLibrarySaving(false))
   }
 
   async function handleUploadError(message: string) {
@@ -536,6 +540,7 @@ export default function App() {
         <BeginDrawingScreen
           state={backendState!}
           commands={renderedLines}
+          librarySaving={librarySaving}
           onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++

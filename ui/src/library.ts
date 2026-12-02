@@ -127,12 +127,14 @@ export async function saveToLibrary(
     addDebugEntry('ui', `${existing ? 'Updated' : 'Saved'} "${meta.name}" in the library (${meta.id})`)
     return meta
   }
+  // The thumbnail goes before the source: it is small, so it is on the SD card in the first moment
+  // of the save. Mural writes nothing while it draws, and a large source can take 15 s.
   const form = new FormData()
   form.append('meta', new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'meta.json')
-  form.append('source', file, meta.source)
   if (request.previewDataUrl) {
     form.append('thumb', await makeThumbnail(request.previewDataUrl), 'thumb.png')
   }
+  form.append('source', file, meta.source)
   const res = await fetch(`/librarySave?id=${meta.id}`, { method: 'POST', body: form })
   await check(res, 'Library save')
   addDebugEntry('ui', `${existing ? 'Updated' : 'Saved'} "${meta.name}" in the library (${meta.id})`)
