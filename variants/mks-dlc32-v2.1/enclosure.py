@@ -176,22 +176,21 @@ OLED_WINDOW = (6.05, 29.85, 9.3)    # the window of the upstream cover: from the
 # goes into the bottom part and not into the jack. The clip is a ring with a slit and 2 tabs. It
 # lies on a post with 1 M3 heat-set insert at the left of the plug: at the right is the path of the
 # USB plug. The screw closes the slit, and the ring grips the handle.
-# The handle is NOT MEASURED: the cable arrives on 2026-12-01, and DC_PLUG_HANDLE_D is from the photo
-# of the listing. Only the clip depends on the diameter, so only the clip must be printed again.
+# The handle is 9.0 mm (calipers, 2026-12-01). The first clip was for 10.5 mm, an estimate from the
+# photo of the listing, and it did not grip. Only the clip depends on the diameter.
 DC_JACK = (20.22, 9.65, 18.3)       # the bore of the jack in the board STEP: axis x and y, and the face of the jack, after BASE_STRETCH
-DC_PLUG_HANDLE_D = 10.5             # diameter of the handle of the plug: an estimate
+DC_PLUG_HANDLE_D = 9.0              # diameter of the handle of the plug, measured
 CABLE_CLIP_FIT = 0.3                # the bore of the open clip is this much larger than the handle
 CABLE_CLIP_WALL = 2.0               # of the ring
 # The slit between the 2 tabs. The screw is 5.6 mm outside the ring, so the tabs bend, and the slit
 # closes less at the ring than at the screw: about 0.58 of it. With the tabs together the bore is
-# then 0.46 mm smaller, and the ring grips handles from 10.35 to 10.7 mm. With a slit of 1.0 the ring
-# did not reach a handle of 10.5 mm.
+# then 0.46 mm smaller, and the ring grips handles from DC_PLUG_HANDLE_D - 0.15 to + 0.2 mm. With a
+# slit of 1.0 the ring did not reach the handle.
 CABLE_CLIP_SLIT = 2.5
 CABLE_CLIP_TAB = 2.0                # thickness of each tab
 CABLE_CLIP_Z = (21.0, 29.0)         # the clip starts 2.7 mm from the face of the jack
 # The post does not move with DC_PLUG_HANDLE_D: the tabs of the clip span the distance. With a handle
-# of 10.5 mm the ring is 0.5 mm from the ear on the post. A ring for 11.5 mm joins the ear, and is
-# 0.6 mm from the post below it. The post is 0.8 mm from the boss of the left lower roller.
+# of 10.5 mm the ring was 0.5 mm from the ear on the post, so with 9.0 mm it is 1.25 mm from it. The post is 0.8 mm from the boss of the left lower roller.
 CABLE_CLIP_POST_XZ = (8.2, 25.0)
 CABLE_CLIP_POST_R = 4.1
 CABLE_CLIP_EAR_CHAMFER = 2.5        # on the 2 outer corners of the ear: no overhang above 45 degrees on the bed, and 0.85 mm to the boss of the left lower roller
@@ -2007,7 +2006,7 @@ def main():
             SHOE_Y[0], SHOE_Y[1], SHOE_Y[0] - (PULLEY_Y[0] + 1.0), PULLEY_Y[0] + 8.0 - SHOE_Y[1]),
         "OLED: room x %.2f..%.2f, z %.2f..%.2f for a PCB of %.1f x %.1f mm (STEP, not measured); glass at y %.2f, %.1f mm above the plate (the plug needs %.1f); posts up to y %.2f, bezel y %.2f..%.2f; M3 x 12 screws at %s" % (
             px0, px1, pz0, pz1, OLED_PCB[0], OLED_PCB[1], oled_glass_y(), OLED_PLUG_ROOM, OLED_PLUG_DEPTH, oled_post_top(), oled_bezel_y(), oled_bezel_y() + OLED_BEZEL_T, OLED_POSTS),
-        "cable clip: bore %.1f mm for a plug handle of %.1f mm (estimate, not measured); post at x %.2f, z %.1f, top y %.2f; M3 x 10 screw" % (
+        "cable clip: bore %.1f mm for a plug handle of %.1f mm (measured); post at x %.2f, z %.1f, top y %.2f; M3 x 10 screw" % (
             (2 * cable_clip_bore_r(), DC_PLUG_HANDLE_D) + CABLE_CLIP_POST_XZ + (cable_clip_post_top(),)),
         f"clearance required: {CLEARANCE_MIN} mm",
         "",

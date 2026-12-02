@@ -384,7 +384,7 @@ The cable hangs down from the Mural, and its USB-C end hangs below the bottom pa
 3. Turn the clip on the handle until the 2 tabs lie on the post.
 4. Fit the screw through both tabs and tighten it until the ring grips the handle. Stop when the plug does not turn in the clip.
 
-Not tested yet: the clip is not printed and the cable is not measured. The clip is made for a handle of 10.5 mm, which is an estimate from the photo of the listing (`DC_PLUG_HANDLE_D` in `enclosure.py`). The open ring is 10.8 mm. The slit between the tabs is 2.5 mm, and the screw can close the ring to about 10.35 mm. For another handle diameter, change the value and print only the clip again. The post and its insert do not move: the same bottom part takes clips for handles from 9 to 11.5 mm.
+The handle of the plug is 9.0 mm (calipers, 2026-12-01; `DC_PLUG_HANDLE_D` in `enclosure.py`). The first clip was for 10.5 mm, an estimate from the photo of the listing, and it was too large to grip. The open ring is now 9.3 mm. The slit between the tabs is 2.5 mm, and the screw can close the ring to about 8.85 mm. The clip for 9.0 mm is not printed yet. For another handle diameter, change the value and print only the clip again. The post and its insert do not move: the same bottom part takes clips for handles from 9 to 11.5 mm.
 
 ## Testing the motors
 
