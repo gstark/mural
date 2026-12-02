@@ -59,7 +59,8 @@ export namespace RequestTypes {
         gamma: number,
         angle: number,
         continuousPath: boolean,
-        liftOnTransparent: boolean,
+        /** Lift the pen over the background: transparent pixels, and runs of nearly white ones. */
+        liftOnBackground: boolean,
         /** Bounding box of the actual image content within the canvas (mm).
          *  Points outside this rectangle are always skipped, regardless of trimWhite. */
         imageLeft: number,

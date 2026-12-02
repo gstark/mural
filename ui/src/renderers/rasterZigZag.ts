@@ -26,7 +26,7 @@ async function execute({ imageState, params, backendState, onProgress, worker }:
       gamma: Number(params['gamma'] ?? 1),
       angle: Number(params['angle'] ?? 0),
       continuousPath: Boolean(params['continuousPath'] ?? false),
-      liftOnTransparent: Boolean(params['liftOnTransparent'] ?? false),
+      liftOnBackground: Boolean(params['liftOnBackground'] ?? false),
       imageLeft,
       imageTop,
       imageRight,
@@ -58,7 +58,7 @@ export const rasterZigZagRenderer: RendererDefinition = {
     ]},
     { type: 'row', items: [
       { type: 'slider', id: 'angle', label: 'Angle (°)', min: -90, max: 90, step: 15, default: 0 },
-      { type: 'checkbox', id: 'liftOnTransparent', label: 'Lift On Transparent', default: false },
+      { type: 'checkbox', id: 'liftOnBackground', label: 'Lift On Background', default: false },
       { type: 'checkbox', id: 'continuousPath', label: 'Link Scan Lines', default: true },
     ]},
   ],

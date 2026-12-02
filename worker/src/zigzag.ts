@@ -39,11 +39,55 @@ function clipLine(
 
 export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP];
 
+// Nearly white areas get a flat line, not a zig-zag. A photo background is rarely pure white
+// (a cut-out portrait measured darkness 0.04), and the zig-zag it gave was too small for the
+// ~1 mm pen to show, yet the pen still moved up and down every millimetre to draw it.
+const WHITE_DARKNESS = 0.06;        // darkness at or below this is white
+const MIN_ZIGZAG_MM = 0.3;          // a smaller displacement is drawn flat
+// With liftOnBackground, a run of white samples lifts the pen only when it is at least this many
+// samples (1 mm each) long, or at an end of the scan line. Sunlit skin has short white spots, and
+// a lift for each one would cost many lifts and leave dashes in a face.
+const MIN_LIFT_RUN = 5;
+
+type ScanPoint = { x: number; y: number; flat: boolean; white: boolean };
+
+/**
+ * Splits a scan line where the pen lifts: at every transparent sample, and over each run of white
+ * samples that is MIN_LIFT_RUN or longer or that touches an end of the line. Shorter white runs
+ * stay in the line, drawn flat. Pieces of 1 point are dropped: they would be dots.
+ */
+function splitOnBackground(points: ScanPoint[], alphas: number[]): ScanPoint[][] {
+    const segments: ScanPoint[][] = [];
+    let current: ScanPoint[] = [];
+    const isBackground = (i: number) => alphas[i] === 0 || points[i].white;
+    let i = 0;
+    while (i < points.length) {
+        if (!isBackground(i)) { current.push(points[i]); i++; continue; }
+        let j = i;
+        let transparent = false;
+        while (j < points.length && isBackground(j)) { transparent ||= alphas[j] === 0; j++; }
+        if (transparent || j - i >= MIN_LIFT_RUN || i === 0 || j === points.length) {
+            if (current.length > 0) segments.push(current);
+            current = [];
+        } else {
+            current.push(...points.slice(i, j));
+        }
+        i = j;
+    }
+    if (current.length > 0) segments.push(current);
+    return segments.filter((seg) => seg.length > 1);
+}
+
+/** Drops the inner points of each run of flat points, so a flat run is one straight move. */
+function dropFlatInterior(seg: ScanPoint[]): ScanPoint[] {
+    return seg.filter((p, i) => !(p.flat && i > 0 && i < seg.length - 1 && seg[i - 1].flat && seg[i + 1].flat));
+}
+
 export function renderRasterZigZag(
     request: RequestTypes.RenderRasterZigZagRequest,
     updateStatus: updateStatusFn,
 ): { commands: string[]; svgJson: string; distance: number; drawDistance: number; penLiftCount: number } {
-    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnTransparent, imageLeft, imageTop, imageRight, imageBottom } = request;
+    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnBackground, imageLeft, imageTop, imageRight, imageBottom } = request;
 
     updateStatus('Sampling image');
     const field = createRasterField(imageData, widthMm, heightMm, { brightness, contrast, blackPoint, whitePoint, gamma });
@@ -85,7 +129,7 @@ export function renderRasterZigZag(
 
         const { tMin, tMax } = clip;
 
-        const points: { x: number; y: number }[] = [];
+        const points: ScanPoint[] = [];
         const rawPoints: { x: number; y: number }[] = []; // unclamped, used for boundary trimming
 
         // 1 mm footprint = the sample step, so each sample averages the ink area it covers.
@@ -105,12 +149,17 @@ export function renderRasterZigZag(
             const { darkness, alpha } = samplePixel(x_mm, y_mm);
             alphas.push(alpha);
             const sign = j % 2 === 0 ? 1 : -1;
-            const rawX = x_mm + sign * darkness * amplitude * perpDx;
-            const rawY = y_mm + sign * darkness * amplitude * perpDy;
+            const white = darkness <= WHITE_DARKNESS;
+            const flat = white || darkness * amplitude < MIN_ZIGZAG_MM;
+            const displacement = flat ? 0 : sign * darkness * amplitude;
+            const rawX = x_mm + displacement * perpDx;
+            const rawY = y_mm + displacement * perpDy;
             rawPoints.push({ x: rawX, y: rawY });
             points.push({
                 x: Math.max(imageLeft, Math.min(imageRight, rawX)),
                 y: Math.max(imageTop, Math.min(imageBottom, rawY)),
+                flat,
+                white,
             });
         }
 
@@ -136,22 +185,10 @@ export function renderRasterZigZag(
         }
         drawnLineCount++;
 
-        // Split the line into sub-segments wherever a fully transparent pixel is encountered.
-        const segments: { x: number; y: number }[][] = [];
-        if (liftOnTransparent) {
-            let current: { x: number; y: number }[] = [];
-            for (let i = 0; i < activePoints.length; i++) {
-                if (activeAlphas[i] === 0) {
-                    if (current.length > 0) { segments.push(current); current = []; }
-                } else {
-                    current.push(activePoints[i]);
-                }
-            }
-            if (current.length > 0) segments.push(current);
-        } else {
-            segments.push(activePoints);
-        }
+        // Split the line into sub-segments where the pen lifts over the background.
+        let segments = liftOnBackground ? splitOnBackground(activePoints, activeAlphas) : [activePoints];
         if (segments.length === 0) continue;
+        segments = segments.map(dropFlatInterior);
 
         for (let si = 0; si < segments.length; si++) {
             const seg = segments[si];
@@ -166,7 +203,7 @@ export function renderRasterZigZag(
                 penDown = true;
                 for (let k = 1; k < seg.length; k++) rawCommands.push({ x: seg[k].x, y: seg[k].y });
             } else {
-                // Non-continuous, gap too large, or segment after a transparent break.
+                // Non-continuous, gap too large, or segment after a background break.
                 if (penDown) { rawCommands.push('p0'); penDown = false; }
                 rawCommands.push({ x: seg[0].x, y: seg[0].y });
                 rawCommands.push('p1');
