@@ -10,12 +10,23 @@ export interface Place {
   distance: number
   /** ISO date from the browser: the ESP32 has no clock */
   lastUsed: string
+  /** Color of the wall as #rrggbb. The drawing preview shows the ink on it. */
+  wallColor?: string
 }
+
+/** The color picker's start value for a wall that has no color yet */
+export const DEFAULT_WALL_COLOR = '#ffffff'
 
 function isPlace(value: unknown): value is Place {
   if (typeof value !== 'object' || value === null) return false
   const p = value as Record<string, unknown>
-  return typeof p.id === 'string' && typeof p.name === 'string' && typeof p.distance === 'number' && p.distance > 0
+  return (
+    typeof p.id === 'string' &&
+    typeof p.name === 'string' &&
+    typeof p.distance === 'number' &&
+    p.distance > 0 &&
+    (p.wallColor === undefined || (typeof p.wallColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.wallColor)))
+  )
 }
 
 /** Most recently used first */
@@ -37,8 +48,13 @@ export async function savePlaces(places: Place[]): Promise<void> {
   if (!res.ok) throw new Error((await res.text()) || `Could not save the walls (${res.status})`)
 }
 
-export function newPlace(name: string, distance: number): Place {
-  return { id: newLibraryId(), name, distance, lastUsed: new Date().toISOString() }
+export function newPlace(name: string, distance: number, wallColor: string): Place {
+  return { id: newLibraryId(), name, distance, wallColor, lastUsed: new Date().toISOString() }
+}
+
+/** The wall Mural hangs on: the most recently used one with the board's distance */
+export function currentPlace(places: Place[], topDistance: number): Place | null {
+  return sortPlaces(places).find((p) => p.distance === topDistance) ?? null
 }
 
 export function markUsed(places: Place[], id: string): Place[] {

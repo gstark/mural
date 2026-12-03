@@ -76,18 +76,7 @@ export function renderCommandsToSvgJson(commands: string[], width: number, heigh
 
     handlePenChange(true);
 
-    const backgroundPath = new paper.Path([
-        new paper.Segment({x: 0, y: 0}),
-        new paper.Segment({x: width, y: 0}),
-        new paper.Segment({x: width, y: height}),
-        new paper.Segment({x: 0, y: height}),
-        new paper.Segment({x: 0, y: 0}),
-    ]);
-    backgroundPath.fillColor = new paper.Color('#ffffff');
-    backgroundPath.strokeColor = new paper.Color('transparent');
-    layer.addChild(backgroundPath);
-    backgroundPath.sendToBack();
-    
+    // No background here: the UI preview paints the wall color behind the ink.
     return paper.project.exportJSON({
         asString: true,
     });

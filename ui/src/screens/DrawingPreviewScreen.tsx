@@ -14,6 +14,7 @@ import { Slider } from '../components/Slider'
 import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { RenderProgressView } from '../components/RenderProgressView'
+import { useWallColor } from '../hooks/useWallColor'
 
 // The preview is drawn on the page itself, after the worker is done. The worker does not count this step.
 const PREVIEW_STEP: RenderProgress = { label: 'Drawing the preview', step: 0, steps: 0, fraction: null }
@@ -140,7 +141,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const { render, isRendering, progress, result } = useWorkerRenderer()
 
   // The preview picture, with the result and the pen width that it shows.
-  const [preview, setPreview] = useState<{ url: string; result: RenderResult; penWidthMm: number } | null>(null)
+  const [preview, setPreview] = useState<{ url: string; result: RenderResult; penWidthMm: number; wallColor: string | null } | null>(null)
   const previewUrl = preview?.url ?? null
   // Date.now() at the start of the work that the progress view shows.
   const [busySince, setBusySince] = useState(Date.now)
@@ -159,6 +160,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   // Context-view geometry (only valid when topDistance is known)
   const topDist = (state.topDistance && state.topDistance > 0) ? state.topDistance : null
+  // The ink shows on the color of the wall, when the saved wall has one.
+  const wallColor = useWallColor(topDist)
+  const wallStyle = wallColor ? { backgroundColor: wallColor } : undefined
   const ctxOffsetX = topDist ? topDist * state.safeXFraction : 0
   const ctxOffsetY = topDist ? topDist * state.safeYFraction : 0
   const ctxTotalH = ctxOffsetY + previewHeight
@@ -191,8 +195,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const drawingWork = useDrawingWork(result?.commands ?? null, state)
   const drawSpeed = savedDrawSpeed()
 
-  // The picture is not yet the one of this result and this pen width.
-  const drawingPreview = result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm)
+  // The picture is not yet the one of this result, this pen width and this wall color.
+  const drawingPreview =
+    result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm || preview.wallColor !== wallColor)
   const busy = isRendering || drawingPreview
 
   // Draws the preview when the result or the pen width changes. The page cannot answer while it
@@ -202,13 +207,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     let stale = false
     void nextPaint().then(() => {
       if (stale) return
-      const url = jsonToPreviewDataUrl(result.svgJson, previewWidth, previewHeight, penWidthMm)
-      setPreview({ url, result, penWidthMm })
+      const url = jsonToPreviewDataUrl(result.svgJson, previewWidth, previewHeight, penWidthMm, wallColor ?? undefined)
+      setPreview({ url, result, penWidthMm, wallColor })
     })
     return () => {
       stale = true
     }
-  }, [result, previewWidth, previewHeight, penWidthMm])
+  }, [result, previewWidth, previewHeight, penWidthMm, wallColor])
 
   // Recompute the plain command text once per render result — reused for
   // upload, size drives the thermometer. Don't clear it while re-rendering
@@ -284,7 +289,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       {/* Preview area — height is pinned to the drawing's own aspect ratio so toggling context view doesn't cause a scroll jump */}
       <div
         className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-line bg-plaster"
-        style={{ aspectRatio: `${previewWidth} / ${previewHeight}` }}
+        style={{ aspectRatio: `${previewWidth} / ${previewHeight}`, ...wallStyle }}
       >
         {contextActive ? (
           <div
@@ -295,7 +300,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             {/* Canvas context — contain-fit into the stable container without distorting its aspect ratio */}
             <div
               className="relative"
-              style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))` }}
+              style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
             >
               {/* Safe-area dashed outline */}
               <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />

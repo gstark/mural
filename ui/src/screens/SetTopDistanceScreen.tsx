@@ -7,7 +7,7 @@ import { Button } from '../components/Button'
 import { ChoiceOption } from '../components/ChoiceOption'
 import { ToolsModal } from '../components/ToolsModal'
 import { addDebugEntry } from '../debugLog'
-import { loadPlaces, markUsed, newPlace, savePlaces, type Place } from '../places'
+import { DEFAULT_WALL_COLOR, loadPlaces, markUsed, newPlace, savePlaces, type Place } from '../places'
 
 interface Props {
   /** Top distance saved on the board, or -1 / undefined when there is none */
@@ -30,6 +30,7 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
   const [selected, setSelected] = useState<string>(NEW)
   const [newName, setNewName] = useState('')
   const [newDistance, setNewDistance] = useState('')
+  const [newColor, setNewColor] = useState(DEFAULT_WALL_COLOR)
   const [busy, setBusy] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -70,7 +71,7 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
     setBusy(true)
     if (selected === NEW) {
       const name = newName.trim() || `Wall ${list.length + 1}`
-      await store([newPlace(name, distance), ...list])
+      await store([newPlace(name, distance, newColor), ...list])
     } else {
       await store(markUsed(list, selected))
     }
@@ -86,6 +87,11 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
     const name = window.prompt('Name of this wall', p.name)?.trim()
     if (!name || name === p.name) return
     await store(list.map((q) => (q.id === p.id ? { ...q, name } : q)))
+  }
+
+  // The picker sends a change for each step of a drag: the list is saved once, when it closes.
+  function handleColorChange(p: Place, wallColor: string) {
+    setPlaces(list.map((q) => (q.id === p.id ? { ...q, wallColor } : q)))
   }
 
   async function handleDelete(p: Place) {
@@ -129,7 +135,7 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
         )}
 
         {selected === NEW && places !== null && (
-          <div className="grid grid-cols-[1fr_8rem] gap-3">
+          <div className="grid grid-cols-[1fr_8rem_4rem] gap-3">
             <label className="space-y-1.5">
               <span className="text-sm text-muted">Name</span>
               <input
@@ -150,11 +156,17 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
                 className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 tabular-nums placeholder:text-muted"
               />
             </label>
+            <WallColorInput value={newColor} onChange={setNewColor} />
           </div>
         )}
 
         {place && (
-          <div className="flex gap-2">
+          <div className="flex items-end gap-2">
+            <WallColorInput
+              value={place.wallColor ?? DEFAULT_WALL_COLOR}
+              onChange={(color) => handleColorChange(place, color)}
+              onBlur={() => store(list)}
+            />
             <Button variant="quiet" fullWidth={false} onClick={() => handleRename(place)} disabled={busy}>
               Rename
             </Button>
@@ -174,5 +186,21 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
 
       <ToolsModal isOpen={toolsOpen} onClose={() => setToolsOpen(false)} />
     </>
+  )
+}
+
+function WallColorInput({ value, onChange, onBlur }: { value: string; onChange: (color: string) => void; onBlur?: () => void }) {
+  return (
+    <label className="space-y-1.5">
+      <span className="text-sm text-muted">Color</span>
+      <input
+        type="color"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={onBlur}
+        aria-label="Wall color"
+        className="block h-[3.125rem] w-16 cursor-pointer bg-well border border-line rounded-control p-1"
+      />
+    </label>
   )
 }

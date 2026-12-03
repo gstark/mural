@@ -229,7 +229,7 @@ function splitLongPaths(scope: paper.PaperScope) {
 /** Converts Paper.js JSON back to a canvas data URL for preview.
  *  penWidthMm: physical pen stroke width — used to set correct stroke thickness and
  *  upscale the canvas so thin strokes remain visible. Defaults to 1mm. */
-export function jsonToPreviewDataUrl(json: string, width: number, height: number, penWidthMm = 1): string {
+export function jsonToPreviewDataUrl(json: string, width: number, height: number, penWidthMm = 1, background = '#ffffff'): string {
   // Scale canvas up so that penWidthMm renders as at least 1.5px
   const scale = Math.min(3, Math.max(1, 1.5 / penWidthMm))
   const canvas = document.createElement('canvas')
@@ -245,9 +245,16 @@ export function jsonToPreviewDataUrl(json: string, width: number, height: number
   scope.view.center = new paper.Point(width / 2, height / 2)
   scope.project.importJSON(json)
   splitLongPaths(scope)
-  // Override stroke width to match actual pen so ink coverage per area is correct
+  // Draw each stroke like the round pen tip: its width, round corners and round ends. The default
+  // miter join puts a spike on each sharp zig-zag tip: a 4.4 mm zig-zag at 1.5 mm drew 11.2 mm tall.
   scope.project.getItems({ match: (item: any) => item.strokeColor != null })
-    .forEach((item: any) => { item.strokeWidth = penWidthMm })
+    .forEach((item: any) => {
+      item.strokeWidth = penWidthMm
+      item.strokeJoin = 'round'
+      item.strokeCap = 'round'
+    })
+  // The wall behind the ink. It has no stroke, so the pen width above leaves it alone.
+  new scope.Path.Rectangle({ point: [0, 0], size: [width, height], fillColor: background }).sendToBack()
   ;(scope.view as unknown as { draw(): void }).draw()
   const dataUrl = canvas.toDataURL()
 
