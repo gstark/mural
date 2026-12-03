@@ -20,12 +20,14 @@ bool arePointsEqual(Movement::Point point1, Movement::Point point2) {
 }
 
 InterpolatingMovementTask::InterpolatingMovementTask(Movement *movement, Movement::Point target, int maxSpeed,
-                                                     double entrySpeed, double exitSpeed) {
+                                                     double entrySpeed, double exitSpeed,
+                                                     const MotionProfile::RampLimits &limits) {
     this->target = target;
     this->movement = movement;
     this->maxSpeed = maxSpeed;
     this->entrySpeed = entrySpeed;
     this->exitSpeed = exitSpeed;
+    this->limits = limits;
 }
 
 void InterpolatingMovementTask::beginSegment() {
@@ -35,9 +37,8 @@ void InterpolatingMovementTask::beginSegment() {
     const double lineSteps = Movement::distanceBetweenPoints(lineStart, target) * stepsPerMm;
     const double segmentStart = Movement::distanceBetweenPoints(lineStart, current) * stepsPerMm;
     const double segmentEnd = Movement::distanceBetweenPoints(lineStart, next) * stepsPerMm;
-    const double speed = MotionProfile::segmentSpeed(maxSpeed, entrySpeed, exitSpeed,
-                                                     lineSteps, segmentStart, segmentEnd);
-    movement->beginLinearTravel(next.x, next.y, int(speed + 0.5));
+    const MotionProfile::Ramp ramp(maxSpeed, entrySpeed, exitSpeed, lineSteps, limits);
+    movement->beginLinearTravel(next.x, next.y, ramp, segmentStart, segmentEnd);
 }
 
 void InterpolatingMovementTask::startRunning() {
@@ -47,7 +48,7 @@ void InterpolatingMovementTask::startRunning() {
 
 void InterpolatingMovementTask::restartFromStop() {
     lineStart = movement->getCoordinates();
-    entrySpeed = MotionProfile::START_SPEED;
+    entrySpeed = limits.startSpeed;
 }
 
 bool InterpolatingMovementTask::isDone() {

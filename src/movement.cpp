@@ -202,12 +202,14 @@ void Movement::updateJog(Jog &jog, AccelStepper *motor, const char *label)
             motor->move(INFINITE_STEPS);
             motor->setSpeed(speed);
             moving = true;
+            ramped = false;
         }
         else if (dir < 0)
         {
             motor->move(-INFINITE_STEPS);
             motor->setSpeed(speed);
             moving = true;
+            ramped = false;
         }
         else
         {
@@ -243,6 +245,7 @@ void Movement::beltPulse(bool left, int dir)
     motor->move(dir < 0 ? -steps : steps);  // negative retracts, as in leftStepper(-1)
     motor->setSpeed(printSpeedSteps);
     moving = true;
+    ramped = false;
     dlog("%s belt pulse %s %.0f mm (%ld steps) from %ld", left ? "Left" : "Right",
          dir < 0 ? "in" : "out", beltPulseMM, steps, motor->currentPosition());
 }
@@ -315,8 +318,15 @@ void Movement::runSteppers()
     if (moving)
     {
         const unsigned long now = micros();
-        if (lastRunMicros != 0 && now - lastRunMicros > maxRunGapMicros) {
-            maxRunGapMicros = now - lastRunMicros;
+        if (lastRunMicros != 0) {
+            const unsigned long gap = now - lastRunMicros;
+            stepTiming.passes++;
+            stepTiming.gapSumMicros += gap;
+            if (gap > stepTiming.maxGapMicros) stepTiming.maxGapMicros = gap;
+            if (gap > 1000) {
+                stepTiming.longGaps++;
+                stepTiming.longGapSumMicros += gap;
+            }
         }
         lastRunMicros = now;
         leftMotor->runSpeedToPosition();
@@ -325,10 +335,15 @@ void Movement::runSteppers()
         if (leftMotor->distanceToGo() == 0 && rightMotor->distanceToGo() == 0)
         {
             moving = false;
+            ramped = false;
             if (verbose) {
                 dlog("Move done: left=%ld right=%ld steps", leftMotor->currentPosition(), rightMotor->currentPosition());
             }
             //Serial.printf("Motion complete. Left steps: %ld, Right steps: %ld\n", leftMotor->currentPosition(), rightMotor->currentPosition());
+        }
+        else if (ramped)
+        {
+            updateRampSpeed();
         }
     }
     else
@@ -345,6 +360,24 @@ Movement::Lengths Movement::getBeltLengths(const double x, const double y) {
 
 float Movement::beginLinearTravel(double x, double y, int speed)
 {
+    ramped = false;
+    return startTravel(x, y, speed);
+}
+
+void Movement::beginLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd)
+{
+    // Set the ramp only after startTravel(): a throw must leave no ramp for the next move.
+    ramped = false;
+    startTravel(x, y, ramp.speedAt(rampStart));
+    this->ramp = ramp;
+    this->rampStart = rampStart;
+    this->rampEnd = rampEnd;
+    ramped = true;
+}
+
+float Movement::startTravel(double x, double y, float leadSpeed)
+{
+    const unsigned long planStart = micros();
     // Check before X and Y change: after a throw, they must still be the position of the motors.
     if (kinematics.getTopDistance() == -1 || !homed) {
         Serial.println("Not ready");
@@ -372,54 +405,65 @@ float Movement::beginLinearTravel(double x, double y, int speed)
     auto deltaLeft = int(abs(abs(leftMotor->currentPosition()) - leftLegSteps));
     auto deltaRight = int(abs(abs(rightMotor->currentPosition()) - rightLegSteps));
 
-    float leftSpeed, rightSpeed, moveTime;
-    if (deltaLeft == 0 && deltaRight == 0)
-    {
-        // Nothing to move. The speeds would be 0 / 0.
-        leftSpeed = rightSpeed = moveTime = 0;
-    }
-    else
-    {
-        if (deltaLeft >= deltaRight)
-        {
-            leftSpeed = speed;
-            rightSpeed = leftSpeed * deltaRight / deltaLeft;
-        }
-        else
-        {
-            rightSpeed = speed;
-            leftSpeed = rightSpeed * deltaLeft / deltaRight;
-        }
-        // A motor that pulls in a heavily loaded belt loses steps at speed. Slow both motors by the
-        // same factor, so the line stays straight.
-        double factor = 1.0;
-        if (leftLegSteps < leftMotor->currentPosition()) {
-            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.leftLoad, loadLimit) / std::max(leftSpeed, 1.0f));
-        }
-        if (rightLegSteps < rightMotor->currentPosition()) {
-            factor = std::min(factor, MotionProfile::loadSpeedLimit(lengths.rightLoad, loadLimit) / std::max(rightSpeed, 1.0f));
-        }
-        leftSpeed *= factor;
-        rightSpeed *= factor;
-        moveTime = deltaLeft >= deltaRight ? deltaLeft / leftSpeed : deltaRight / rightSpeed;
-    }
+    const bool leftLeads = deltaLeft >= deltaRight;
+    leadMotor = leftLeads ? leftMotor : rightMotor;
+    followMotor = leftLeads ? rightMotor : leftMotor;
+    leadSteps = leftLeads ? deltaLeft : deltaRight;
+    followRatio = leadSteps == 0 ? 0.0f : float(leftLeads ? deltaRight : deltaLeft) / leadSteps;
+    leadStart = leadMotor->currentPosition();
+    leadDone = 0;
 
-    if (verbose) {
-        dlog("Move to (%.1f, %.1f): left %ld->%ld @%.0f, right %ld->%ld @%.0f steps/s, %.1f s",
-             x, y, leftMotor->currentPosition(), (long)leftLegSteps, leftSpeed,
-             rightMotor->currentPosition(), (long)rightLegSteps, rightSpeed, moveTime);
-    }
+    // A motor that pulls in a heavily loaded belt loses steps at speed. The limit of the follower
+    // is followRatio times slower in lead speed. Both motors slow by the same factor, so the line
+    // stays straight.
+    const bool leftPulls = leftLegSteps < leftMotor->currentPosition();
+    const bool rightPulls = rightLegSteps < rightMotor->currentPosition();
+    const float leftLimit = leftPulls ? MotionProfile::loadSpeedLimit(lengths.leftLoad, loadLimit) : 1e9f;
+    const float rightLimit = rightPulls ? MotionProfile::loadSpeedLimit(lengths.rightLoad, loadLimit) : 1e9f;
+    const float leadMotorLimit = leftLeads ? leftLimit : rightLimit;
+    const float followMotorLimit = leftLeads ? rightLimit : leftLimit;
+    leadLimit = std::min(leadMotorLimit, followRatio > 0 ? followMotorLimit / followRatio : 1e9f);
+
     clearJog(leftJog);
     clearJog(rightJog);
     leftMotor->moveTo(leftLegSteps);
-    leftMotor->setSpeed(leftSpeed);
-    
     rightMotor->moveTo(rightLegSteps);
-    rightMotor->setSpeed(rightSpeed);
+    setTravelSpeed(leadSpeed);
+    const float moveTime = leadSteps == 0 ? 0.0f : leadSteps / leadMotor->speed();
+
+    if (verbose) {
+        dlog("Move to (%.1f, %.1f): left %ld->%ld @%.0f, right %ld->%ld @%.0f steps/s, %.1f s",
+             x, y, leftMotor->currentPosition(), (long)leftLegSteps, leftMotor->speed(),
+             rightMotor->currentPosition(), (long)rightLegSteps, rightMotor->speed(), moveTime);
+    }
 
     moving = true;
+    const unsigned long planMicros = micros() - planStart;
+    stepTiming.plans++;
+    stepTiming.planSumMicros += planMicros;
+    if (planMicros > stepTiming.maxPlanMicros) stepTiming.maxPlanMicros = planMicros;
     return moveTime;
 };
+
+void Movement::setTravelSpeed(float leadSpeed)
+{
+    const float speed = std::min(leadSpeed, leadLimit);
+    leadMotor->setSpeed(speed);
+    followMotor->setSpeed(speed * followRatio);
+}
+
+// Called after each lead step of a move with a ramp. The speed is the ramp speed at the position
+// of this step, so it changes smoothly from step to step.
+void Movement::updateRampSpeed()
+{
+    const long done = labs(leadMotor->currentPosition() - leadStart);
+    if (done == leadDone || leadSteps == 0) {
+        return;
+    }
+    leadDone = done;
+    const float position = rampStart + (rampEnd - rampStart) * float(done) / float(leadSteps);
+    setTravelSpeed(ramp.speedAt(position));
+}
 
 double Movement::getWidth() {
     if (kinematics.getTopDistance() == -1) {
@@ -453,6 +497,7 @@ void Movement::extendBelts(int distanceMm) {
     rightMotor->setSpeed(moveSpeedSteps);
 
     moving = true;
+    ramped = false;
 }
 
 void Movement::disableMotors() {
@@ -491,10 +536,10 @@ double Movement::getStepsPerMm() {
     return stepsPerRotation / kinematics.getCircumference();
 }
 
-unsigned long Movement::takeMaxRunGapMicros() {
-    const unsigned long gap = maxRunGapMicros;
-    maxRunGapMicros = 0;
-    return gap;
+Movement::StepTiming Movement::takeStepTiming() {
+    const StepTiming timing = stepTiming;
+    stepTiming = StepTiming();
+    return timing;
 }
 
 void Movement::setPulleyDiameter(const double diameter) {

@@ -7,62 +7,115 @@ using namespace MotionProfile;
 void setUp() {}
 void tearDown() {}
 
+// These tests check the math with the old limits, so they do not depend on the defaults.
+const double S = 120.0;    // start speed [steps/s]
+const double A = 1000.0;   // acceleration [steps/s^2]
+RampLimits makeLimits() {
+    RampLimits l;
+    l.startSpeed = S;
+    l.acceleration = A;
+    return l;
+}
+const RampLimits L = makeLimits();
+
 void test_straight_join_keeps_full_speed() {
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, junctionSpeed(650, 1, 0, 5, 0));
-    // A bend of 5 degrees changes the speed vector by 2 * 650 * sin(2.5 deg) = 57 < START_SPEED.
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, junctionSpeed(650, 1, 0, std::cos(0.0873), std::sin(0.0873)));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, junctionSpeed(650, 1, 0, 5, 0, S));
+    // A bend of 5 degrees changes the speed vector by 2 * 650 * sin(2.5 deg) = 57 < S.
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, junctionSpeed(650, 1, 0, std::cos(0.0873), std::sin(0.0873), S));
 }
 
 void test_corner_drops_to_start_speed() {
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, junctionSpeed(650, 1, 0, 0, 1));    // 90 degrees
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, junctionSpeed(650, 1, 0, -1, 0));   // reversal
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, S, junctionSpeed(650, 1, 0, 0, 1, S));    // 90 degrees
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, S, junctionSpeed(650, 1, 0, -1, 0, S));   // reversal
 }
 
 void test_bend_limits_the_speed_jump() {
-    // 30 degrees: v * 2 sin(15 deg) must equal START_SPEED.
-    const double v = junctionSpeed(650, 1, 0, std::cos(M_PI / 6), std::sin(M_PI / 6));
-    TEST_ASSERT_DOUBLE_WITHIN(1e-6, START_SPEED, v * 2.0 * std::sin(M_PI / 12));
-    TEST_ASSERT_TRUE(v > START_SPEED && v < 650.0);
+    // 30 degrees: v * 2 sin(15 deg) must equal S.
+    const double v = junctionSpeed(650, 1, 0, std::cos(M_PI / 6), std::sin(M_PI / 6), S);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-6, S, v * 2.0 * std::sin(M_PI / 12));
+    TEST_ASSERT_TRUE(v > S && v < 650.0);
 }
 
 void test_zero_length_line_gives_start_speed() {
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, junctionSpeed(650, 0, 0, 1, 0));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, S, junctionSpeed(650, 0, 0, 1, 0, S));
 }
 
 void test_line_starts_and_ends_slowly() {
-    const double L = 2000;   // steps
-    // The first segment runs at the entry speed, the last at the exit speed.
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, segmentSpeed(650, START_SPEED, START_SPEED, L, 0, 50));
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, segmentSpeed(650, START_SPEED, START_SPEED, L, 1950, 2000));
-    // The middle runs at full speed.
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, segmentSpeed(650, START_SPEED, START_SPEED, L, 1000, 1050));
+    const Ramp r(650, S, S, 2000, L);   // 2000 steps
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, S, r.speedAt(0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, S, r.speedAt(2000));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 650.0, r.speedAt(1000));
 }
 
 void test_ramp_respects_acceleration() {
-    const double L = 2000;
-    double previous = segmentSpeed(650, START_SPEED, START_SPEED, L, 0, 50);
-    for (double s = 50; s + 50 <= L; s += 50) {
-        const double v = segmentSpeed(650, START_SPEED, START_SPEED, L, s, s + 50);
-        // v^2 changes by at most 2 a ds between segments 50 steps apart.
-        TEST_ASSERT_TRUE(std::fabs(v * v - previous * previous) <= 2.0 * ACCELERATION * 50.0 + 1e-6);
-        previous = v;
+    const Ramp r(650, S, S, 2000, L);
+    for (int s = 0; s < 2000; s++) {
+        const double v0 = r.speedAt(s);
+        const double v1 = r.speedAt(s + 1);
+        // v^2 changes by at most 2 a ds from one step to the next.
+        TEST_ASSERT_TRUE(std::fabs(v1 * v1 - v0 * v0) <= 2.0 * A + 1.0);
     }
+}
+
+void test_ramp_has_no_speed_jumps() {
+    // dv = a ds / v, so one step changes the speed by at most A / S (8 steps/s).
+    // The old 1 mm segments jumped by up to 150 steps/s at their boundaries.
+    const Ramp r(1500, S, S, 5000, L);
+    for (int s = 0; s < 5000; s++) {
+        TEST_ASSERT_TRUE(std::fabs(r.speedAt(s + 1) - r.speedAt(s)) <= A / S + 0.01);
+    }
+}
+
+void test_ramp_stays_in_range_outside_the_line() {
+    const Ramp r(650, S, S, 2000, L);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, S, r.speedAt(-10));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, S, r.speedAt(2010));
 }
 
 void test_short_line_never_reaches_full_speed() {
     // 2 mm at 50 steps/mm: the ramps meet in the middle.
-    const double v = segmentSpeed(650, START_SPEED, START_SPEED, 100, 50, 50);
-    TEST_ASSERT_TRUE(v < 650.0);
-    TEST_ASSERT_DOUBLE_WITHIN(1e-6, std::sqrt(START_SPEED * START_SPEED + 2.0 * ACCELERATION * 50.0), v);
+    const Ramp r(650, S, S, 100, L);
+    const float v = r.speedAt(50);
+    TEST_ASSERT_TRUE(v < 650.0f);
+    TEST_ASSERT_FLOAT_WITHIN(1e-2, std::sqrt(S * S + 2.0 * A * 50.0), v);
 }
 
 void test_full_speed_entry_and_exit_carry_through() {
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, segmentSpeed(650, 650, 650, 50, 0, 50));
+    const Ramp r(650, 650, 650, 50, L);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 650.0, r.speedAt(0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 650.0, r.speedAt(25));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 650.0, r.speedAt(50));
 }
 
 void test_slow_drawing_speed_is_never_exceeded() {
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 100.0, segmentSpeed(100, START_SPEED, START_SPEED, 2000, 1000, 1050));
-    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 100.0, junctionSpeed(100, 1, 0, 1, 0));
+    const Ramp r(100, S, S, 2000, L);
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 100.0, r.speedAt(0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 100.0, r.speedAt(1000));
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 100.0, junctionSpeed(100, 1, 0, 1, 0, S));
+}
+
+void test_ramp_limits() {
+    TEST_ASSERT_TRUE(RampLimits().isValid());
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, START_SPEED, RampLimits().startSpeed);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, ACCELERATION, RampLimits().acceleration);
+    RampLimits r;
+    r.startSpeed = 400;
+    r.acceleration = 8000;
+    TEST_ASSERT_TRUE(r.isValid());
+    // A higher acceleration reaches full speed sooner: v^2 = 400^2 + 2 * 8000 * 10 at 10 steps.
+    const Ramp fast(1500, 400, 400, 5000, r);
+    TEST_ASSERT_FLOAT_WITHIN(1e-2, std::sqrt(400.0 * 400.0 + 2.0 * 8000.0 * 10.0), fast.speedAt(10));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 400.0, fast.speedAt(0));
+    TEST_ASSERT_FLOAT_WITHIN(1e-3, 1500.0, fast.speedAt(2500));
+    // The corner speed follows startSpeed.
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 400.0, junctionSpeed(1500, 1, 0, 0, 1, 400));
+    r.startSpeed = 0;
+    TEST_ASSERT_FALSE(r.isValid());
+    r.startSpeed = MAX_START_SPEED + 1;
+    TEST_ASSERT_FALSE(r.isValid());
+    r.startSpeed = 400;
+    r.acceleration = MAX_ACCELERATION + 1;
+    TEST_ASSERT_FALSE(r.isValid());
 }
 
 void test_load_speed_limit() {
@@ -112,9 +165,12 @@ int main(int, char **) {
     RUN_TEST(test_zero_length_line_gives_start_speed);
     RUN_TEST(test_line_starts_and_ends_slowly);
     RUN_TEST(test_ramp_respects_acceleration);
+    RUN_TEST(test_ramp_has_no_speed_jumps);
+    RUN_TEST(test_ramp_stays_in_range_outside_the_line);
     RUN_TEST(test_short_line_never_reaches_full_speed);
     RUN_TEST(test_full_speed_entry_and_exit_carry_through);
     RUN_TEST(test_slow_drawing_speed_is_never_exceeded);
+    RUN_TEST(test_ramp_limits);
     RUN_TEST(test_load_speed_limit);
     RUN_TEST(test_custom_load_speed_limit);
     RUN_TEST(test_invalid_load_limits);

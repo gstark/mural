@@ -47,11 +47,12 @@ void Runner::initTaskProvider() {
     distanceSoFar = 0;
     progress = -1; // so 0% appears right away
     havePeeked = false;
-    lastExitSpeed = MotionProfile::START_SPEED;
+    lastExitSpeed = limits.startSpeed;
 }
 
-uint32_t Runner::start(int speed) {
+uint32_t Runner::start(int speed, const MotionProfile::RampLimits &limits) {
     this->speed = speed;
+    this->limits = limits;
     initTaskProvider();
     uint32_t id = nextDrawingId + 1;
     if (id == 0) id = 1;
@@ -68,7 +69,10 @@ uint32_t Runner::start(int speed) {
     lastAtHome = true;
     currentTask = NULL;
     movement->setVerbose(false);   // one log line per segment would slow the stepping
-    dlog("Drawing %lu started at %d steps/s", (unsigned long)id, speed);
+    movement->takeStepTiming();    // count only the moves of this drawing
+    maxNextTaskMicros = 0;
+    dlog("Drawing %lu started at %d steps/s, start speed %.0f steps/s, acceleration %.0f steps/s^2",
+         (unsigned long)id, speed, limits.startSpeed, limits.acceleration);
     stopped = false;
     return id;
 }
@@ -80,7 +84,7 @@ void Runner::showCommand(const char *text) {
 
 Task *Runner::homeTask() {
     return new InterpolatingMovementTask(movement, movement->getHomeCoordinates(), speed,
-                                         MotionProfile::START_SPEED, MotionProfile::START_SPEED);
+                                         limits.startSpeed, limits.startSpeed, limits);
 }
 
 bool Runner::readCommand(ParsedCommand &out) {
@@ -129,22 +133,22 @@ Task *Runner::getNextTask()
         showCommand(text);
         if (cmd.type == ParsedCommand::Pen)
         {
-            lastExitSpeed = MotionProfile::START_SPEED;
+            lastExitSpeed = limits.startSpeed;
             return new PenTask(cmd.penUp, pen);
         }
         // The motors stand at the end of the last line, so this line starts here.
         const Movement::Point from = movement->getCoordinates();
         targetPosition = Movement::Point(cmd.x, cmd.y);
-        // Full speed through a straight join, START_SPEED at a corner, a pen move or the end.
-        double exitSpeed = MotionProfile::START_SPEED;
+        // Full speed through a straight join, startSpeed at a corner, a pen move or the end.
+        double exitSpeed = limits.startSpeed;
         const ParsedCommand *next = peekCommand();
         if (next != nullptr && next->type == ParsedCommand::Move) {
             exitSpeed = MotionProfile::junctionSpeed(speed, cmd.x - from.x, cmd.y - from.y,
-                                                     next->x - cmd.x, next->y - cmd.y);
+                                                     next->x - cmd.x, next->y - cmd.y, limits.startSpeed);
         }
         const double entrySpeed = lastExitSpeed;
         lastExitSpeed = exitSpeed;
-        return new InterpolatingMovementTask(movement, targetPosition, speed, entrySpeed, exitSpeed);
+        return new InterpolatingMovementTask(movement, targetPosition, speed, entrySpeed, exitSpeed, limits);
     }
     // All commands are done: lift the pen and go home.
     showCommand("Done\nGoing home");
@@ -249,8 +253,14 @@ void Runner::run()
                 const double ratio = std::isfinite(raw) ? std::min(raw, 1.0) : 0.0;
                 auto newProgress = int(floor(ratio * 100));
                 if (progress != newProgress) {
-                    dlog("Drawing progress: %d%% (longest step gap %.1f ms)", newProgress,
-                         movement->takeMaxRunGapMicros() / 1000.0);
+                    const Movement::StepTiming t = movement->takeStepTiming();
+                    dlog("Drawing progress: %d%%", newProgress);
+                    dlog("Step timing: %lu passes, mean gap %lu us, max %.1f ms, %lu gaps > 1 ms (%.0f ms)",
+                         t.passes, t.passes ? t.gapSumMicros / t.passes : 0, t.maxGapMicros / 1000.0,
+                         t.longGaps, t.longGapSumMicros / 1000.0);
+                    dlog("Segment planning: %lu segments, mean %lu us, max %lu us; next command max %lu us",
+                         t.plans, t.plans ? t.planSumMicros / t.plans : 0, t.maxPlanMicros, maxNextTaskMicros);
+                    maxNextTaskMicros = 0;
                     progress = newProgress;
                     display->showDrawing(progress, commandText);
                 }
@@ -260,7 +270,10 @@ void Runner::run()
             }
             delete currentTask;
             currentTask = NULL;
+            const unsigned long nextStart = micros();
             currentTask = getNextTask();
+            const unsigned long nextMicros = micros() - nextStart;
+            if (nextMicros > maxNextTaskMicros) maxNextTaskMicros = nextMicros;
             if (currentTask != NULL)
             {
                 currentTask->startRunning();

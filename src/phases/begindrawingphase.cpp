@@ -64,6 +64,16 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
                       "Load limit needs 0 < freeLoad < fullLoad and 0 < loadedSpeed <= " + String(limit.freeSpeed, 0));
         return;
     }
+    // Optional ramp limits for this drawing.
+    MotionProfile::RampLimits ramp;
+    parseFiniteParam(request, "startSpeed", ramp.startSpeed);
+    parseFiniteParam(request, "acceleration", ramp.acceleration);
+    if (!ramp.isValid()) {
+        request->send(400, "text/plain",
+                      "Ramp limits need 0 < startSpeed <= " + String(MotionProfile::MAX_START_SPEED, 0) +
+                      " and 0 < acceleration <= " + String(MotionProfile::MAX_ACCELERATION, 0));
+        return;
+    }
     movement->setLoadLimit(limit);
     dlog("Load limit: free load %.2f, full load %.2f, %.0f..%.0f steps/s", limit.freeLoad, limit.fullLoad,
          limit.freeSpeed, limit.loadedSpeed);
@@ -71,7 +81,7 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
     // takes pause, resume and stop: main.cpp refuses every other request while the runner runs.
     uint32_t id = 0;
     try {
-        id = runner->start(speed);
+        id = runner->start(speed, ramp);
     } catch (const std::exception &e) {
         request->send(400, "text/plain", String("Cannot start the drawing: ") + e.what());
         return;

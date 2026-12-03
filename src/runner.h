@@ -23,6 +23,7 @@ class Runner {
     bool havePeeked = false;
     ParsedCommand peeked;
     double lastExitSpeed;                   // the speed at the end of the last line [steps/s]
+    unsigned long maxNextTaskMicros = 0;    // the slowest getNextTask() since the last progress log
     void goHome();
     void finish(bool atHome);
     Task* currentTask;
@@ -40,6 +41,7 @@ class Runner {
     Movement::Point targetPosition;
     int progress;
     int speed;
+    MotionProfile::RampLimits limits;
     // What the OLED shows below the progress bar: the command that Mural does now.
     char commandText[32] = "";
     void showCommand(const char *text);
@@ -58,7 +60,7 @@ class Runner {
     Runner(Movement *movement, Pen *pen, Display *display);
     // Reads the header of /commands and assigns a new drawing ID. Throws std::invalid_argument for
     // a missing or bad file. run() makes the first move, so the motors only start from loop().
-    uint32_t start(int speed);
+    uint32_t start(int speed, const MotionProfile::RampLimits &limits = MotionProfile::RampLimits());
     void run();
     void pause() { pauseRequested = true; }
     void resume() { pauseRequested = false; }

@@ -49,8 +49,26 @@ private:
     double Y = -1;              // Location of Pen in y [mm].
     bool startedHoming;
     unsigned long lastRunMicros = 0;   // last runSteppers() call while the motors moved
-    unsigned long maxRunGapMicros = 0;
     MotionProfile::LoadLimit loadLimit;   // slows a motor that pulls in a heavily loaded belt
+
+    // The current move. The leading motor makes more steps; the other motor runs at followRatio
+    // times its speed, so both arrive together and the line stays straight.
+    AccelStepper *leadMotor = nullptr;
+    AccelStepper *followMotor = nullptr;
+    float followRatio = 0;
+    float leadLimit = 0;        // the highest lead speed that the load limit permits [steps/s]
+    long leadStart = 0;         // lead motor position at the start of the move
+    long leadSteps = 0;
+    long leadDone = 0;          // lead steps at the last speed update
+    // A move with a ramp gets a new speed at each lead step. rampStart and rampEnd are the move
+    // in steps along the line of the ramp.
+    bool ramped = false;
+    MotionProfile::Ramp ramp;
+    float rampStart = 0;
+    float rampEnd = 0;
+    float startTravel(double x, double y, float leadSpeed);
+    void setTravelSpeed(float leadSpeed);
+    void updateRampSpeed();
     AccelStepper *leftMotor;
     AccelStepper *rightMotor;
 #ifdef HAS_TMC_UART
@@ -108,9 +126,23 @@ public:
     double getPulleyDiameter();
     void setPulleyDiameter(const double diameter);
     double getStepsPerMm();   // motor steps per mm of belt
-    // The longest time between two runSteppers() calls while the motors moved, since the last
-    // call [microseconds]. A step can come late by this much. Resets it to 0.
-    unsigned long takeMaxRunGapMicros();
+    // Where the time goes while the motors move. A step can come late by the gap between two
+    // runSteppers() calls, and a segment does not start until beginLinearTravel() returns.
+    struct StepTiming {
+        unsigned long passes = 0;          // runSteppers() calls while the motors moved
+        unsigned long gapSumMicros = 0;    // time between those calls
+        unsigned long maxGapMicros = 0;
+        unsigned long longGaps = 0;        // gaps longer than 1 ms
+        unsigned long longGapSumMicros = 0;
+        unsigned long plans = 0;           // beginLinearTravel() calls
+        unsigned long planSumMicros = 0;
+        unsigned long maxPlanMicros = 0;
+    };
+    // The timing since the last call. Resets it.
+    StepTiming takeStepTiming();
+private:
+    StepTiming stepTiming;
+public:
     // Jog: dir > 0 extends, < 0 retracts, 0 stops. speed in steps/s. Repeat within JOG_TIMEOUT_MS to keep running.
     void leftStepper(const int dir, const int speed = printSpeedSteps);
     void rightStepper(const int dir, const int speed = printSpeedSteps);
@@ -122,7 +154,11 @@ public:
     void wiggleMotors();
     int extendToHome();
     void runSteppers();
+    // A straight move at a constant speed [steps/s of the leading motor]. Returns the time [s].
     float beginLinearTravel(double x, double y, int speed);
+    // A straight move that is part of a line with this ramp. The move goes from rampStart to
+    // rampEnd steps along the line, and the speed follows the ramp at each step.
+    void beginLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd);
     // The load speed limit for the next moves. The caller must pass a valid limit.
     void setLoadLimit(const MotionProfile::LoadLimit &limit);
 
