@@ -15,8 +15,8 @@
 //
 // Every write holds a lock, so a web handler on the async_tcp task can write while loop() steps.
 namespace ShiftRegister {
-    // Configures the pins and puts the outputs into a safe state (motors disabled, everything
-    // else low). Call as early as possible: the outputs are undefined until the first write.
+    // Configures the pins and sets all outputs low: motors enabled and holding, no STEP edge.
+    // Call as early as possible: the outputs are undefined until the first write.
     void begin();
 
     // Changes a single output and updates the shift register right away.

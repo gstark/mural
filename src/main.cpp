@@ -23,6 +23,7 @@
 #include "debuglog.h"
 #include "library.h"
 #include "places.h"
+#include "crashinfo.h"
 #include "ArduinoJson.h"
 #include <cerrno>
 #include <cstdint>
@@ -103,7 +104,8 @@ bool allowedWhileDrawing(AsyncWebServerRequest *request) {
         return url == "/pauseDrawing" || url == "/resumeDrawing" || url == "/stopDrawing";
     }
     if (request->method() != AsyncWebRequestMethod::HTTP_GET) return false;
-    return !url.startsWith("/lib") && !url.startsWith("/places") && !url.startsWith("/downloadCommands");
+    return !url.startsWith("/lib") && !url.startsWith("/places") && !url.startsWith("/downloadCommands")
+        && !url.startsWith("/coredump");
 }
 
 // Sends the progress, the position and the pen state to the open web pages, from memory only.
@@ -165,6 +167,8 @@ void handleDebug(AsyncWebServerRequest *request) {
     root["uptimeMs"] = millis();
     root["phase"] = phaseManager->getCurrentPhase()->getName();
     root["freeHeap"] = ESP.getFreeHeap();
+    root["resetReason"] = CrashInfo::resetReason();
+    root["coreDump"] = CrashInfo::hasCoreDump();
     const Movement::DebugSnapshot m = movement->debugSnapshot();
     JsonObject &motion = root.createNestedObject("motion");
     motion["moving"] = m.moving;
@@ -208,6 +212,7 @@ void setup()
     Serial.begin(115200);
     DebugLog::begin();
     dlog("Mural starting");
+    CrashInfo::logBoot();
 
     if (!LittleFS.begin(true)) {
         Serial.println("An Error has occurred while mounting LittleFS");
@@ -449,6 +454,7 @@ void setup()
     // A save while Mural draws would write to the SD card that the runner reads.
     Library::registerRoutes(server, [] { return runner->isRunning(); });
     Places::registerRoutes(server);
+    CrashInfo::registerRoutes(server);
 
     // Last: handlers match in the order they are added. Registered first, the static handler
     // tried 4 LittleFS paths for every API call and logged a "does not exist" error for each.

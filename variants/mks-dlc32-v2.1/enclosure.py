@@ -347,15 +347,19 @@ TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
 SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
 SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
 # WiFi antenna (2026-12-03). An RP-SMA female bulkhead jack of a U.FL pigtail goes through a pad on
-# the top rim, at the centre, with its axis along z. The antenna screws on and points up the wall.
-# Behind the 3 mm top rim the pen guide leaves only 12.8 mm, so the pad stands ANTENNA_PAD[2]
-# outside the rim and a hole through the rim gives the body of the jack that much more room.
-ANTENNA_XY = (45.0, 9.5)            # the jack axis: the centre of the bot, at the height of the horn screw hole
+# the top rim, with its axis along z. The antenna screws on and points up the wall. The pad stands
+# ANTENNA_PAD[2] outside the rim, and a hole through the rim lets the flange of the jack sit on the
+# inner face of the pad.
+# Until 2026-12-04 the jack was at the centre, x 45. There the pen guide is 12.8 mm behind the rim,
+# 15.8 mm from the pad. The jack flange and the stiff sleeve of the cable behind it are 15 mm long
+# (photo with a ruler, 2026-12-04), so the cable had no room to bend. At x 61 the pen guide, the
+# slot walls and the horn leave about 25 mm, and the cable bends toward the ESP32 end of the board.
+ANTENNA_XY = (61.0, 9.5)            # the jack axis: at the height of the horn screw hole, between the pen guide and that hole
 ANTENNA_HOLE_D = 6.6                # for the 1/4-36 UNS thread (6.35 mm) of the jack
-ANTENNA_PAD = (16.0, 17.5, 3.0)     # width along x, top y, and thickness outside TOP_RIM_FACE_Z; the bottom is on the bed (WALL_FACE_Y)
+ANTENNA_PAD = (14.0, 17.5, 3.0)     # width along x (ends 1.9 mm from the horn screw hole), top y, and thickness outside TOP_RIM_FACE_Z; the bottom is on the bed (WALL_FACE_Y)
 ANTENNA_PAD_CHAMFER = 1.0           # the 2 outer vertical edges and the top outer edge
 ANTENNA_BODY_HOLE_R = 6.5           # through the rim: room for the hex flange (9.2 mm over the corners) and fingers on it
-ANTENNA_BODY = (4.7, 13.0)          # keep-out of the jack body behind the pad: radius and length, for the check
+ANTENNA_BODY = (4.7, 20.0)          # keep-out behind the pad, for the check: radius, and length from the inner face of the pad (15 mm flange and stiff sleeve, then 5 mm for the bend)
 # Fan exit (2026-11-30). The strand to the hook leaves the pulley in a straight line toward its
 # hook, so its teeth touch no plastic. Before, a channel held it straight up to the top rim, and it
 # bent toward its hook over the corner of the rim with its teeth on the plastic: friction and a knock

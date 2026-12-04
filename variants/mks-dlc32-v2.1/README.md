@@ -27,7 +27,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | 2 M3 × 6 homing bolts, each in a plain hole of an ear | 2 **M3 thumb screws** as the homing stops, each in an M3 heat-set insert. The ears are new and 5 mm longer. See [Homing](#homing). |
 | 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 22 inserts (18 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
 | USB-C Power Delivery trigger module (the purple board with a 3-way switch and screw terminals), in a pocket of the cover, and a barrel lead on its screw terminals | A **USB-C PD cable**: a USB-C socket with a PD trigger inside, on a short cable with a **5.5 × 2.1 mm** barrel plug (search for "USB-C female PD to DC 5.5x2.1mm"). No PD board and no solder work. A printed clip holds the plug. See [Power cable](#power-cable). |
-| The antenna on the ESP32 module | An external **2.4 GHz RP-SMA antenna** on a pad at the centre of the top rim, with a 20 cm U.FL pigtail. Only for a module with a U.FL socket. See [WiFi antenna](#wifi-antenna). |
+| The antenna on the ESP32 module | An external **2.4 GHz RP-SMA antenna** on a pad on the top rim at x 61, with a 20 cm U.FL pigtail. Only for a module with a U.FL socket. See [WiFi antenna](#wifi-antenna). |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
 
@@ -389,27 +389,30 @@ The handle of the plug is 9.0 mm (calipers, 2026-12-01; `DC_PLUG_HANDLE_D` in `e
 
 ### WiFi antenna
 
-The ESP32 module on our board has a U.FL socket. An external 2.4 GHz antenna (6 dBi, RP-SMA) replaces the small antenna that was on it. The antenna stands on the top rim of the bottom part, at the centre of the bot, and points up the wall.
+The ESP32 module on our board has a U.FL socket. An external 2.4 GHz antenna (6 dBi, RP-SMA) replaces the small antenna that was on it. The antenna stands on the top rim of the bottom part, 16 mm from the centre of the bot on the servo side, and points up the wall.
 
 Parts: 1 antenna and 1 pigtail of 20 cm, U.FL to RP-SMA female bulkhead jack. The ESP32 has one antenna port, so only one antenna is used.
 
-The top rim has a pad at x 45, 3 mm thick and 16 mm wide (`ANTENNA_*` in `enclosure.py`):
+The top rim has a pad at x 61, 3 mm thick and 14 mm wide (`ANTENNA_*` in `enclosure.py`):
 
 - A 6.6 mm hole through the pad for the 1/4-36 thread of the jack.
 - A 13 mm teardrop hole through the rim behind the pad, for the hex flange of the jack.
 - The jack axis is 9.5 mm above the plate, at the height of the horn screw hole.
+- The pad ends 1.9 mm from the edge of the horn screw hole at x 72.6, so a screwdriver still reaches the horn screw.
 
-Behind the rim, the pen guide leaves 12.8 mm. The pad stands 3 mm outside the rim, so the body of the jack has 15.8 mm. The check keeps a body of 4.7 mm radius and 12.4 mm length clear of all parts. The jack is from the listing and is not measured.
+The jack flange and the stiff sleeve of the cable behind it are 15 mm long, from the face that sits on the pad (photo with a ruler, 2026-12-04). Behind the pad, the pen guide, the pen slot walls and the horn leave 22.6 mm over the full width of the jack. The check keeps a body of 4.7 mm radius and 20 mm length clear of all parts: 15 mm for the jack and the sleeve, and 5 mm for the bend of the cable.
+
+History: until 2026-12-04 the pad was at the centre, x 45. There the pen guide is 12.8 mm behind the rim, so the jack had only 15.8 mm, and the cable had no room to bend behind the stiff sleeve. The jack did not fit in the printed part.
 
 1. Push the U.FL end of the pigtail through the pad hole from inside. Then pull the jack through until its flange is on the inner face of the pad.
 2. Put the lock washer and the nut on the thread outside, and tighten the nut. Hold the jack flange with pliers from inside.
-3. Bend the cable sideways, along the rim. Route it on the plate to the ESP32 end of the board. Keep it away from the belt guides and the pulleys.
+3. Bend the cable toward the ESP32 end of the board (the servo side, away from the pen guide). Route it on the plate to the ESP32. Keep it away from the belt guides and the pulleys.
 4. Push the U.FL plug straight down onto the socket of the module until it clicks.
 5. Screw on the antenna by hand, and turn it to point up.
 
-The antenna adds about 30 g at the top of the bot. Hang tests are not done with it yet. If the antenna stops at a shelf or a ceiling at the top of the drawing area, tilt it at its knuckle.
+The antenna adds about 30 g at the top of the bot, 16 mm from the centre on the servo side. Hang tests are not done with it yet. If the antenna stops at a shelf or a ceiling at the top of the drawing area, tilt it at its knuckle.
 
-Not printed or tested yet.
+The pad at x 61 is not printed yet.
 
 ## Testing the motors
 

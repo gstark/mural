@@ -3,8 +3,10 @@
 #ifdef STEPPERS_VIA_SHIFT_REGISTER
 
 namespace {
-    // Current state of the 8 outputs. Enable is active low, so start with the motors disabled.
-    uint8_t outputs = 1 << MOTOR_ENABLE_BIT;
+    // Current state of the 8 outputs. All low: the motors are enabled (enable is active low) and
+    // no STEP edge goes out. Enabled from the first write, because a released motor lets the bot
+    // slide down the wall while the board restarts (an OTA update, a crash, a watchdog).
+    uint8_t outputs = 0;
 
     // Every write holds this lock, so a write from another task (a web handler runs on the
     // async_tcp task) cannot interleave with the bit-banging of a step and latch wrong bits.
