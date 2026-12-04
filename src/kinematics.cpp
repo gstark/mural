@@ -160,4 +160,14 @@ BeltLengths Kinematics::getBeltLengths(const double x, const double y) {
     return BeltLengths(leftLegSteps, rightLegSteps, gamma, F_L / F_G, F_R / F_G);
 }
 
+double Kinematics::getMaxBeltLoad(const double x, const double y) const {
+    double phi_L = 0.0;
+    double phi_R = 0.0;
+    double F_L = 0.0;
+    double F_R = 0.0;
+    getBeltAngles(x + minSafeXOffset, y + minSafeY, gamma_last_position, phi_L, phi_R);
+    getBeltForces(phi_L, phi_R, F_L, F_R);
+    return (F_L > F_R ? F_L : F_R) / (mass_bot * g_constant);
+}
+
 } // namespace MuralKinematics

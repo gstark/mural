@@ -107,7 +107,7 @@ bool allowedWhileDrawing(AsyncWebServerRequest *request) {
 }
 
 // Sends the progress, the position and the pen state to the open web pages, from memory only.
-void publishDrawingStatus() {
+void IRAM_ATTR publishDrawingStatus() {
     static unsigned long lastMs = 0;
     if (!runner->isRunning()) return;
     const unsigned long now = millis();
@@ -468,7 +468,11 @@ void setup()
     showReadyScreen();
 }
 
-void loop()
+// The functions that run in each pass of loop() while the motors move are in instruction RAM
+// (IRAM_ATTR). Code in flash runs through a small cache with 2 ways. When 3 functions of the
+// loop share a cache set, each pass reads the flash again: one build on 2026-12-03 made a pass
+// take 36 us and not 13 us, and a zig-zag line 5 % longer.
+void IRAM_ATTR loop()
 {
     movement->runSteppers();
     pen->update();

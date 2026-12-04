@@ -9,6 +9,11 @@ import { DrawingSimulation } from '../components/DrawingSimulation'
 import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
 import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 
+// The limits of the firmware: MAX_SPEED is moveSpeedSteps in src/movement.h, and HEAVY_SPEED is
+// LoadRamp::heavySpeed in src/motionprofile.h, the top speed of long lines and of a heavy belt load.
+const MAX_SPEED = 2000
+const HEAVY_SPEED = 1500
+
 interface Props {
   state: BackendState
   /** The commands that this page sent to Mural. null after a reload: the board keeps them only on its SD card. */
@@ -106,7 +111,7 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
 
   return (
     <Card title="Ready to draw" subtitle="The drawing is on Mural and checked. Stay near the wall for the first lines.">
-      <Slider label="Speed (steps/s)" min={300} max={2000} step={50} value={speed} onChange={setSpeed} />
+      <Slider label="Speed (steps/s)" min={300} max={MAX_SPEED} step={50} value={speed} onChange={setSpeed} />
       {commands && topDistance && (
         <p className="text-sm text-muted" role="status">
           Drawing time:{' '}
@@ -117,8 +122,11 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
           )}
         </p>
       )}
-      {speed !== 650 && (
-        <p className="text-sm text-warn">Speed control is experimental. 650 gives the best results.</p>
+      {speed > HEAVY_SPEED && (
+        <p className="text-sm text-muted">
+          Mural draws faster than {HEAVY_SPEED} only on zig-zag lines in the lower middle of the wall, where the belts
+          carry less. Long lines, and all lines near the top and the sides, draw at {HEAVY_SPEED}.
+        </p>
       )}
       {tracing && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">

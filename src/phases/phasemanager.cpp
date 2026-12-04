@@ -44,7 +44,7 @@ void PhaseManager::updateFreeKb() {
     Serial.printf("Updated free KB: %d KB\n", cachedFreeKb);
 }
 
-Phase* PhaseManager::getCurrentPhase() {
+Phase* IRAM_ATTR PhaseManager::getCurrentPhase() {
     return currentPhase;
 }
 

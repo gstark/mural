@@ -47,12 +47,21 @@ void Runner::initTaskProvider() {
     distanceSoFar = 0;
     progress = -1; // so 0% appears right away
     havePeeked = false;
-    lastExitSpeed = limits.startSpeed;
+    havePeekedLoad = false;
+    lastExitSpeed = 0;
+    lastLineX = 0;
+    lastLineY = 0;
+    positionLoad = movement->getMaxBeltLoad(startPosition.x, startPosition.y);
 }
 
-uint32_t Runner::start(int speed, const MotionProfile::RampLimits &limits) {
+MotionProfile::LineLimits Runner::lineLimits(double loadA, double loadB, double net) const {
+    return loadRamp.limitsAt(std::max(loadA, loadB), speed, limits, net);
+}
+
+uint32_t Runner::start(int speed, const MotionProfile::RampLimits &limits, const MotionProfile::LoadRamp &loadRamp) {
     this->speed = speed;
     this->limits = limits;
+    this->loadRamp = loadRamp;
     initTaskProvider();
     uint32_t id = nextDrawingId + 1;
     if (id == 0) id = 1;
@@ -73,6 +82,9 @@ uint32_t Runner::start(int speed, const MotionProfile::RampLimits &limits) {
     maxNextTaskMicros = 0;
     dlog("Drawing %lu started at %d steps/s, start speed %.0f steps/s, acceleration %.0f steps/s^2",
          (unsigned long)id, speed, limits.startSpeed, limits.acceleration);
+    dlog("Load ramp: caps %.0f steps/s and %.0f steps/s^2 up to load %.2f, %.0f and %.0f from load %.2f; net motion at most %.0f steps/s; long line %.0f mm",
+         loadRamp.startSpeed, loadRamp.acceleration, loadRamp.lightLoad, loadRamp.heavyStartSpeed,
+         loadRamp.heavyAcceleration, loadRamp.heavyLoad, loadRamp.heavySpeed, loadRamp.longLine);
     stopped = false;
     return id;
 }
@@ -83,8 +95,13 @@ void Runner::showCommand(const char *text) {
 }
 
 Task *Runner::homeTask() {
-    return new InterpolatingMovementTask(movement, movement->getHomeCoordinates(), speed,
-                                         limits.startSpeed, limits.startSpeed, limits);
+    // A stop or an error can end a line early, so take the load from where the motors stand.
+    const Movement::Point from = movement->getCoordinates();
+    const Movement::Point home = movement->getHomeCoordinates();
+    const MotionProfile::LineLimits line = lineLimits(movement->getMaxBeltLoad(from.x, from.y),
+                                                      movement->getMaxBeltLoad(home.x, home.y), 1.0);
+    return new InterpolatingMovementTask(movement, home, line.maxSpeed,
+                                         line.ramp.startSpeed, line.ramp.startSpeed, line.ramp);
 }
 
 bool Runner::readCommand(ParsedCommand &out) {
@@ -133,22 +150,47 @@ Task *Runner::getNextTask()
         showCommand(text);
         if (cmd.type == ParsedCommand::Pen)
         {
-            lastExitSpeed = limits.startSpeed;
+            lastExitSpeed = 0;
+            lastLineX = 0;
+            lastLineY = 0;
             return new PenTask(cmd.penUp, pen);
         }
         // The motors stand at the end of the last line, so this line starts here.
         const Movement::Point from = movement->getCoordinates();
         targetPosition = Movement::Point(cmd.x, cmd.y);
-        // Full speed through a straight join, startSpeed at a corner, a pen move or the end.
-        double exitSpeed = limits.startSpeed;
+        // The last command looked ahead to this one and has its load already.
+        const double targetLoad = havePeekedLoad ? peekedLoad : movement->getMaxBeltLoad(cmd.x, cmd.y);
+        havePeekedLoad = false;
+        const double lineX = cmd.x - from.x;
+        const double lineY = cmd.y - from.y;
         const ParsedCommand *next = peekCommand();
-        if (next != nullptr && next->type == ParsedCommand::Move) {
-            exitSpeed = MotionProfile::junctionSpeed(speed, cmd.x - from.x, cmd.y - from.y,
-                                                     next->x - cmd.x, next->y - cmd.y, limits.startSpeed);
+        const bool nextIsMove = next != nullptr && next->type == ParsedCommand::Move;
+        const double nextX = nextIsMove ? next->x - cmd.x : 0.0;
+        const double nextY = nextIsMove ? next->y - cmd.y : 0.0;
+        const MotionProfile::LineLimits line = lineLimits(positionLoad, targetLoad,
+            MotionProfile::netFraction(lastLineX, lastLineY, lineX, lineY, nextX, nextY, loadRamp.longLine));
+        // Full speed through a straight join, startSpeed at a corner, a pen move or the end. A join
+        // takes the lower limits of its two lines.
+        double exitSpeed = line.ramp.startSpeed;
+        if (nextIsMove) {
+            peekedLoad = movement->getMaxBeltLoad(next->x, next->y);
+            havePeekedLoad = true;
+            // The line after the next one is not read yet. Take it as a copy of this line, which
+            // is correct in a zig-zag.
+            const MotionProfile::LineLimits after = lineLimits(targetLoad, peekedLoad,
+                MotionProfile::netFraction(lineX, lineY, nextX, nextY, lineX, lineY, loadRamp.longLine));
+            exitSpeed = MotionProfile::junctionSpeed(std::min(line.maxSpeed, after.maxSpeed),
+                                                     lineX, lineY, nextX, nextY,
+                                                     std::min(line.ramp.startSpeed, after.ramp.startSpeed));
         }
-        const double entrySpeed = lastExitSpeed;
+        // After a stop, and after a corner into a line with higher limits, the line starts at its
+        // own start speed.
+        const double entrySpeed = std::max(lastExitSpeed, line.ramp.startSpeed);
         lastExitSpeed = exitSpeed;
-        return new InterpolatingMovementTask(movement, targetPosition, speed, entrySpeed, exitSpeed, limits);
+        lastLineX = lineX;
+        lastLineY = lineY;
+        positionLoad = targetLoad;
+        return new InterpolatingMovementTask(movement, targetPosition, line.maxSpeed, entrySpeed, exitSpeed, line.ramp);
     }
     // All commands are done: lift the pen and go home.
     showCommand("Done\nGoing home");
@@ -197,7 +239,7 @@ void Runner::finish(bool atHome) {
     if (onFinished) onFinished(finishedId, wasStopped, atHome, finishError);
 }
 
-void Runner::run()
+void IRAM_ATTR Runner::run()
 {
     if (stopped)
     {

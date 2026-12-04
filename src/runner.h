@@ -22,7 +22,14 @@ class Runner {
     const ParsedCommand *peekCommand();     // nullptr at the end; the next readCommand() returns it
     bool havePeeked = false;
     ParsedCommand peeked;
-    double lastExitSpeed;                   // the speed at the end of the last line [steps/s]
+    double lastExitSpeed;                   // the speed at the end of the last line [steps/s]; 0 after a stop
+    // Each line gets the limits of the larger belt load at its two ends.
+    MotionProfile::LineLimits lineLimits(double loadA, double loadB, double net) const;
+    double lastLineX = 0;                   // the last line as a vector [mm]; (0, 0) after a stop
+    double lastLineY = 0;
+    double positionLoad = 0;                // the belt load where the motors stand
+    bool havePeekedLoad = false;            // peekedLoad is the belt load at the target of `peeked`
+    double peekedLoad = 0;
     unsigned long maxNextTaskMicros = 0;    // the slowest getNextTask() since the last progress log
     void goHome();
     void finish(bool atHome);
@@ -41,7 +48,8 @@ class Runner {
     Movement::Point targetPosition;
     int progress;
     int speed;
-    MotionProfile::RampLimits limits;
+    MotionProfile::RampLimits limits;       // the ramp limits at a heavy belt load
+    MotionProfile::LoadRamp loadRamp;       // faster limits for zig-zag motion
     // What the OLED shows below the progress bar: the command that Mural does now.
     char commandText[32] = "";
     void showCommand(const char *text);
@@ -60,7 +68,8 @@ class Runner {
     Runner(Movement *movement, Pen *pen, Display *display);
     // Reads the header of /commands and assigns a new drawing ID. Throws std::invalid_argument for
     // a missing or bad file. run() makes the first move, so the motors only start from loop().
-    uint32_t start(int speed, const MotionProfile::RampLimits &limits = MotionProfile::RampLimits());
+    uint32_t start(int speed, const MotionProfile::RampLimits &limits = MotionProfile::RampLimits(),
+                   const MotionProfile::LoadRamp &loadRamp = MotionProfile::LoadRamp());
     void run();
     void pause() { pauseRequested = true; }
     void resume() { pauseRequested = false; }

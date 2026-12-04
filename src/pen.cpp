@@ -116,11 +116,11 @@ void Pen::setRawValue(int rawValue) {
     xSemaphoreGive(servoLock);
 }
 
-bool Pen::isMoving() {
+bool IRAM_ATTR Pen::isMoving() {
     return movePending.load(std::memory_order_acquire);
 }
 
-void Pen::update() {
+void IRAM_ATTR Pen::update() {
     if (movePending.load(std::memory_order_acquire)) {
         if (xSemaphoreTake(servoLock, 0) != pdTRUE) {
             return;
@@ -230,7 +230,7 @@ void Pen::writeServoLocked(int rawValue) {
 
 // The servo stays attached. A detach and a new attach for each move gave wrong angles in about half
 // of the moves on the test rig (ESP32Servo 3.2.1, 2026-11-25). release() only sets the duty to 0.
-void Pen::idle() {
+void IRAM_ATTR Pen::idle() {
     if (!pulsesOn.load(std::memory_order_acquire) ||
         holdPulses.load(std::memory_order_acquire) ||
         xSemaphoreTake(servoLock, 0) != pdTRUE) {

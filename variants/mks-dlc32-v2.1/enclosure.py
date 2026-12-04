@@ -346,6 +346,16 @@ HOMING_SCREW_HOLE_R = 1.7           # below the insert
 TOP_RIM_FACE_Z = -133.25            # outer face of the top rim at the slot
 SIDE_WALL_FACE_X = 122.0            # outer face of the right side wall at the slot
 SLOT_MOUTH_R = 2.0                  # the belt bends over this radius where it leaves a slot
+# WiFi antenna (2026-12-03). An RP-SMA female bulkhead jack of a U.FL pigtail goes through a pad on
+# the top rim, at the centre, with its axis along z. The antenna screws on and points up the wall.
+# Behind the 3 mm top rim the pen guide leaves only 12.8 mm, so the pad stands ANTENNA_PAD[2]
+# outside the rim and a hole through the rim gives the body of the jack that much more room.
+ANTENNA_XY = (45.0, 9.5)            # the jack axis: the centre of the bot, at the height of the horn screw hole
+ANTENNA_HOLE_D = 6.6                # for the 1/4-36 UNS thread (6.35 mm) of the jack
+ANTENNA_PAD = (16.0, 17.5, 3.0)     # width along x, top y, and thickness outside TOP_RIM_FACE_Z; the bottom is on the bed (WALL_FACE_Y)
+ANTENNA_PAD_CHAMFER = 1.0           # the 2 outer vertical edges and the top outer edge
+ANTENNA_BODY_HOLE_R = 6.5           # through the rim: room for the hex flange (9.2 mm over the corners) and fingers on it
+ANTENNA_BODY = (4.7, 13.0)          # keep-out of the jack body behind the pad: radius and length, for the check
 # Fan exit (2026-11-30). The strand to the hook leaves the pulley in a straight line toward its
 # hook, so its teeth touch no plastic. Before, a channel held it straight up to the top rim, and it
 # bent toward its hook over the corner of the rim with its teeth on the plastic: friction and a knock
@@ -1620,6 +1630,50 @@ def homing_ears(b):
     return b
 
 
+def antenna_mount(b):
+    """The bottom part with the pad and the holes for the RP-SMA jack of the WiFi antenna."""
+    ax, ay = ANTENNA_XY
+    w, top, t = ANTENNA_PAD
+    c, e = ANTENNA_PAD_CHAMFER, 0.01
+    zf, zo = TOP_RIM_FACE_Z, TOP_RIM_FACE_Z - t
+    x0, x1 = ax - w / 2, ax + w / 2
+    pad = zprism([(x0, WALL_FACE_Y), (x1, WALL_FACE_Y), (x1, top), (x0, top)], zo, zf + 0.5)
+
+    def along_x(points):
+        """A prism of (y, z) points over the width of the pad."""
+        return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(_poly_yz(points, x0 - 1)).Face(), gp_Vec(w + 2, 0, 0)).Shape()
+    corners = [
+        yprism([(x0 - e, zo + c + e), (x0 + c + e, zo - e), (x0 - e, zo - e)], WALL_FACE_Y - 1, top + 1),   # vertical edges
+        yprism([(x1 + e, zo + c + e), (x1 - c - e, zo - e), (x1 + e, zo - e)], WALL_FACE_Y - 1, top + 1),
+        along_x([(top + e, zo - e), (top - c - e, zo - e), (top + e, zo + c + e)]),                          # top edge
+        along_x([(WALL_FACE_Y - e, zo - e), (WALL_FACE_Y + 0.5 + e, zo - e), (WALL_FACE_Y - e, zo + 0.5 + e)]),  # bed edge
+    ]
+    b = fuse_many([b, cut(pad, fuse_many(corners))])
+    # the jack hole through the pad, and a teardrop hole through the rim for its body (it prints with y up)
+    r = ANTENNA_BODY_HOLE_R
+    tear = fuse_many([zcyl(ax, ay, r, zf - e, zf + 4.0),
+                      zprism([(ax - r / np.sqrt(2), ay + r / np.sqrt(2)), (ax, ay + r * np.sqrt(2)),
+                              (ax + r / np.sqrt(2), ay + r / np.sqrt(2)), (ax, ay)], zf - e, zf + 4.0)])
+    return cut(b, fuse_many([zcyl(ax, ay, ANTENNA_HOLE_D / 2, zo - 1.0, zf + 0.5), tear]))
+
+
+def _poly_yz(points, x):
+    """A closed wire of (y, z) points in the plane at x."""
+    poly = BRepBuilderAPI_MakePolygon()
+    for y, z in points:
+        poly.Add(gp_Pnt(x, y, z))
+    poly.Close()
+    return poly.Wire()
+
+
+def antenna_jack_body():
+    """Keep-out of the body of the RP-SMA jack behind the pad, for the check."""
+    ax, ay = ANTENNA_XY
+    r, length = ANTENNA_BODY
+    z0 = TOP_RIM_FACE_Z + CLEARANCE_MIN + 0.1
+    return zcyl(ax, ay, r, z0, TOP_RIM_FACE_Z + length)
+
+
 def belt_paths(mirror, slot):
     """The two belt strands at one motor, as boxes: the strand on the inner side of the pulley, up to
     the top edge, and the strand below the pulley, out to the side. slot=True gives the slots to
@@ -1846,6 +1900,7 @@ def main():
     new_bottom = cut(new_bottom, fuse_many(belt_paths(False, True) + belt_paths(True, True) + [guide_room(False), guide_room(True)]))
     new_bottom = cut(new_bottom, fuse_many([fan_exit(False), fan_exit(True)]))
     new_bottom = homing_ears(new_bottom)
+    new_bottom = antenna_mount(new_bottom)
     if len([p for p in solids(new_bottom) if volume(p) > 1.0]) != 1:
         raise SystemExit("the bottom part is not one solid after the motor drop")
     holder = pen_lift.make_holder(others[pen_lift.PEN_HOLDER])
@@ -1869,6 +1924,7 @@ def main():
     comps = [translate(s, dz=BASE_STRETCH) if bbox(s)[2] >= BASE_STRETCH_Z - 0.01 else s for s in comps]
     env = {k: translate(v, dz=BASE_STRETCH) for k, v in env.items()}
     env.update(plug_paths())
+    env["RP-SMA jack of the antenna"] = antenna_jack_body()
 
     print("Adding the base extension and the roller pockets...")
     new_bottom = add_rollers(new_bottom)

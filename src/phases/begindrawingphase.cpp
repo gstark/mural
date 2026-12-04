@@ -52,7 +52,8 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
     int speed = 650;
     if (request->hasParam("speed", true)) {
         speed = request->getParam("speed", true)->value().toInt();
-        speed = max(300, min(3000, speed));
+        // The motors run at most moveSpeedSteps, so a higher speed would give a wrong ramp.
+        speed = max(300, min(moveSpeedSteps, speed));
     }
     // Optional load speed limit for this drawing; a parameter that is not given keeps its default.
     MotionProfile::LoadLimit limit;
@@ -74,6 +75,23 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
                       " and 0 < acceleration <= " + String(MotionProfile::MAX_ACCELERATION, 0));
         return;
     }
+    // Optional limits for zig-zag motion.
+    MotionProfile::LoadRamp loadRamp;
+    parseFiniteParam(request, "lightLoad", loadRamp.lightLoad);
+    parseFiniteParam(request, "heavyLoad", loadRamp.heavyLoad);
+    parseFiniteParam(request, "lightStartSpeed", loadRamp.startSpeed);
+    parseFiniteParam(request, "lightAcceleration", loadRamp.acceleration);
+    parseFiniteParam(request, "heavyStartSpeed", loadRamp.heavyStartSpeed);
+    parseFiniteParam(request, "heavyAcceleration", loadRamp.heavyAcceleration);
+    parseFiniteParam(request, "heavySpeed", loadRamp.heavySpeed);
+    parseFiniteParam(request, "longLine", loadRamp.longLine);
+    if (!loadRamp.isValid()) {
+        request->send(400, "text/plain",
+                      "Load ramp needs 0 < lightLoad < heavyLoad, heavySpeed > 0, longLine > 0, light and heavy "
+                      "start speeds from 0 to " + String(MotionProfile::MAX_START_SPEED, 0) +
+                      " and accelerations from 0 to " + String(MotionProfile::MAX_ACCELERATION, 0));
+        return;
+    }
     movement->setLoadLimit(limit);
     dlog("Load limit: free load %.2f, full load %.2f, %.0f..%.0f steps/s", limit.freeLoad, limit.fullLoad,
          limit.freeSpeed, limit.loadedSpeed);
@@ -81,7 +99,7 @@ void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
     // takes pause, resume and stop: main.cpp refuses every other request while the runner runs.
     uint32_t id = 0;
     try {
-        id = runner->start(speed, ramp);
+        id = runner->start(speed, ramp, loadRamp);
     } catch (const std::exception &e) {
         request->send(400, "text/plain", String("Cannot start the drawing: ") + e.what());
         return;
@@ -167,7 +185,7 @@ void BeginDrawingPhase::traceFrame(AsyncWebServerRequest *request) {
     manager->respondWithState(request);
 }
 
-void BeginDrawingPhase::loopPhase() {
+void IRAM_ATTR BeginDrawingPhase::loopPhase() {
     if (!tracing.load(std::memory_order_acquire)) {
         return;
     }

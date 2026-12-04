@@ -159,6 +159,8 @@ public:
     // A straight move that is part of a line with this ramp. The move goes from rampStart to
     // rampEnd steps along the line, and the speed follows the ramp at each step.
     void beginLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd);
+    // The larger of the two belt loads at (x, y). See Kinematics::getMaxBeltLoad.
+    double getMaxBeltLoad(double x, double y) const { return kinematics.getMaxBeltLoad(x, y); }
     // The load speed limit for the next moves. The caller must pass a valid limit.
     void setLoadLimit(const MotionProfile::LoadLimit &limit);
 

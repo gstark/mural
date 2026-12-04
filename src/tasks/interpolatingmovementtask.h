@@ -12,14 +12,14 @@ class InterpolatingMovementTask : public Task {
     Movement *movement;
     Movement::Point target;
     Movement::Point lineStart;   // where the ramp up starts: the start of the line, or the point of a restart
-    int maxSpeed;
+    double maxSpeed;
     double entrySpeed;
     double exitSpeed;
     MotionProfile::RampLimits limits;
     void beginSegment();
     public:
     const static char* NAME;
-    InterpolatingMovementTask(Movement *movement, Movement::Point target, int maxSpeed,
+    InterpolatingMovementTask(Movement *movement, Movement::Point target, double maxSpeed,
                               double entrySpeed, double exitSpeed,
                               const MotionProfile::RampLimits &limits = MotionProfile::RampLimits());
     bool isDone();

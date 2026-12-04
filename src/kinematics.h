@@ -80,6 +80,10 @@ public:
     double getLastGamma() const { return gamma_last_position; }
 
     BeltLengths getBeltLengths(double x, double y);
+    // The larger of the two belt loads at (x, y), as a fraction of the weight of the bot. It takes
+    // the tilt of the last position and does not run the tilt solver, so it is fast and changes
+    // no state. Far from the last position the result is off by about 0.01.
+    double getMaxBeltLoad(double x, double y) const;
 };
 
 } // namespace MuralKinematics

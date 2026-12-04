@@ -118,6 +118,25 @@ void test_belt_loads_follow_the_belt_angles() {
     TEST_ASSERT_DOUBLE_WITHIN(0.01, centre.leftLoad, centre.rightLoad);
 }
 
+void test_max_belt_load_needs_no_solver() {
+    Kinematics k(35.0, MuralKinematics::defaultDiameter);
+    k.setTopDistance(1219);
+    // At the last position it is the larger load of getBeltLengths(). The solver takes its loads
+    // one tilt step before the end, so the two differ a little.
+    const MuralKinematics::BeltLengths here = k.getBeltLengths(125.0, 710.0);
+    const double gamma = k.getLastGamma();
+    TEST_ASSERT_DOUBLE_WITHIN(1e-3, std::fmax(here.leftLoad, here.rightLoad), k.getMaxBeltLoad(125.0, 710.0));
+    // A look at other points changes no state.
+    const double farLoad = k.getMaxBeltLoad(606.0, 260.0);
+    const double homeLoad = k.getMaxBeltLoad(365.7, 350.0);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-12, gamma, k.getLastGamma());
+    // Far from the last position the tilt is off, and the load is still close to the solved one.
+    const MuralKinematics::BeltLengths farSolved = k.getBeltLengths(606.0, 260.0);
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, std::fmax(farSolved.leftLoad, farSolved.rightLoad), farLoad);
+    const MuralKinematics::BeltLengths homeSolved = k.getBeltLengths(365.7, 350.0);
+    TEST_ASSERT_DOUBLE_WITHIN(0.02, std::fmax(homeSolved.leftLoad, homeSolved.rightLoad), homeLoad);
+}
+
 int main() {
     UNITY_BEGIN();
     RUN_TEST(test_shared_kinematics_vectors);
@@ -125,5 +144,6 @@ int main() {
     RUN_TEST(test_mirror_symmetry);
     RUN_TEST(test_larger_pulley_means_fewer_steps);
     RUN_TEST(test_belt_loads_follow_the_belt_angles);
+    RUN_TEST(test_max_belt_load_needs_no_solver);
     return UNITY_END();
 }

@@ -16,6 +16,47 @@ bool RampLimits::isValid() const {
            acceleration > 0.0 && acceleration <= MAX_ACCELERATION;
 }
 
+bool LoadRamp::isValid() const {
+    RampLimits light;
+    light.startSpeed = startSpeed;
+    light.acceleration = acceleration;
+    RampLimits heavy;
+    heavy.startSpeed = heavyStartSpeed;
+    heavy.acceleration = heavyAcceleration;
+    return lightLoad > 0.0 && lightLoad < heavyLoad && heavySpeed > 0.0 && longLine > 0.0 &&
+           light.isValid() && heavy.isValid();
+}
+
+LineLimits LoadRamp::limitsAt(double load, double speed, const RampLimits &base, double net) const {
+    // 1 at lightLoad and below, 0 at heavyLoad and above. A load that is not a number counts as heavy.
+    double light = (heavyLoad - load) / (heavyLoad - lightLoad);
+    if (!(light > 0.0)) light = 0.0;
+    if (light > 1.0) light = 1.0;
+    // A net fraction that is not a number counts as a straight path.
+    if (!(net <= 1.0)) net = 1.0;
+    if (net < 1e-3) net = 1e-3;
+    const double netTop = std::min(speed, heavySpeed);
+    LineLimits out;
+    out.maxSpeed = std::min(netTop + light * (speed - netTop), netTop / net);
+    const double capStart = heavyStartSpeed + light * (startSpeed - heavyStartSpeed);
+    const double capAcceleration = heavyAcceleration + light * (acceleration - heavyAcceleration);
+    out.ramp.startSpeed = std::max(base.startSpeed, std::min(capStart, base.startSpeed / net));
+    out.ramp.acceleration = std::max(base.acceleration, std::min(capAcceleration, base.acceleration / net));
+    return out;
+}
+
+double netFraction(double px, double py, double dx, double dy, double nx, double ny, double longLine) {
+    const double length = std::hypot(dx, dy);
+    if (!(length > 0.0)) {
+        return 1.0;
+    }
+    const double netX = 0.5 * px + dx + 0.5 * nx;
+    const double netY = 0.5 * py + dy + 0.5 * ny;
+    const double netLength = std::hypot(netX, netY);
+    const double along = netLength > 0.0 ? std::fabs(dx * netX + dy * netY) / (length * netLength) : 0.0;
+    return clampTo(std::max(along, length / longLine), 0.0, 1.0);
+}
+
 double junctionSpeed(double maxSpeed, double ux, double uy, double vx, double vy, double startSpeed) {
     const double lu = std::hypot(ux, uy);
     const double lv = std::hypot(vx, vy);

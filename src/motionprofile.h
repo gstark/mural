@@ -29,6 +29,57 @@ struct RampLimits {
 constexpr double MAX_START_SPEED = 1000.0;
 constexpr double MAX_ACCELERATION = 50000.0;
 
+// The limits of one line: its top speed and its ramp limits.
+struct LineLimits {
+    double maxSpeed;   // [steps/s]
+    RampLimits ramp;
+};
+
+// Faster limits for zig-zag motion. They follow the belt load: the larger force of the two belts,
+// as a fraction of the weight of the bot.
+// Tests on 2026-12-03 with a zig-zag of 4.4 mm lines and 154 degree turns: at load 0.60 (bottom
+// center) 2000 steps/s with start speed 1000 and acceleration 50000 drew clean lines. At load 0.74
+// to 0.84 (top center, upper right, upper left) these values drew ragged lines, and 1500 steps/s
+// with 700 and 32000 drew clean lines. No steps were lost at any place.
+// The same day, a square spiral and a star with 25 to 55 mm strokes at load 0.60 came out wavy
+// with 2000, 1000 and 50000, and clean with 1500, 400 and 16000. In a zig-zag the bot changes its
+// direction many times each second, and its body does not follow. Only the net motion along the
+// row moves the body, and that is slow. A long stroke is all net motion.
+// So the limits of a line have two parts:
+// - The caps of the motion of the pen. Up to lightLoad they are startSpeed, acceleration and the
+//   speed of the drawing. From heavyLoad they are heavyStartSpeed, heavyAcceleration and
+//   heavySpeed. Between the two loads they change linearly.
+// - The net motion keeps the ramp limits of the drawing and runs at most heavySpeed. See
+//   netFraction(): a line with net fraction 0.25 can use 4 times the limits of the drawing, up
+//   to the caps.
+// POST /run can set lightLoad, heavyLoad, lightStartSpeed, lightAcceleration, heavyStartSpeed,
+// heavyAcceleration, heavySpeed and longLine for one drawing.
+struct LoadRamp {
+    double lightLoad = 0.65;
+    double heavyLoad = 0.75;
+    double startSpeed = MAX_START_SPEED;      // [steps/s] the cap at lightLoad
+    double acceleration = MAX_ACCELERATION;   // [steps/s^2] the cap at lightLoad
+    double heavyStartSpeed = 700.0;           // [steps/s] the cap at heavyLoad
+    double heavyAcceleration = 32000.0;       // [steps/s^2] the cap at heavyLoad
+    double heavySpeed = 1500.0;               // [steps/s] the top speed at heavyLoad and of the net motion
+    double longLine = 20.0;                   // [mm] a line of this length is all net motion
+
+    // True when 0 < lightLoad < heavyLoad, heavySpeed > 0, longLine > 0, and the start speeds and
+    // accelerations are in the range of RampLimits.
+    bool isValid() const;
+    // The limits of a line at this load. speed is the speed of the drawing, base holds its ramp
+    // limits, and net is the net fraction of the line. The result is never below base.
+    LineLimits limitsAt(double load, double speed, const RampLimits &base, double net) const;
+};
+
+// The part of the speed of a line that is net motion, from 0 to 1. (px, py), (dx, dy) and (nx, ny)
+// are the last line, this line and the next line [mm]; a line that does not exist (a stop) is
+// (0, 0). The net direction is half the last line, plus this line, plus half the next line, which
+// is the row direction in a zig-zag. A straight path gives 1, and the tested zig-zag gives 0.22.
+// The length of the line counts too: a line of longLine or more is 1, and the tested 4.4 mm line
+// is 0.22 with the default of 20 mm. Between these two tested cases the value is an estimate.
+double netFraction(double px, double py, double dx, double dy, double nx, double ny, double longLine);
+
 // The fastest speed at which one line can end and the next one start, without a speed jump larger
 // than startSpeed. The speed vector turns by the angle between the lines, so it jumps by
 // 2 v sin(angle / 2). A straight join keeps maxSpeed; a corner of 90 degrees or more drops to

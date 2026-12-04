@@ -27,6 +27,7 @@ The V2.2 has the same connectors, silkscreen and GPIO pins as the V2.1 for every
 | 2 M3 × 6 homing bolts, each in a plain hole of an ear | 2 **M3 thumb screws** as the homing stops, each in an M3 heat-set insert. The ears are new and 5 mm longer. See [Homing](#homing). |
 | 4.2 mm holes for the heat-set inserts, with a 0.6 mm chamfer | **Tapered pockets** for all 22 inserts (18 in the bottom, 4 in the carriers). A cold insert goes in about 2 mm and stands upright. See [Heat-set inserts](#heat-set-inserts). |
 | USB-C Power Delivery trigger module (the purple board with a 3-way switch and screw terminals), in a pocket of the cover, and a barrel lead on its screw terminals | A **USB-C PD cable**: a USB-C socket with a PD trigger inside, on a short cable with a **5.5 × 2.1 mm** barrel plug (search for "USB-C female PD to DC 5.5x2.1mm"). No PD board and no solder work. A printed clip holds the plug. See [Power cable](#power-cable). |
+| The antenna on the ESP32 module | An external **2.4 GHz RP-SMA antenna** on a pad at the centre of the top rim, with a 20 cm U.FL pigtail. Only for a module with a U.FL socket. See [WiFi antenna](#wifi-antenna). |
 
 Print all the other parts from the upstream 3MF files in `STLs/`.
 
@@ -386,6 +387,30 @@ The cable hangs down from the Mural, and its USB-C end hangs below the bottom pa
 
 The handle of the plug is 9.0 mm (calipers, 2026-12-01; `DC_PLUG_HANDLE_D` in `enclosure.py`). The first clip was for 10.5 mm, an estimate from the photo of the listing, and it was too large to grip. The open ring is now 9.3 mm. The slit between the tabs is 2.5 mm, and the screw can close the ring to about 8.85 mm. The clip for 9.0 mm is not printed yet. For another handle diameter, change the value and print only the clip again. The post and its insert do not move: the same bottom part takes clips for handles from 9 to 11.5 mm.
 
+### WiFi antenna
+
+The ESP32 module on our board has a U.FL socket. An external 2.4 GHz antenna (6 dBi, RP-SMA) replaces the small antenna that was on it. The antenna stands on the top rim of the bottom part, at the centre of the bot, and points up the wall.
+
+Parts: 1 antenna and 1 pigtail of 20 cm, U.FL to RP-SMA female bulkhead jack. The ESP32 has one antenna port, so only one antenna is used.
+
+The top rim has a pad at x 45, 3 mm thick and 16 mm wide (`ANTENNA_*` in `enclosure.py`):
+
+- A 6.6 mm hole through the pad for the 1/4-36 thread of the jack.
+- A 13 mm teardrop hole through the rim behind the pad, for the hex flange of the jack.
+- The jack axis is 9.5 mm above the plate, at the height of the horn screw hole.
+
+Behind the rim, the pen guide leaves 12.8 mm. The pad stands 3 mm outside the rim, so the body of the jack has 15.8 mm. The check keeps a body of 4.7 mm radius and 12.4 mm length clear of all parts. The jack is from the listing and is not measured.
+
+1. Push the U.FL end of the pigtail through the pad hole from inside. Then pull the jack through until its flange is on the inner face of the pad.
+2. Put the lock washer and the nut on the thread outside, and tighten the nut. Hold the jack flange with pliers from inside.
+3. Bend the cable sideways, along the rim. Route it on the plate to the ESP32 end of the board. Keep it away from the belt guides and the pulleys.
+4. Push the U.FL plug straight down onto the socket of the module until it clicks.
+5. Screw on the antenna by hand, and turn it to point up.
+
+The antenna adds about 30 g at the top of the bot. Hang tests are not done with it yet. If the antenna stops at a shelf or a ceiling at the top of the drawing area, tilt it at its knuckle.
+
+Not printed or tested yet.
+
 ## Testing the motors
 
 Use the PD supply for every motor test. The board's USB port does not power the motors.
@@ -470,6 +495,7 @@ The firmware logs what it does: every UI request with its parameters and phase, 
 - **Pause and stop:** the Draw step has **Pause**, **Resume** and **Stop**. The runner acts on them between two moves of at most 1 mm. Pause lifts the pen and holds the motors. Resume lowers the pen again if it was down. Stop lifts the pen and goes home. A move that Mural cannot make, such as a point outside the drawing area, also stops the drawing that way.
 - **End of a drawing:** Mural goes back to its home position and keeps it. The board sends `done` with `stopped`, `atHome` and, after a move that Mural could not make, `error`. Then it goes back to the drawing step. The next drawing needs no new homing. `GET /getState` has the same values in `lastDrawing`, so a page that missed `done` still shows how the drawing ended.
 - **Load speed limit:** with the old bottom part, a motor that pulled in a belt with a high load slipped at full speed, because the belt teeth caught on the top rim. The bottom part with the fan exit drew square 8 twice at 650 steps/s with no limit and no slip (2026-11-30). So the default `loadedSpeed` is 650: a loaded motor runs at most 650 steps/s, also when a drawing asks for more. Above `freeLoad` (belt force as a fraction of the bot weight) the speed limit falls linearly from 650 steps/s to `loadedSpeed` at `fullLoad`. The defaults are in `src/motionprofile.h`. To tune them without a flash, add them to the start of a drawing: `curl -X POST $B/run -d speed=650 -d loadedSpeed=350`. A parameter that is not given keeps its default. The log shows the limit of each drawing.
+- **Load ramp:** a zig-zag gets faster limits than a long stroke, and the limits follow the belt load (the larger force of the two belts, as a fraction of the bot weight). Tests on 2026-12-03 gave these results. A zig-zag with 4.4 mm lines and 154° turns is clean at 2000 steps/s with start speed 1000 and acceleration 50000 at the bottom center (load 0.60). Near the top and the sides (load 0.74 to 0.84) these values give ragged lines, and 1500 steps/s with 700 and 32000 is clean. A square spiral and a star with 25 to 55 mm strokes are wavy at load 0.60 with 2000, 1000 and 50000, and clean with 1500, 400 and 16000. No steps were lost in any test. The reason: in a zig-zag the bot changes direction many times each second and its body does not follow. Only the net motion along the row moves the body. So each line has two sets of limits. The caps of the pen motion are `lightStartSpeed` (1000), `lightAcceleration` (50000) and the speed of the drawing up to `lightLoad` (0.65), and `heavyStartSpeed` (700), `heavyAcceleration` (32000) and `heavySpeed` (1500) from `heavyLoad` (0.75). Between the two loads they change linearly. The net motion keeps `startSpeed` (400) and `acceleration` (16000) and runs at most `heavySpeed`. The firmware calculates the net part of each line from the line before it and the line after it. A line of `longLine` (20 mm) or more is all net motion. A straight stroke thus draws at 400, 16000 and at most 1500 at each place. The defaults are in `src/motionprofile.h`. To tune them without a flash, add them to the start of a drawing: `curl -X POST $B/run -d speed=2000 -d heavyLoad=0.80`. The values between the tested zig-zag and a long stroke are an estimate: a zig-zag with longer lines or flatter turns is not tested.
 - **Browser console:** every log line also appears there, as `[mural fw]` or `[mural ui]`.
 - **Serial:** 115200 baud, `pio device monitor -e mks_dlc32`. The boot ROM uses the same speed.
 - **HTTP:** `curl "$B/debug?since=0"` returns the last 100 lines and the motion snapshot as JSON.

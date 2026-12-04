@@ -172,7 +172,7 @@ void Movement::jogMotor(Jog &jog, const char *label, const int dir, const int sp
     }
 }
 
-void Movement::updateJog(Jog &jog, AccelStepper *motor, const char *label)
+void IRAM_ATTR Movement::updateJog(Jog &jog, AccelStepper *motor, const char *label)
 {
     bool apply = false;
     bool timedOut = false;
@@ -310,7 +310,7 @@ int Movement::extendToHome()
     return int(ceil(moveTime));
 };
 
-void Movement::runSteppers()
+void IRAM_ATTR Movement::runSteppers()
 {
     updateJog(leftJog, leftMotor, "Left");
     updateJog(rightJog, rightMotor, "Right");
@@ -454,7 +454,7 @@ void Movement::setTravelSpeed(float leadSpeed)
 
 // Called after each lead step of a move with a ramp. The speed is the ramp speed at the position
 // of this step, so it changes smoothly from step to step.
-void Movement::updateRampSpeed()
+void IRAM_ATTR Movement::updateRampSpeed()
 {
     const long done = labs(leadMotor->currentPosition() - leadStart);
     if (done == leadDone || leadSteps == 0) {
@@ -505,7 +505,7 @@ void Movement::disableMotors() {
     rightMotor->disableOutputs();
 }
 
-bool Movement::isMoving() {
+bool IRAM_ATTR Movement::isMoving() {
     portENTER_CRITICAL(&jogLock);
     const bool jogging = leftJog.dir != 0 || rightJog.dir != 0 || leftJog.pending || rightJog.pending;
     portEXIT_CRITICAL(&jogLock);

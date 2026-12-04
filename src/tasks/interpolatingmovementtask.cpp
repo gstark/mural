@@ -19,7 +19,7 @@ bool arePointsEqual(Movement::Point point1, Movement::Point point2) {
     return point1.x == point2.x && point1.y == point2.y;
 }
 
-InterpolatingMovementTask::InterpolatingMovementTask(Movement *movement, Movement::Point target, int maxSpeed,
+InterpolatingMovementTask::InterpolatingMovementTask(Movement *movement, Movement::Point target, double maxSpeed,
                                                      double entrySpeed, double exitSpeed,
                                                      const MotionProfile::RampLimits &limits) {
     this->target = target;
@@ -51,7 +51,7 @@ void InterpolatingMovementTask::restartFromStop() {
     entrySpeed = limits.startSpeed;
 }
 
-bool InterpolatingMovementTask::isDone() {
+bool IRAM_ATTR InterpolatingMovementTask::isDone() {
     if (movement->isMoving()) {
         return false;
     }
