@@ -66,8 +66,8 @@ PARTS = [
     ("white parts.3mf", "right belt loop.stl", os.path.join(STL, "right_belt_loop.stl")),
 ]
 ON_BED = {"pen.stl", "left belt loop.stl", "right belt loop.stl"}     # replacements whose STL already stands on the bed, so they get no rotation
-# The layout of the plate (2026-11-29). The bottom is in the back right corner, 178 x 180 mm of the
-# 256 x 256 mm bed. The other parts are in the strip at its left (71 mm wide) and the strip in front of
+# The layout of the plate (2026-11-29, bottom moved 2.8 mm left on 2026-12-04). The bottom is in the back right corner, 181 x 180 mm of the
+# 256 x 256 mm bed. The other parts are in the strip at its left (68 mm wide) and the strip in front of
 # it (69 mm deep). The rules, on the bounding boxes of the parts: BED_EDGE from the bed edge,
 # PART_GAP between parts, and EXCLUSION_GAP from the bed exclusion area at the front left
 # (bed_exclude_area in the settings, 18 x 28 mm) and from the nozzle load line. check_layout() tests them.
@@ -81,8 +81,8 @@ LOAD_LINE = [(17.75, 0.75, 240.25, 1.75), (239.25, 0.75, 240.25, 11.25)]
 # Parts that upstream does not have. Their STL stands on the bed. (name, STL, bed position of the bounding-box min corner)
 NEW_PARTS = [
     # the left strip, from the back, below the 2 motor carriers
-    ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (5.00, 107.40)),
-    ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (50.50, 107.40)),
+    ("OLED bezel - DLC32 V2.1.stl", os.path.join(STL, "oled_bezel.stl"), (2.00, 107.40)),
+    ("Screen holder - DLC32 V2.1.stl", os.path.join(STL, "screen_holder.stl"), (47.00, 107.40)),
     # the front strip, from the left, after the pen holder
     ("Servo clamp - DLC32 V2.1.stl", os.path.join(STL, "servo_clamp.stl"), (118.40, 10.00)),
     ("Cable clip - DLC32 V2.1.stl", os.path.join(STL, "cable_clip.stl"), (171.60, 10.00)),
@@ -94,11 +94,11 @@ NEW_PARTS = [
 # the part is on its upstream bed face. The motor carriers lie with the top of their plate on the
 # bed (enclosure.carrier_in_plate_axes).
 LAYOUT = {
-    "bottom.stl": (90.0, (75.80, 73.80)),
+    "bottom.stl": (90.0, (73.00, 73.80)),
     "left motor carrier - bb.stl": (0.0, (5.00, 199.00)),
     "right motor carrier - bb.stl": (0.0, (5.00, 143.20)),
     "pen.stl": (0.0, (27.00, 10.00)),
-    "left belt loop.stl": (0.0, (56.20, 77.40)),
+    "left belt loop.stl": (0.0, (55.00, 77.40)),
     "right belt loop.stl": (0.0, (198.60, 10.00)),
 }
 

@@ -18,7 +18,7 @@ tilt when the arm pushes 15 mm beside its axis, and the pen tip moves with it.
 
 Writes into this folder:
   * pen_holder_snug.stl: the build holder with the tube at HOLDER_TUBE_D. Nothing else changes:
-    key, lips, pen bore and cone seat are those of pen_lift.make_holder.
+    key, lips, pen bore and tube end are those of pen_lift.make_holder.
   * fit_plugs.stl: a plug for each diameter in PLUG_DS, 10 mm long, with a post to pull it back
     out. Holes in the top of the plug count the size: 1 hole for the first.
   * holder_fit.3mf: the plugs and the holder on one plate, for printing (PETG HF, as the build).
@@ -75,9 +75,8 @@ def plug(d, count):
 
 
 def main():
-    # The holder: pen_lift.make_holder with the new tube. SEAT_H follows TUBE_R.
+    # The holder: pen_lift.make_holder with the new tube.
     P.TUBE_R = HOLDER_TUBE_D / 2
-    P.SEAT_H = (P.TUBE_R - P.SEAT_TIP_R) / math.tan(math.radians(P.SEAT_ANGLE))
     if P.TUBE_R >= P.BORE_R:
         raise SystemExit(f"tube {HOLDER_TUBE_D} does not fit the {2 * P.BORE_R} mm bore")
     _bottom, others = E.load_sources()

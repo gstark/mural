@@ -15,9 +15,8 @@ works (guide bore, gear bore on the servo spline, rack mesh). This design has no
   * The holder has a slot with a roof and a floor. The horn arm turns in the slot. Its side pushes a
     round lip on the roof to lift the pen, and a round lip on the floor to lower it. No spring is
     necessary.
-  * Pen down is a cone seat: the end of the tube is a cone, and a matching cone ring at the bottom
-    of the guide bore centres it. The loose tube is free in the bore when it is up, and centred
-    when it is down.
+  * The end of the tube is flat, and the guide bore has no seat. A stop pad under the key, in line
+    with the arm, sets the lowest position. The tube has the same side play in the whole travel.
   * The tube is 19.6 mm in the 21.3 mm guide bore, so a print error of 0.3 mm on both cannot bind it.
   * A KW12-3 roller lever switch closes when the holder is more than about SWITCH_LIFT up. The lever
     does not touch the holder at pen down, so it adds no friction there.
@@ -76,9 +75,13 @@ LIFT_UP = 12.5                      # pen up
 KEY_STOP_LIFT = 0.3                 # the key rests on its stop pad at this lift: the lowest position
 # Second rig result, same day, with the new firmware: the jam zone is the whole cone zone. After the arm
 # pushed the holder down with the tube end inside the cone ring (lift below about 1 mm), it could not
-# lift it, also with no push into the seat. So pen down stays above the cone ring (SEAT_ZONE).
-SEAT_ZONE = 1.5                     # above this lift the tube end is out of the cone ring (side play 0.85 mm)
-DOWN_HOLD = SEAT_ZONE + 0.3         # pen down: the servo holds the holder this far above the cone seat
+# lift it, also with no push into the seat. So pen down stayed 1.8 mm up, above the cone ring.
+# On 2026-12-03 the pen stayed on the wall during the move home after a 67 minute drawing, with the
+# servo at pen up. A holder jammed at the cone is one possible cause, so the cone and its ring are
+# removed (2026-12-04). The tube end did not touch the cone at pen down or at load, so the cone
+# centred nothing in use.
+DOWN_HOLD = 1.8                     # pen down: the servo holds the holder this far above lift 0. Kept from the
+                                    # cone design, so the firmware angles (src/pen.cpp) stay the same
 # The user clamps the pen at load, with its tip on the wall. Pen down then presses the tip PEN_PRESS
 # further. At load the arm is under the roof lip: the push on the pen then puts the holder on the arm.
 # With the arm on the floor lip, the push moved the holder off the arm and the pen came out 1.2 mm too
@@ -136,24 +139,21 @@ PRINTED_HORN_GROOVE = (0.6, 0.4)    # width, depth of the count grooves
 
 # --- Holder ----------------------------------------------------------------------------------------
 TUBE_R = 9.8                        # 19.6 mm in the 21.3 mm bore
-SEAT_ANGLE = 30.0                   # cone seat at the tube end, angle from the tube axis. Steeper than the
-                                    # friction angle of the plastic (about 17 degrees), so it cannot stick
-SEAT_TIP_R = 8.8                    # tube radius at its end (the pen bore is 8.4)
-SEAT_GAP = 0.4                      # the holder rests on the cone, this far above the plate, so the cone
-                                    # decides the position and not the flat end
-SEAT_H = (TUBE_R - SEAT_TIP_R) / math.tan(math.radians(SEAT_ANGLE))
-HOLDER_Y0 = STOP_Y + SEAT_GAP       # wall end of the holder at pen down
+END_GAP = 0.4                       # at lift 0 the flat tube end is this far above the plate. The stop pad holds
+                                    # the key at KEY_STOP_LIFT, so the tube end never touches the plate
+HOLDER_Y0 = STOP_Y + END_GAP        # wall end of the holder at lift 0
 SLIDE_Y = (HOLDER_Y0, 32.6)         # the part of the tube that is made smaller (below the clamp boss)
 BORE_R = (E.PEN_BORE_D + E.PEN_GUIDE_GROW) / 2   # 10.65
-# Lip in the pen bore at the wall end. Without it the tube end is a ring 0.4 mm wide (bore 8.4, cone tip
-# 8.8). The holder prints on that end, and one line of filament does not hold on the bed: a PLA print
-# on 2026-11-25 came out as loose loops there. The lip makes the first layer 1.8 mm wide. Only the nose
-# of the pen is in the lip, so it takes a nose up to 14 mm.
+# Lip in the pen bore at the wall end. The holder prints on that end. With the cone tip (radius 8.8) and
+# no lip, the end was a ring 0.4 mm wide, and a PLA print on 2026-11-25 came out as loose loops there.
+# With the flat end and the lip, the first layer is 2.8 mm wide. Only the nose of the pen is in the lip,
+# so it takes a nose up to 14 mm.
 END_LIP_R = 7.0
 HORN_SCREW_HOLE_R = 2.75            # a 5.5 mm hole takes the head of the horn screw and a small screwdriver
 END_LIP_FLAT = 1.0                  # straight part, then a 45 degree chamfer out to the bore
 RIB_R, RIB_AT_R = 0.9, 8.5          # two ribs in the pen bore, opposite the clamp bolt: a V seat
 RIB_ANGLE = 45.0
+RIB_CLIP_R = 8.75                   # the ribs end at this radius (the shape that was printed with the cone)
 
 # Rig test, 2026-11-25, with flat faces on the roof and the floor that ended at x 62.5: on the way up the
 # holder stuck near 6 mm of lift in 1 of 3 moves, with the arm pointing at the pen. Below 3.5 degrees
@@ -382,14 +382,10 @@ def pen_outline(lift, centre):
 def make_holder(upstream):
     y0, y1 = SLIDE_Y
     body = E.cut(upstream, E.common(upstream, E.box(*KEY_BOX)))
-    body = E.cut(body, E.box(AXIS_X - 30, STOP_Y - 5, AXIS_Z - 30, AXIS_X + 30, y0, AXIS_Z + 30))   # shorter by SEAT_GAP
+    body = E.cut(body, E.box(AXIS_X - 30, STOP_Y - 5, AXIS_Z - 30, AXIS_X + 30, y0, AXIS_Z + 30))   # shorter by END_GAP
     # smaller tube in the guide
     body = E.cut(body, E.cut(E.ycyl(AXIS_X, AXIS_Z, 12.0, y0 - 0.1, y1), E.ycyl(AXIS_X, AXIS_Z, TUBE_R, y0 - 0.2, y1 + 0.1)))
     tube = E.ycyl(AXIS_X, AXIS_Z, TUBE_R, y0, y1)
-    # seat cone on the end of the tube (cut before the key is added, so the key keeps its feet)
-    cone_cut = E.cut(E.ycyl(AXIS_X, AXIS_Z, 12.0, y0 - 0.1, y0 + SEAT_H),
-                     E.ycone(AXIS_X, AXIS_Z, SEAT_TIP_R, TUBE_R, y0 - 0.001, y0 + SEAT_H))
-    body, tube = E.cut(body, cone_cut), E.cut(tube, cone_cut)
 
     roof_top = ROOF_Y + ROOF_T
     roof_face, floor_face = ROOF_Y + LIP_H, FLOOR_Y - LIP_H              # the faces behind the lips
@@ -418,7 +414,7 @@ def make_holder(upstream):
     h = E.cut(h, E.ycyl(AXIS_X, AXIS_Z, END_LIP_R, y0 - 1.0, y0 + END_LIP_FLAT + 0.001))
     a = math.radians(RIB_ANGLE)
     ribs = [E.ycyl(AXIS_X + s * RIB_AT_R * math.sin(a), AXIS_Z + RIB_AT_R * math.cos(a), RIB_R, y0, 49.0) for s in (-1, 1)]
-    inside = E.ycyl(AXIS_X, AXIS_Z, SEAT_TIP_R - 0.05, y0, 49.0)      # the ribs must not come through the seat cone
+    inside = E.ycyl(AXIS_X, AXIS_Z, RIB_CLIP_R, y0, 49.0)
     h = E.fuse_many([h] + [E.common(r, inside) for r in ribs])
     return one_solid(h, "pen holder")
 
@@ -446,15 +442,6 @@ def modify_bottom(b):
         b = E.fuse_many([b, E.box(x0, y0 - 0.5, wz0, x1, y1, wz1)])
     gx0, gx1, gy1, gm = GUSSET_CUT
     b = E.cut(b, E.box(gx0, STOP_Y, CHEEK_B_Z[0] - gm, gx1, gy1, CHEEK_B_Z[1] + gm))
-    # cone seat: a ring at the bottom of the guide bore. It opens away from the plate, so it prints
-    # without support. It is left out at the guide slot, where the key of the holder comes down.
-    c = 0.02
-    top = HOLDER_Y0 + (BORE_R - SEAT_TIP_R) / math.tan(math.radians(SEAT_ANGLE))
-    ring = E.cut(E.ycyl(AXIS_X, AXIS_Z, BORE_R + 0.3, STOP_Y - 0.2, top), E.ycyl(AXIS_X, AXIS_Z, SEAT_TIP_R + c, STOP_Y - 1, HOLDER_Y0 + 0.001))
-    ring = E.cut(ring, E.ycone(AXIS_X, AXIS_Z, SEAT_TIP_R + c, BORE_R + c, HOLDER_Y0, top + 0.001))
-    g = E.PEN_GUIDE_GROW / 2 + 0.1
-    ring = E.cut(ring, E.box(AXIS_X, STOP_Y - 1, E.PEN_SLOT_Z[0] - g, AXIS_X + 20, top + 1, E.PEN_SLOT_Z[1] + g))
-    b = E.fuse_many([b, ring])
     # screwdriver hole for the horn screw, in line with the servo shaft: through the top rim and the
     # edge of the switch mount wall. The horn can then go on after the pen holder is in its guide.
     b = E.cut(b, E.zcyl(SERVO_X, SERVO_Y, HORN_SCREW_HOLE_R, -140.0, HORN_ARM_Z0 - 2.0))
@@ -583,11 +570,8 @@ def check(scene):
     lines.append("lift on the floor (mm) by angle: " + ", ".join(f"{a}: {lift_floor(a):.1f}" for a in range(-40, 41, 10)))
     lines.append(f"the arm leaves the slot above {next(a for a in range(30, 91) if lift_roof(a) > 90) - 1} degrees")
     lines.append(f"roof top at pen up: y {ROOF_Y + ROOF_T + LIFT_UP:.1f} (carrier plate at {CARRIER_Y})")
-    def play(lift):
-        return min(lift * math.tan(math.radians(SEAT_ANGLE)), BORE_R - TUBE_R)
-    lines.append(f"cone seat: {SEAT_ANGLE:.0f} degrees from the axis, {SEAT_H:.2f} mm high on the tube. Side play of the tube end: "
-                 f"{play(KEY_STOP_LIFT):.2f} mm on the stop pad ({KEY_STOP_LIFT} mm above the seat), {play(DOWN_HOLD):.2f} mm at pen down "
-                 f"({DOWN_HOLD} mm) and at load ({LIFT_LOAD} mm): the tube end is out of the cone ring there")
+    lines.append(f"tube end: flat, no seat. At lift 0 it is {END_GAP} mm above the plate, and the key is on its stop pad at "
+                 f"{KEY_STOP_LIFT} mm. Side play of the tube in the bore: {BORE_R - TUBE_R:.2f} mm in the whole travel")
     stop = theta_floor(KEY_STOP_LIFT)
     lines.append("firmware (src/pen.cpp), servo degrees above the stop: "
                  f"pen down {theta_floor(DOWN_HOLD) - stop:.1f}, load {theta_roof(LIFT_LOAD) - stop:.1f} (arm under the roof lip), "
@@ -633,7 +617,7 @@ def pictures(scene, out_dir, prefix, full=True):
     arm_z = round(sum(ARM_Z) / 2, 2)
     sw_z = round(sum(SW_Z) / 2, 2)
     views = [("down", DOWN_HOLD, theta_floor(DOWN_HOLD),
-              f"Pen down: the arm holds the floor, {DOWN_HOLD:.1f} mm above the cone seat. The pen is clamped at LOAD,\n"
+              f"Pen down: the arm holds the floor, {DOWN_HOLD:.1f} mm above lift 0. The pen is clamped at LOAD,\n"
               f"so pen down presses the tip {LIFT_LOAD - DOWN_HOLD:.1f} mm further toward the wall."),
              ("load", LIFT_LOAD, theta_roof(LIFT_LOAD), "LOAD: the roof lip rests on the arm. The user pushes the pen to the wall\nand tightens the bolt."),
              ("up", LIFT_UP, theta_roof(LIFT_UP), f"Pen up: the tip is {LIFT_UP - LIFT_LOAD:.1f} mm from the wall.")]
@@ -645,7 +629,7 @@ def pictures(scene, out_dir, prefix, full=True):
         if not full:
             continue
         section_plot(parts(lift, theta), "z", AXIS_Z, "x", "y", (25, 65), (-10, 16), path(f"seat_{tag}.png"),
-                     f"Cone seat on the pen axis, pen {tag}", wall=True)
+                     f"Tube end on the pen axis, pen {tag}", wall=True)
         if tag in ("down", "up"):
             section_plot(parts(lift, theta), "z", sw_z, "x", "y", (25, 95), (-14, 55), path(f"switch_{tag}.png"),
                          f"Switch plane, pen {tag}, wall at the bottom", wall=True, pen_lift=lift)

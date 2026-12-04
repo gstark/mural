@@ -25,7 +25,7 @@ dlc32-max). It reads the printed parts straight from the upstream STEP (exact B-
     (SERVO_POSTS). These sizes were tested in PETG HF with a servo rig for the upstream gear and
     rack (2026-11-22/23). That rig is no longer in the repository.
   * Adds the horn-lift pen mechanism from pen_lift.py: a new pen holder (output/stl/pen_holder.stl), and a
-    cone seat and a switch mount in the bottom. The stock servo horn drives the holder, so the
+    stop pad and a switch mount in the bottom. The stock servo horn drives the holder, so the
     build has no spur gear and no spring.
   * Makes the base BASE_STRETCH longer between the board and the servo, so the servo and its cable
     have room below the motor connectors of the board. The bottom is split at one plane and the gap
