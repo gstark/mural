@@ -71,6 +71,8 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
 
   // null after a reload: the page then has no commands to measure.
   const drawingWork = useDrawingWork(commands, state)
+  // The plan of all lines at this speed. A large drawing has 100000 lines and more.
+  const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, speed) : null), [drawingWork, speed])
   const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
 
   const controlsDisabled = busy || tracing
@@ -115,8 +117,8 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
       {commands && topDistance && (
         <p className="text-sm text-muted" role="status">
           Drawing time:{' '}
-          {drawingWork ? (
-            <span className="text-ink font-medium">about {formatDuration(drawingSeconds(drawingWork, speed))}</span>
+          {drawingSec !== null ? (
+            <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
           ) : (
             'calculating…'
           )}

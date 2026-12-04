@@ -103,6 +103,9 @@ export interface Solution {
   left: number
   right: number
   gamma: number
+  /** Belt force as a fraction of the weight of the bot. */
+  leftLoad: number
+  rightLoad: number
 }
 
 /** The firmware keeps the last tilt between calls, and so must the caller: pass the last gamma. */
@@ -132,7 +135,23 @@ export function beltLengths(g: Geometry, x: number, y: number, lastGamma: number
     left: Math.trunc((left / g.circumference) * STEPS_PER_ROTATION),
     right: Math.trunc((right / g.circumference) * STEPS_PER_ROTATION),
     gamma,
+    leftLoad: fL / fG,
+    rightLoad: fR / fG,
   }
+}
+
+/** Kinematics::getMaxBeltLoad: the larger belt load at (x, y) with the tilt `gamma`, as a fraction
+ *  of the weight of the bot. It does not run the tilt solver. */
+export function maxBeltLoad(g: Geometry, x: number, y: number, gamma: number): number {
+  const t = tangentPoints(g, x + g.offsetX, y + g.offsetY, gamma)
+  const phiL = Math.atan2(t.ly, t.lx)
+  const phiR = Math.atan2(t.ry, g.topDistance - t.rx)
+  return Math.max(Math.cos(phiL), Math.cos(phiR)) / Math.sin(phiL + phiR)
+}
+
+/** Motor steps for each mm of belt. */
+export function stepsPerMm(g: Geometry): number {
+  return STEPS_PER_ROTATION / g.circumference
 }
 
 export function stepsToMm(g: Geometry, steps: number): number {

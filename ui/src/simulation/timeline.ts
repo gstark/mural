@@ -1,11 +1,14 @@
 // Turns the command file into a timeline, the way src/runner.cpp runs it:
 //  - "p1" lowers the pen and "p0" lifts it. The servo turns at 90 degrees/s and then waits 200 ms.
 //  - "x y" moves there in increments of 1 mm (tasks/interpolatingmovementtask.cpp). In each
-//    increment the belt with the larger change runs at the drawing speed, and the other belt runs
-//    slower so that both arrive together (Movement::beginLinearTravel).
+//    increment the belt with the larger change leads, and the other belt runs slower so that both
+//    arrive together (Movement::beginLinearTravel). The speed of the leading belt follows the ramp
+//    of the line: it starts and ends slower, and its limits depend on the belt load and on the
+//    turns of the path (motionProfile.ts).
 //  - At the end, Mural moves back to its home position.
 
-import { beltLengths, HOME_Y, makeGeometry, stepsToMm, type Geometry } from './kinematics'
+import { beltLengths, HOME_Y, makeGeometry, maxBeltLoad, stepsPerMm, stepsToMm, type Geometry } from './kinematics'
+import { loadSpeedLimit, makePlanner, planLine, planPen } from './motionProfile'
 
 const SERVO_DEG_PER_SEC = 90
 const SERVO_SETTLE_SEC = 0.2
@@ -33,10 +36,8 @@ export interface Timeline {
   /** Move: belt lengths at the end [mm]. */
   left: Float64Array
   right: Float64Array
-  /** Move: motor steps of the longer belt change, summed over the increments. Time = steps / speed. */
-  steps: Float64Array
-  /** Pen: seconds for the servo. */
-  penSec: Float64Array
+  /** What each event costs. */
+  work: DrawingWork
   /** Pen down during a move. Pen: 1 when the event lowers the pen. */
   down: Uint8Array
   /** The progress that Mural reports at the end of the event, in percent. */
@@ -82,9 +83,11 @@ function makeWalker(g: Geometry, penTravel: number) {
     leftSteps: start.left,
     rightSteps: start.right,
     penDown: false,
-    /** Moves to (tx, ty). Returns the motor steps of the longer belt change, summed over the increments. */
-    move(tx: number, ty: number): number {
+    /** Moves to (tx, ty). Returns the motor steps of the longer belt change, summed over the
+     *  increments, and the lowest load speed limit of the increments. */
+    move(tx: number, ty: number): { steps: number; cap: number } {
       let steps = 0
+      let cap = 1e9
       // The same increments as getNextIncrement() in the firmware.
       while (!(w.x === tx && w.y === ty)) {
         const d = Math.hypot(tx - w.x, ty - w.y)
@@ -97,11 +100,21 @@ function makeWalker(g: Geometry, penTravel: number) {
         }
         const s = beltLengths(g, w.x, w.y, w.gamma)
         w.gamma = s.gamma
-        steps += Math.max(Math.abs(w.leftSteps - s.left), Math.abs(w.rightSteps - s.right))
+        const dLeft = Math.abs(w.leftSteps - s.left)
+        const dRight = Math.abs(w.rightSteps - s.right)
+        const lead = Math.max(dLeft, dRight)
+        steps += lead
+        // A motor that pulls in a loaded belt has a speed limit (Movement::startTravel). The limit
+        // of the follower counts in the speed of the leader.
+        if (lead > 0) {
+          const leftLimit = s.left < w.leftSteps ? loadSpeedLimit(s.leftLoad) * (lead / Math.max(dLeft, 1e-9)) : 1e9
+          const rightLimit = s.right < w.rightSteps ? loadSpeedLimit(s.rightLoad) * (lead / Math.max(dRight, 1e-9)) : 1e9
+          cap = Math.min(cap, leftLimit, rightLimit)
+        }
         w.leftSteps = s.left
         w.rightSteps = s.right
       }
-      return steps
+      return { steps, cap }
     },
     /** Lifts or lowers the pen. Returns the seconds for the servo. */
     pen(lower: boolean): number {
@@ -113,27 +126,100 @@ function makeWalker(g: Geometry, penTravel: number) {
   return w
 }
 
-/** The work of a drawing that does not depend on the drawing speed. */
+/** What each command of a drawing costs, without the drawing speed. One event for each command,
+ *  and one for the move back home. */
 export interface DrawingWork {
-  /** Motor steps of all moves, with the move back home. */
-  steps: number
-  /** Seconds of all pen lifts. */
-  penSec: number
+  count: number
+  kind: Uint8Array
+  /** Move: its vector [mm]. */
+  dx: Float32Array
+  dy: Float32Array
+  /** Move: motor steps of the longer belt change, summed over the increments. */
+  steps: Float32Array
+  /** Move: the larger belt load at its end, as a fraction of the weight of the bot. */
+  load: Float32Array
+  /** Move: the lowest load speed limit of its increments [steps/s]. */
+  cap: Float32Array
+  /** Pen: seconds for the servo. */
+  penSec: Float32Array
+  /** The larger belt load at home, where a drawing starts. */
+  homeLoad: number
+  /** Motor steps for each mm of belt. */
+  stepsPerMm: number
+}
+
+function makeWork(capacity: number, g: Geometry, w: ReturnType<typeof makeWalker>): DrawingWork {
+  return {
+    count: 0,
+    kind: new Uint8Array(capacity),
+    dx: new Float32Array(capacity),
+    dy: new Float32Array(capacity),
+    steps: new Float32Array(capacity),
+    load: new Float32Array(capacity),
+    cap: new Float32Array(capacity),
+    penSec: new Float32Array(capacity),
+    homeLoad: maxBeltLoad(g, w.home.x, w.home.y, w.gamma),
+    stepsPerMm: stepsPerMm(g),
+  }
+}
+
+/** Takes the walker through one move and adds it to the work. */
+function addWorkMove(work: DrawingWork, g: Geometry, w: ReturnType<typeof makeWalker>, tx: number, ty: number) {
+  const i = work.count++
+  work.kind[i] = MOVE
+  work.dx[i] = tx - w.x
+  work.dy[i] = ty - w.y
+  // The firmware reads the load of the target before the move, with the tilt of the start.
+  work.load[i] = maxBeltLoad(g, tx, ty, w.gamma)
+  const m = w.move(tx, ty)
+  work.steps[i] = m.steps
+  work.cap[i] = m.cap
+}
+
+function addWorkPen(work: DrawingWork, w: ReturnType<typeof makeWalker>, lower: boolean) {
+  const i = work.count++
+  work.kind[i] = PEN
+  work.penSec[i] = w.pen(lower)
+}
+
+/** The seconds of each event at `speed` steps/s, planned as the firmware plans the lines. Returns
+ *  the total. With `start`, it also sets the start time of each event, and the total at [count]. */
+export function eventSeconds(work: DrawingWork, speed: number, start?: Float64Array): number {
+  const p = makePlanner(work.homeLoad)
+  const home = work.count - 1
+  let time = 0
+  for (let i = 0; i < work.count; i++) {
+    if (start) start[i] = time
+    if (work.kind[i] === PEN) {
+      planPen(p)
+      time += work.penSec[i]
+      continue
+    }
+    const length = Math.hypot(work.dx[i], work.dy[i])
+    // The firmware looks one command ahead. The move back home is not a command.
+    const n = i + 1
+    const next = n < home && work.kind[n] === MOVE ? { dx: work.dx[n], dy: work.dy[n], load: work.load[n] } : null
+    const leadRatio = length > 0 ? work.steps[i] / (length * work.stepsPerMm) : 0
+    time += planLine(p, speed, work.stepsPerMm, work.dx[i], work.dy[i], work.load[i], leadRatio, work.cap[i], next)
+  }
+  if (start) start[work.count] = time
+  return time
 }
 
 /** The time that Mural needs for a drawing at `speed` steps/s, in seconds. The same sum as `retime`. */
 export function drawingSeconds(work: DrawingWork, speed: number): number {
-  return work.steps / speed + work.penSec
+  return eventSeconds(work, speed)
 }
 
 // measureDrawing works for this long, then lets the page run. [ms]
 const MEASURE_SLICE_MS = 12
 
-/** Adds up the work of a drawing, with the firmware model of the timeline but without its arrays.
- *  It runs in slices, so that a long drawing does not block the page. */
+/** Measures the work of a drawing, with the firmware model of the timeline but without the arrays
+ *  for the simulation. It runs in slices, so that a long drawing does not block the page. */
 export async function measureDrawing(input: Omit<TimelineInput, 'speed'>, signal: AbortSignal): Promise<DrawingWork> {
-  const w = makeWalker(makeGeometry(input.topDistance, input.pulleyDiameter), penTravelOf(input))
-  const work: DrawingWork = { steps: 0, penSec: 0 }
+  const g = makeGeometry(input.topDistance, input.pulleyDiameter)
+  const w = makeWalker(g, penTravelOf(input))
+  const work = makeWork(input.commands.length + 1, g, w)
   let sliceStart = performance.now()
   for (const line of input.commands) {
     if (performance.now() - sliceStart > MEASURE_SLICE_MS) {
@@ -144,13 +230,13 @@ export async function measureDrawing(input: Omit<TimelineInput, 'speed'>, signal
     const c = line[0]
     if (c === 'd' || c === 'h' || line.length === 0) continue
     if (c === 'p') {
-      work.penSec += w.pen(line[1] === '1')
+      addWorkPen(work, w, line[1] === '1')
       continue
     }
     const space = line.indexOf(' ')
-    work.steps += w.move(parseFloat(line.slice(0, space)), parseFloat(line.slice(space + 1)))
+    addWorkMove(work, g, w, parseFloat(line.slice(0, space)), parseFloat(line.slice(space + 1)))
   }
-  work.steps += w.move(w.home.x, w.home.y)
+  addWorkMove(work, g, w, w.home.x, w.home.y)
   return work
 }
 
@@ -177,13 +263,12 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     g1: new Float64Array(cap),
     left: new Float64Array(cap),
     right: new Float64Array(cap),
-    steps: new Float64Array(cap),
-    penSec: new Float64Array(cap),
     down: new Uint8Array(cap),
     progress: new Uint8Array(cap),
   }
 
   const w = makeWalker(g, penTravelOf(input))
+  const work = makeWork(cap, g, w)
   let distance = 0
   let n = 0
 
@@ -196,7 +281,7 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     t.down[i] = w.penDown ? 1 : 0
     const sx = w.x
     const sy = w.y
-    t.steps[i] = w.move(tx, ty)
+    addWorkMove(work, g, w, tx, ty)
     if (counted) distance += Math.hypot(tx - sx, ty - sy)
     t.x1[i] = w.x
     t.y1[i] = w.y
@@ -223,7 +308,7 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
       t.y0[i] = t.y1[i] = w.y
       t.g0[i] = t.g1[i] = w.gamma
       t.down[i] = lower ? 1 : 0
-      t.penSec[i] = w.pen(lower)
+      addWorkPen(work, w, lower)
       t.progress[i] = n > 1 ? t.progress[i - 1] : 0
       t.left[i] = stepsToMm(g, w.leftSteps)
       t.right[i] = stepsToMm(g, w.rightSteps)
@@ -241,6 +326,7 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     height,
     count: n,
     ...t,
+    work,
     start: new Float64Array(n + 1),
     total: 0,
     speed: 0,
@@ -251,13 +337,7 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
 
 /** Sets the start times for a drawing speed in steps/s. */
 export function retime(tl: Timeline, speed: number) {
-  let time = 0
-  for (let i = 0; i < tl.count; i++) {
-    tl.start[i] = time
-    time += tl.kind[i] === MOVE ? tl.steps[i] / speed : tl.penSec[i]
-  }
-  tl.start[tl.count] = time
-  tl.total = time
+  tl.total = eventSeconds(tl.work, speed, tl.start)
   tl.speed = speed
 }
 
@@ -332,40 +412,22 @@ export interface LivePosition {
   returningHome?: boolean
 }
 
-/** Remaining steps and pen-lift seconds from `commandIndex` to the end of the timeline
- *  (including the return-home move). Pass the result to `drawingSeconds(work, speed)`. */
-export function remainingDrawingWork(tl: Timeline, commandIndex: number, live?: LivePosition): DrawingWork {
-  if (tl.count === 0) return { steps: 0, penSec: 0 }
-  const homeIdx = tl.count - 1
-
-  if (live?.returningHome) {
-    const dx = tl.x1[homeIdx] - tl.x0[homeIdx]
-    const dy = tl.y1[homeIdx] - tl.y0[homeIdx]
-    const segLen = Math.hypot(dx, dy)
-    const remLen = Math.hypot(tl.x1[homeIdx] - live.x, tl.y1[homeIdx] - live.y)
-    const frac = segLen > 0 ? Math.min(1, Math.max(0, remLen / segLen)) : 0
-    return { steps: tl.steps[homeIdx] * frac, penSec: 0 }
+/** The seconds from `commandIndex` to the end of the timeline, with the move back home, at the
+ *  speed of the timeline. `live` is where Mural is now, inside the event that runs. */
+export function remainingSeconds(tl: Timeline, commandIndex: number, live?: LivePosition): number {
+  if (tl.count === 0) return 0
+  // The part of move `i` from the live position to its end, in seconds.
+  const rest = (i: number, at: LivePosition) => {
+    const length = Math.hypot(tl.x1[i] - tl.x0[i], tl.y1[i] - tl.y0[i])
+    const left = Math.hypot(tl.x1[i] - at.x, tl.y1[i] - at.y)
+    const part = length > 0 ? Math.min(1, Math.max(0, left / length)) : 0
+    return (tl.start[i + 1] - tl.start[i]) * part
   }
+  if (live?.returningHome) return rest(tl.count - 1, live)
 
-  const startIdx = Math.min(Math.max(0, Math.floor(commandIndex)), tl.count)
-  let steps = 0
-  let penSec = 0
-
-  for (let i = startIdx; i < tl.count; i++) {
-    if (tl.kind[i] === MOVE) {
-      if (i === startIdx && live) {
-        const segLen = Math.hypot(tl.x1[i] - tl.x0[i], tl.y1[i] - tl.y0[i])
-        const remLen = Math.hypot(tl.x1[i] - live.x, tl.y1[i] - live.y)
-        const frac = segLen > 0 ? Math.min(1, Math.max(0, remLen / segLen)) : 0
-        steps += tl.steps[i] * frac
-      } else {
-        steps += tl.steps[i]
-      }
-    } else {
-      penSec += tl.penSec[i]
-    }
-  }
-  return { steps, penSec }
+  const i = Math.min(Math.max(0, Math.floor(commandIndex)), tl.count)
+  if (i < tl.count && live && tl.kind[i] === MOVE) return tl.total - tl.start[i + 1] + rest(i, live)
+  return tl.total - tl.start[i]
 }
 
 /** Builds an SVG path `d` string for all pen-down moves in `tl` up to `limit` (exclusive). */

@@ -103,6 +103,7 @@ function postResult(result: RenderOutput) {
             distance: result.distance,
             drawDistance: result.drawDistance,
             penLiftCount: result.penLiftCount,
+            toneError: result.toneError,
         }
     });
 }
@@ -131,6 +132,8 @@ function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRaster
         && typeof obj.angle === 'number'
         && typeof obj.continuousPath === 'boolean'
         && (obj.modulation === 'amplitude' || obj.modulation === 'frequency')
+        && typeof obj.matchTones === 'boolean'
+        && typeof obj.penWidthMm === 'number' && obj.penWidthMm > 0
         && typeof obj.imageLeft === 'number'
         && typeof obj.imageTop === 'number'
         && typeof obj.imageRight === 'number'

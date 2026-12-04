@@ -2,6 +2,8 @@ import { Command, RequestTypes, updateStatusFn } from './types';
 import { RESULT_STEP } from './toSvgJson';
 import { createRasterField } from './rasterField';
 import { finishCommands, RenderOutput, WHITE_DARKNESS } from './strokes';
+import { amplitudeCurve, wavelengthCurve } from './inkCoverage';
+import { printToneError } from './printScore';
 
 /**
  * Clip parametric line P(t) = (ox + t*dx, oy + t*dy) to the rectangle
@@ -35,7 +37,8 @@ function clipLine(
     return { tMin, tMax };
 }
 
-export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP];
+const SCORE_STEP = 'Comparing with the image';
+export const ZIGZAG_STEPS = ['Sampling image', 'Generating lines', RESULT_STEP, SCORE_STEP];
 
 // Nearly white areas get a flat line, not a zig-zag. A photo background is rarely pure white
 // (a cut-out portrait measured darkness 0.04), and the zig-zag it gave was too small for the
@@ -98,8 +101,14 @@ export function renderRasterZigZag(
     request: RequestTypes.RenderRasterZigZagRequest,
     updateStatus: updateStatusFn,
 ): RenderOutput {
-    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnBackground, modulation, imageLeft, imageTop, imageRight, imageBottom } = request;
+    const { imageData, widthMm, heightMm, homeX, homeY, lineSpacing, amplitude, brightness, contrast, blackPoint, whitePoint, gamma, angle, continuousPath, liftOnBackground, modulation, matchTones, penWidthMm, imageLeft, imageTop, imageRight, imageBottom } = request;
     const fm = modulation === 'frequency';
+    // With matchTones, the darkness sets the ink coverage of the zig-zag, not its height or its
+    // wavelength directly (inkCoverage.ts).
+    const toDisplacement = matchTones && !fm ? amplitudeCurve(amplitude, penWidthMm, lineSpacing) : null;
+    const toWavelength = matchTones && fm
+        ? wavelengthCurve(amplitude, penWidthMm, lineSpacing, FM_MIN_WAVELENGTH_MM, FM_MAX_WAVELENGTH_MM)
+        : null;
 
     updateStatus('Sampling image');
     const field = createRasterField(imageData, widthMm, heightMm, { brightness, contrast, blackPoint, whitePoint, gamma });
@@ -168,12 +177,13 @@ export function renderRasterZigZag(
             let flat: boolean;
             let displacement: number;
             if (fm) {
-                flat = white || darkness < FM_MIN_DARKNESS;
+                const wavelength = toWavelength ? toWavelength(darkness) : fmWavelength(darkness);
+                flat = white || (toWavelength ? wavelength === Infinity : darkness < FM_MIN_DARKNESS);
                 if (flat) {
                     displacement = 0;
                 } else {
                     const before = Math.floor(halfWaves);
-                    halfWaves += step / (fmWavelength(darkness) / 2);
+                    halfWaves += step / (wavelength / 2);
                     const after = Math.floor(halfWaves);
                     if (previousFlat || j === numSamples - 1) displacement = 0;
                     else if (after !== before) displacement = (after % 2 === 0 ? 1 : -1) * amplitude;
@@ -182,8 +192,9 @@ export function renderRasterZigZag(
                 previousFlat = flat;
             } else {
                 const sign = j % 2 === 0 ? 1 : -1;
-                flat = white || darkness * amplitude < MIN_ZIGZAG_MM;
-                displacement = flat ? 0 : sign * darkness * amplitude;
+                const height = toDisplacement ? toDisplacement(darkness) : darkness * amplitude;
+                flat = white || height < MIN_ZIGZAG_MM;
+                displacement = flat ? 0 : sign * height;
             }
             alphas.push(alpha);
             const rawX = x_mm + displacement * perpDx;
@@ -249,5 +260,9 @@ export function renderRasterZigZag(
     }
 
     rawCommands.push('p0');
-    return finishCommands(rawCommands, widthMm, heightMm, updateStatus);
+    const output = finishCommands(rawCommands, widthMm, heightMm, updateStatus);
+    updateStatus(SCORE_STEP);
+    output.toneError = printToneError(output.commands, field, widthMm, heightMm, penWidthMm,
+        { left: imageLeft, top: imageTop, right: imageRight, bottom: imageBottom });
+    return output;
 }

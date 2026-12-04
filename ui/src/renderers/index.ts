@@ -32,6 +32,8 @@ export interface ExecuteOpts {
   svgState?: SvgState
   imageState?: RasterImageState
   params: Record<string, RendererParamValue>
+  /** Width of the line that the pen draws [mm], from the preview screen. */
+  penWidthMm: number
   backendState: BackendState
   onProgress: (progress: RenderProgress) => void
   worker: Worker
@@ -43,6 +45,8 @@ export interface RendererDefinition {
   description?: string
   inputType: 'svg' | 'raster'
   params: RendererParam[]
+  /** The render depends on the pen width, so a new pen width needs a new render. */
+  usesPenWidth?: boolean
   execute(opts: ExecuteOpts): Promise<RenderResult>
 }
 

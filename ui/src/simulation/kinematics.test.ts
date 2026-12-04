@@ -10,7 +10,7 @@ import {
   measureDrawing,
   plannedSvgPath,
   poseAt,
-  remainingDrawingWork,
+  remainingSeconds,
   retime,
 } from './timeline'
 
@@ -117,13 +117,10 @@ describe('timeline and measureDrawing consistency', () => {
     expect(afterDraw.d).toBe(planned.d)
 
     // Remaining time decreases monotonically from start -> mid-draw -> returningHome -> home.
-    const tStart = drawingSeconds(remainingDrawingWork(tl, 0), 650)
-    const tMid = drawingSeconds(remainingDrawingWork(tl, 3, { x: 150, y: 100 }), 650)
-    const tHome = drawingSeconds(remainingDrawingWork(tl, 6, { x: 200, y: 200, returningHome: true }), 650)
-    const tDone = drawingSeconds(
-      remainingDrawingWork(tl, 6, { x: tl.geometry.width / 2, y: 350, returningHome: true }),
-      650,
-    )
+    const tStart = remainingSeconds(tl, 0)
+    const tMid = remainingSeconds(tl, 3, { x: 150, y: 100 })
+    const tHome = remainingSeconds(tl, 6, { x: 200, y: 200, returningHome: true })
+    const tDone = remainingSeconds(tl, 6, { x: tl.geometry.width / 2, y: 350, returningHome: true })
 
     expect(tStart).toBeCloseTo(tl.total, 6)
     expect(tMid).toBeLessThan(tStart)

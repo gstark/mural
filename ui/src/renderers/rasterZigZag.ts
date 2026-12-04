@@ -2,7 +2,7 @@ import { rasterizeImage } from '../rasterControl'
 import { computeImageBoundsMm, listenForRendererResult, pageStep, type ExecuteOpts, type RendererDefinition } from './index'
 import { TONE_PARAMS, toneFromParams } from './tone'
 
-async function execute({ imageState, params, backendState, onProgress, worker }: ExecuteOpts) {
+async function execute({ imageState, params, penWidthMm, backendState, onProgress, worker }: ExecuteOpts) {
   if (!imageState) throw new Error('rasterZigZag requires imageState')
   await pageStep(onProgress, 'Loading image')
   const imageData = await rasterizeImage(imageState)
@@ -25,6 +25,8 @@ async function execute({ imageState, params, backendState, onProgress, worker }:
       continuousPath: Boolean(params['continuousPath'] ?? false),
       liftOnBackground: Boolean(params['liftOnBackground'] ?? false),
       modulation: params['modulation'] === 'frequency' ? 'frequency' : 'amplitude',
+      matchTones: Boolean(params['matchTones'] ?? true),
+      penWidthMm,
       imageLeft,
       imageTop,
       imageRight,
@@ -61,6 +63,8 @@ export const rasterZigZagRenderer: RendererDefinition = {
       { type: 'checkbox', id: 'liftOnBackground', label: 'Lift On Background', default: false },
       { type: 'checkbox', id: 'continuousPath', label: 'Link Scan Lines', default: true },
     ]},
+    { type: 'checkbox', id: 'matchTones', label: 'Match Image Tones (uses the pen width)', default: true },
   ],
+  usesPenWidth: true,
   execute,
 }

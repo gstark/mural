@@ -10,6 +10,39 @@ export interface WorkerRendererState {
   result: RenderResult | null
 }
 
+interface RenderInput {
+  svgState?: SvgState
+  imageState?: RasterImageState
+}
+
+/** One render in a worker of its own, without the state of the screen. An abort stops the worker
+ *  and rejects with an AbortError. */
+export async function renderOnce(
+  renderer: RendererDefinition,
+  input: RenderInput,
+  params: Record<string, RendererParamValue>,
+  penWidthMm: number,
+  backendState: BackendState,
+  signal: AbortSignal,
+): Promise<RenderResult> {
+  const worker = new Worker(`./worker/worker.js?v=${Date.now()}`)
+  let abort = () => {}
+  const aborted = new Promise<never>((_, reject) => {
+    abort = () => reject(new DOMException('Aborted', 'AbortError'))
+    signal.addEventListener('abort', abort)
+  })
+  try {
+    if (signal.aborted) abort()
+    return await Promise.race([
+      renderer.execute({ ...input, params, penWidthMm, backendState, onProgress: () => {}, worker }),
+      aborted,
+    ])
+  } finally {
+    signal.removeEventListener('abort', abort)
+    worker.terminate()
+  }
+}
+
 export function useWorkerRenderer() {
   const [state, setState] = useState<WorkerRendererState>({
     isRendering: false,
@@ -21,8 +54,9 @@ export function useWorkerRenderer() {
   const render = useCallback(
     async (
       renderer: RendererDefinition,
-      inputState: { svgState?: SvgState; imageState?: RasterImageState },
+      inputState: RenderInput,
       params: Record<string, RendererParamValue>,
+      penWidthMm: number,
       backendState: BackendState,
     ) => {
       if (workerRef.current) {
@@ -39,6 +73,7 @@ export function useWorkerRenderer() {
           svgState: inputState.svgState,
           imageState: inputState.imageState,
           params,
+          penWidthMm,
           backendState,
           onProgress: (progress) => setState((s) => ({ ...s, progress })),
           worker,

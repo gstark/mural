@@ -69,6 +69,10 @@ export namespace RequestTypes {
         continuousPath: boolean,
         /** amplitude: darker is a taller zig-zag. frequency: darker is more zig-zags of a fixed height. */
         modulation: 'amplitude' | 'frequency',
+        /** The darkness sets the ink coverage of the zig-zag, so that the print has the tones of the image. */
+        matchTones: boolean,
+        /** Width of the line that the pen draws [mm]. */
+        penWidthMm: number,
         /** Lift the pen over the background: transparent pixels, and runs of nearly white ones. */
         liftOnBackground: boolean,
         /** Bounding box of the actual image content within the canvas (mm).

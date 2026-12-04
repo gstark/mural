@@ -13,6 +13,7 @@ import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
+import { ZigZagOptimize } from '../components/ZigZagOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { useWallColor } from '../hooks/useWallColor'
 
@@ -152,6 +153,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   )
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
+  const [optimizing, setOptimizing] = useState(false)
 
   const previewWidth = svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000
   const previewHeight = svgState
@@ -194,11 +196,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   // The drawing time, at the speed that the Draw step starts with. The model needs the top distance.
   const drawingWork = useDrawingWork(result?.commands ?? null, state)
   const drawSpeed = savedDrawSpeed()
+  // The plan of all lines at this speed. A large drawing has 100000 lines and more.
+  const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, drawSpeed) : null), [drawingWork, drawSpeed])
 
   // The picture is not yet the one of this result, this pen width and this wall color.
   const drawingPreview =
     result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm || preview.wallColor !== wallColor)
-  const busy = isRendering || drawingPreview
+  const busy = isRendering || drawingPreview || optimizing
 
   // Draws the preview when the result or the pen width changes. The page cannot answer while it
   // draws a large drawing, so the note of this step comes on the screen first.
@@ -228,14 +232,20 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   // The size of the upload. A large drawing has many megabytes, so this is not calculated at each render of the screen.
   const commandsKb = useMemo(() => (commandsText === null ? null : Math.round(new Blob([commandsText]).size / 1024)), [commandsText])
 
-  function triggerRender(p: Record<string, RendererParamValue>) {
+  function triggerRender(p: Record<string, RendererParamValue>, penWidth = penWidthMm) {
     setBusySince(Date.now())
-    render(renderer, { svgState, imageState }, p, state)
+    render(renderer, { svgState, imageState }, p, penWidth, state)
   }
 
   function handlePenWidthChange(mm: number) {
     setBusySince(Date.now())
     setPenWidthMm(mm)
+    if (renderer.usesPenWidth) triggerRender(params, mm)
+  }
+
+  function handleOptimized(found: Record<string, RendererParamValue>) {
+    setParams(found)
+    triggerRender(found)
   }
 
   function handleParamChange(id: string, value: RendererParamValue) {
@@ -372,7 +382,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
       {/* Status row: the progress of a render, then its totals. Its height is fixed to prevent layout shift */}
       <div className="flex min-h-[2.5rem] flex-col justify-center">
-        {busy ? (
+        {optimizing ? null : busy ? (
           <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
         ) : result ? (
           <div className="text-center text-xs 2xl:text-sm text-muted">
@@ -383,13 +393,19 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
               {' '}/ Lifts:{' '}
               <span className="text-ink font-medium">{result.penLiftCount}</span>
+              {result.toneError !== undefined && (
+                <>
+                  {' '}/ Tone error:{' '}
+                  <span className="text-ink font-medium whitespace-nowrap">{(result.toneError * 100).toFixed(1)} %</span>
+                </>
+              )}
             </p>
             {topDist && (
               <p role="status">
                 Drawing time:{' '}
-                {drawingWork ? (
+                {drawingSec !== null ? (
                   <>
-                    <span className="text-ink font-medium">about {formatDuration(drawingSeconds(drawingWork, drawSpeed))}</span>
+                    <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
                     {' '}at {drawSpeed} steps/s
                   </>
                 ) : (
@@ -419,59 +435,77 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         />
       )}
 
-      {/* Canvas context toggle + reset */}
-      <div className="flex items-center justify-between">
-        {topDist && (
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={showContext}
-              onChange={(e) => setShowContext(e.target.checked)}
-              className="w-4 h-4 rounded accent-marker shrink-0"
-            />
-            <span className="text-sm text-ink">Show in canvas area</span>
-          </label>
-        )}
-        <button
-          onClick={handleReset}
-          className="text-sm text-muted hover:text-ink transition-colors ml-auto"
-        >
-          Reset
-        </button>
-      </div>
+      {renderer.id === 'rasterZigZag' && imageState && topDist && (
+        <ZigZagOptimize
+          renderer={renderer}
+          imageState={imageState}
+          params={params}
+          penWidthMm={penWidthMm}
+          state={state}
+          topDistance={topDist}
+          drawSpeed={drawSpeed}
+          disabled={busy}
+          onRunning={setOptimizing}
+          onFound={handleOptimized}
+        />
+      )}
 
-      {/* Dynamic renderer params */}
-      <div className="space-y-4">
-        {renderer.params.map((param, idx) => {
-          if (param.type === 'row') {
+      {/* The search sets these controls when it ends. */}
+      <fieldset disabled={optimizing} className={`space-y-5 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
+        {/* Canvas context toggle + reset */}
+        <div className="flex items-center justify-between">
+          {topDist && (
+            <label className="flex items-center gap-2 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showContext}
+                onChange={(e) => setShowContext(e.target.checked)}
+                className="w-4 h-4 rounded accent-marker shrink-0"
+              />
+              <span className="text-sm text-ink">Show in canvas area</span>
+            </label>
+          )}
+          <button
+            onClick={handleReset}
+            className="text-sm text-muted hover:text-ink transition-colors ml-auto"
+          >
+            Reset
+          </button>
+        </div>
+
+        {/* Dynamic renderer params */}
+        <div className="space-y-4">
+          {renderer.params.map((param, idx) => {
+            if (param.type === 'row') {
+              return (
+                <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, 1fr)` }}>
+                  {param.items.map((item) => (
+                    <div key={item.id} className={item.type === 'checkbox' ? 'flex items-end pb-1' : ''}>
+                      {renderLeaf(item, params, handleParamChange)}
+                    </div>
+                  ))}
+                </div>
+              )
+            }
             return (
-              <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, 1fr)` }}>
-                {param.items.map((item) => (
-                  <div key={item.id} className={item.type === 'checkbox' ? 'flex items-end pb-1' : ''}>
-                    {renderLeaf(item, params, handleParamChange)}
-                  </div>
-                ))}
+              <div key={'id' in param ? param.id : idx}>
+                {renderLeaf(param, params, handleParamChange)}
               </div>
             )
-          }
-          return (
-            <div key={'id' in param ? param.id : idx}>
-              {renderLeaf(param, params, handleParamChange)}
-            </div>
-          )
-        })}
-      </div>
+          })}
+        </div>
 
-      <div className="border-t border-line pt-3">
-        <Slider
-          label="Pen width in the preview (mm)"
-          min={0.5}
-          max={2}
-          step={0.1}
-          value={penWidthMm}
-          onChange={handlePenWidthChange}
-        />
-      </div>
+        <div className="border-t border-line pt-3">
+          <Slider
+            label="Pen width in the preview (mm)"
+            min={0.5}
+            max={2}
+            step={0.1}
+            value={penWidthMm}
+            onChange={handlePenWidthChange}
+          />
+        </div>
+      </fieldset>
 
       {commandsKb !== null && (() => {
         const MAX_KB = state.freeKb ?? 2600

@@ -82,6 +82,8 @@ export interface RenderResult {
   distance: number
   drawDistance: number
   penLiftCount: number
+  /** Zig-zag only: how far the print is from the image, 0 (equal) to 1. */
+  toneError?: number
 }
 
 /** Where a render is. The worker counts its steps (step and steps are 0 for a step of the page),

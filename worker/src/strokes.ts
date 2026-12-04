@@ -15,6 +15,8 @@ export type RenderOutput = {
     distance: number;
     drawDistance: number;
     penLiftCount: number;
+    /** Zig-zag only: how far the print is from the image, 0 (equal) to 1 (see printScore.ts). */
+    toneError?: number;
 };
 
 // A source pixel at or below this darkness is background (see WHITE_DARKNESS in zigzag.ts).

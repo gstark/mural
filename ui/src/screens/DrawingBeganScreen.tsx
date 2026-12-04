@@ -10,9 +10,8 @@ import { formatDuration } from '../hooks/useDrawingTime'
 import {
   buildTimeline,
   doneSvgPath,
-  drawingSeconds,
   plannedSvgPath,
-  remainingDrawingWork,
+  remainingSeconds,
   type Timeline,
 } from '../simulation/timeline'
 import type { BackendState } from '../types'
@@ -130,7 +129,7 @@ export function DrawingBeganScreen({ drawingId, state, commands, speed, onContin
   const hasPlannedProgress = Boolean(timeline && planned && status && status.commandIndex !== undefined)
   const remainingSec =
     hasPlannedProgress && timeline && status && status.commandIndex !== undefined
-      ? drawingSeconds(remainingDrawingWork(timeline, status.commandIndex, status), speed)
+      ? remainingSeconds(timeline, status.commandIndex, status)
       : null
 
   return (
