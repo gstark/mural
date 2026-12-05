@@ -54,3 +54,7 @@ void NotSupportedPhase::handleNotSupported(AsyncWebServerRequest *request) {
 void NotSupportedPhase::loopPhase() {
     // don't throw here - most phases dont need to do anything on loop()
 }
+
+void NotSupportedPhase::enterPhase() {
+    // most phases do nothing when they start
+}

@@ -69,6 +69,7 @@ void PhaseManager::setPhase(PhaseNames name) {
         default:
             throw std::invalid_argument("Invalid Phase");
     }
+    currentPhase->enterPhase();
 }
 
 void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
@@ -94,6 +95,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["homeX"] = homePosition.x;
     root["homeY"] = homePosition.y;
     root["freeKb"] = cachedFreeKb;
+    root["pusherPen"] = bool(MURAL_PEN_PUSHER);
 
     root.printTo(*response);
     request->send(response);

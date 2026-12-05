@@ -12,6 +12,7 @@ import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
 import { SetTopDistanceScreen } from './screens/SetTopDistanceScreen'
 import { ExtendToHomeScreen } from './screens/ExtendToHomeScreen'
 import { PenCalibrationScreen } from './screens/PenCalibrationScreen'
+import { PenInsertScreen } from './screens/PenInsertScreen'
 import { InputSelectScreen } from './screens/InputSelectScreen'
 import { SvgUploadScreen } from './screens/SvgUploadScreen'
 import { RasterUploadScreen } from './screens/RasterUploadScreen'
@@ -143,7 +144,9 @@ export default function App() {
       currentScreen = <ExtendToHomeScreen state={backendState!} onDone={handleStateUpdate} />
       break
     case 'PenCalibration':
-      currentScreen = <PenCalibrationScreen onDone={handleStateUpdate} />
+      currentScreen = backendState?.pusherPen
+        ? <PenInsertScreen onDone={handleStateUpdate} />
+        : <PenCalibrationScreen onDone={handleStateUpdate} />
       break
     case 'InputSelect':
       currentScreen = (

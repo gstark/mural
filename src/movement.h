@@ -21,7 +21,11 @@ constexpr int stepsPerRotation = 200 * MICROSTEPS;
 // Effective diameter of the pulley+belts. Settable from the UI (see Movement::setPulleyDiameter);
 // this is only the starting value. Use EStep calibration to refine it.
 constexpr double defaultDiameter = 10.14926;          // [mm]
+#if MURAL_PEN_PUSHER
+constexpr double midPulleyToWall = 49.0;    // (Height) distance from mid of pulley to wall [mm]. The fixed pen holds the plate 8 mm off the wall.
+#else
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
+#endif
 constexpr float homedStepOffsetMM = 40.0;   // Length of fully retracted belt hitting stop screw.
                                             // Measured from outer edge of screw to the point
                                             // of tangency between belt and pulley. [mm]

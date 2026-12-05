@@ -15,8 +15,13 @@ class PenCalibrationPhase : public NotSupportedPhase {
     public:
     PenCalibrationPhase(PhaseManager* manager, Pen* pen, Movement* movement, Display* display);
     void handleCommand(AsyncWebServerRequest *request);
+#if MURAL_PEN_PUSHER
+    void enterPhase();
+    void doneWithPhase(AsyncWebServerRequest *request);
+#else
     void setServo(AsyncWebServerRequest *request);
     void setPenDistance(AsyncWebServerRequest *request);
+#endif
     const char* getName();
 };
 #endif

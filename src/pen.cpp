@@ -40,9 +40,56 @@ void doSlowMove(Pen* pen, int startDegree, int targetDegree, int speedDegPerSec)
         currentDegree = startDegree + progressDegrees;
     }
     pen->setRawValue(targetDegree);
-    delay(200);
 }
 
+
+#if MURAL_PEN_PUSHER
+
+Pen::Pen()
+{
+    servo = new Servo();
+    servo->attach(PEN_SERVO_PIN);
+    servo->write(PUSHER_TRAVEL_ANGLE);
+}
+
+// The crank pin stops at the ends of its slot, so no angle goes past the travel and draw angles.
+void Pen::setRawValue(int rawValue) {
+    currentPosition = constrain(rawValue, PUSHER_TRAVEL_ANGLE, PUSHER_DRAW_ANGLE);
+    this->servo->write(currentPosition);
+}
+
+void Pen::moveTo(int angle, int degPerSec) {
+    doSlowMove(this, currentPosition, angle, degPerSec);
+}
+
+void Pen::toInsert() {
+    moveTo(PUSHER_INSERT_ANGLE, PUSHER_FAST_DEG_PER_SEC);
+}
+
+void Pen::slowUp() {
+    moveTo(PUSHER_TRAVEL_ANGLE, PUSHER_FAST_DEG_PER_SEC);
+    delay(PUSHER_SETTLE_MS);
+}
+
+// Fast in free air, slow where the pen lands on the wall.
+void Pen::slowDown() {
+    const int landingStart = PUSHER_INSERT_ANGLE - PUSHER_LANDING_DEGREES / 2;
+    const int landingEnd = PUSHER_INSERT_ANGLE + PUSHER_LANDING_DEGREES / 2;
+    if (currentPosition < landingStart) {
+        moveTo(landingStart, PUSHER_FAST_DEG_PER_SEC);
+    }
+    if (currentPosition < landingEnd) {
+        moveTo(landingEnd, PUSHER_LANDING_DEG_PER_SEC);
+    }
+    moveTo(PUSHER_DRAW_ANGLE, PUSHER_FAST_DEG_PER_SEC);
+    delay(PUSHER_SETTLE_MS);
+}
+
+bool Pen::isDown() {
+    return currentPosition == PUSHER_DRAW_ANGLE;
+}
+
+#else
 
 Pen::Pen()
 {
@@ -68,6 +115,7 @@ void Pen::slowUp() {
     }
 
     doSlowMove(this, currentPosition, 90, slowSpeedDegPerSec);
+    delay(200);
     currentPosition = 90;
 }
 
@@ -77,9 +125,12 @@ void Pen::slowDown() {
     }
 
     doSlowMove(this, currentPosition, penDistance, slowSpeedDegPerSec);
+    delay(200);
     currentPosition = penDistance;
 }
 
 bool Pen::isDown() {
     return currentPosition == penDistance;
 }
+
+#endif

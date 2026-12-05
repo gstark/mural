@@ -16,5 +16,6 @@ class Phase {
     virtual void estepsCalibration(AsyncWebServerRequest *request) = 0;
     virtual const char* getName() = 0;
     virtual void loopPhase() = 0;
+    virtual void enterPhase() = 0;
 };
 #endif

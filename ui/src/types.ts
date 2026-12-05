@@ -18,6 +18,8 @@ export interface BackendState {
   moving?: boolean
   startedHoming?: boolean
   freeKb?: number
+  /** The pen is fixed and a servo pusher lifts the bot. There is no pen calibration. */
+  pusherPen?: boolean
 }
 
 /** Internal UI phase — extends backend phases with SVG pipeline sub-states */

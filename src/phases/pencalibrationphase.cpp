@@ -40,6 +40,22 @@ void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
     }
 }
 
+#if MURAL_PEN_PUSHER
+
+// The pen has no calibration. The toes go to the level of the pen tip, and the user pushes the
+// pen to the wall and tightens the screw.
+void PenCalibrationPhase::enterPhase() {
+    pen->toInsert();
+}
+
+void PenCalibrationPhase::doneWithPhase(AsyncWebServerRequest *request) {
+    pen->slowUp();
+    manager->setPhase(PhaseManager::BeginDrawing);
+    manager->respondWithState(request);
+}
+
+#else
+
 void PenCalibrationPhase::setServo(AsyncWebServerRequest *request) {
     const AsyncWebParameter* p = request->getParam(0);
     int angle = p->value().toInt();
@@ -55,6 +71,8 @@ void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);
 }
+
+#endif
 
 const char* PenCalibrationPhase::getName() {
     return "PenCalibration";
