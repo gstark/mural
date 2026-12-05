@@ -62,9 +62,12 @@ constexpr int SR_RIGHT_STEP_BIT = 3;     // Z
 constexpr int SR_RIGHT_DIR_BIT = 4;
 // Q5/Q6 = Y step/dir (unused), Q7 = beeper (held low).
 
-// Same as FluidNC; not yet verified on hardware. Flip one if that motor runs backwards.
+// Neither channel is inverted. The motor plugs have no key: the left motor is mounted mirrored,
+// and its plug sits the other way round from the right one, which reverses it. Each cable has
+// its blue and green pins swapped, so the order at the socket is 2B black, 2A blue, 1A green,
+// 1B red (coils red + green and blue + black). Flip one if that motor runs backwards.
 constexpr bool LEFT_DIR_INVERTED = false;
-constexpr bool RIGHT_DIR_INVERTED = true;
+constexpr bool RIGHT_DIR_INVERTED = false;
 
 // Laser TTL output (J18 pin 3): level-shifted to 5V and pulled low at boot.
 // Override with -DPEN_SERVO_PIN=22 to use the probe header (J12) instead.
