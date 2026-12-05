@@ -7,3 +7,5 @@ worker/dist_packed
 worker/svgs/*
 .DS_Store
 .vscode/c_cpp_properties.json
+STLs/*/cad/.cache/
+__pycache__/
