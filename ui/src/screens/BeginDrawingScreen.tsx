@@ -1,17 +1,35 @@
-import { useState, useEffect } from 'react'
-import { run, doneWithPhase } from '../api'
+import { useState, useEffect, useMemo } from 'react'
+import { run, doneWithPhase, traceFrame, stopTrace, getState } from '../api'
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
+import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
+import { DrawingSimulation } from '../components/DrawingSimulation'
+import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
+import { drawingBounds, drawingSeconds } from '../simulation/timeline'
+
+// The limits of the firmware: MAX_SPEED is moveSpeedSteps in src/movement.h, and HEAVY_SPEED is
+// LoadRamp::heavySpeed in src/motionprofile.h, the top speed of long lines and of a heavy belt load.
+const MAX_SPEED = 2000
+const HEAVY_SPEED = 1500
 
 interface Props {
-  onBegin: () => void
+  state: BackendState
+  /** The commands that this page sent to Mural. null after a reload: the board keeps them only on its SD card. */
+  commands: string[] | null
+  /** True while the drawing is saved to the library. Mural refuses the save while it draws. */
+  librarySaving: boolean
+  onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
 
-export function BeginDrawingScreen({ onBegin, onReset }: Props) {
+export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, onReset }: Props) {
   const [busy, setBusy] = useState(false)
+  const [tracing, setTracing] = useState(state.tracing === true)
+  const [stoppingTrace, setStoppingTrace] = useState(false)
+  const [simulating, setSimulating] = useState(false)
+  const topDistance = state.topDistance !== undefined && state.topDistance > 0 ? state.topDistance : null
   const [speed, setSpeed] = useState<number>(() =>
     parseInt(localStorage.getItem('muralSpeed') ?? '650', 10)
   )
@@ -20,10 +38,83 @@ export function BeginDrawingScreen({ onBegin, onReset }: Props) {
     localStorage.setItem('muralSpeed', String(speed))
   }, [speed])
 
+  useEffect(() => {
+    if (state.tracing) setTracing(true)
+  }, [state.tracing])
+
+  useEffect(() => {
+    if (!tracing) return
+    let cancelled = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+
+    async function poll() {
+      try {
+        const s = await getState()
+        if (cancelled) return
+        if (!s.tracing && !s.moving) {
+          setTracing(false)
+          setStoppingTrace(false)
+          return
+        }
+      } catch {
+        // Keep polling on transient network hiccups; the board stays safe.
+      }
+      if (!cancelled) {
+        timer = setTimeout(poll, 500)
+      }
+    }
+
+    timer = setTimeout(poll, 500)
+    return () => {
+      cancelled = true
+      if (timer !== undefined) clearTimeout(timer)
+    }
+  }, [tracing])
+
+  // null after a reload: the page then has no commands to measure.
+  const drawingWork = useDrawingWork(commands, state)
+  // The plan of all lines at this speed. A large drawing has 100000 lines and more.
+  const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, speed) : null), [drawingWork, speed])
+  const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
+
+  const controlsDisabled = busy || tracing
+
   async function handleBegin() {
     setBusy(true)
-    await run(speed)
-    onBegin()
+    let drawingId: number | null = null
+    try {
+      const answer = await run(speed)
+      if (typeof answer?.id === 'number') drawingId = answer.id
+    } catch (e) {
+      setBusy(false)
+      // showErrorAlert never resolves, so do not await it.
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start the drawing')
+      return
+    }
+    onBegin(drawingId, speed)
+  }
+
+  async function handleTraceFrame() {
+    setTracing(true)
+    try {
+      const next = await traceFrame(bounds ?? undefined)
+      if (!next.tracing && !next.moving) {
+        setTracing(false)
+      }
+    } catch (e) {
+      setTracing(false)
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the drawing frame')
+    }
+  }
+
+  async function handleStopTrace() {
+    setStoppingTrace(true)
+    try {
+      await stopTrace()
+    } catch (e) {
+      setStoppingTrace(false)
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to stop the frame trace')
+    }
   }
 
   async function handleReset() {
@@ -33,20 +124,70 @@ export function BeginDrawingScreen({ onBegin, onReset }: Props) {
   }
 
   return (
-    <Card
-      title="Mural is Ready"
-      subtitle="The drawing commands have been uploaded and verified."
-    >
-      <Slider label="Speed (steps/s)" min={300} max={2000} step={50} value={speed} onChange={setSpeed} />
-      <p style={{ color: 'yellow', margin: '4px 0 8px', fontSize: '0.85em' }}>
-        ⚠ Speed control is experimental. Use 650 for best results.
-      </p>
-      <Button onClick={handleBegin} disabled={busy}>
-        {busy ? 'Starting…' : 'Begin Drawing'}
+    <Card title="Ready to draw" subtitle="The drawing is on Mural and checked. Stay near the wall for the first lines.">
+      <Slider label="Speed (steps/s)" min={300} max={MAX_SPEED} step={50} value={speed} onChange={setSpeed} />
+      {commands && topDistance && (
+        <p className="text-sm text-muted" role="status">
+          Drawing time:{' '}
+          {drawingSec !== null ? (
+            <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
+          ) : (
+            'calculating…'
+          )}
+        </p>
+      )}
+      {speed > HEAVY_SPEED && (
+        <p className="text-sm text-muted">
+          Mural draws faster than {HEAVY_SPEED} only on zig-zag lines in the lower middle of the wall, where the belts
+          carry less. Long lines, and all lines near the top and the sides, draw at {HEAVY_SPEED}.
+        </p>
+      )}
+      {tracing && (
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+          <span>
+            {stoppingTrace ? 'Stopping the trace and going home…' : 'Tracing the drawing frame with the pen up…'}
+          </span>
+        </div>
+      )}
+      {tracing && (
+        <Button variant="secondary" onClick={handleStopTrace} disabled={stoppingTrace}>
+          {stoppingTrace ? 'Going home…' : 'Stop trace and go home'}
+        </Button>
+      )}
+      {librarySaving && (
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+          <span>Saving the drawing to the library…</span>
+        </div>
+      )}
+      <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
+        {busy ? 'Starting…' : librarySaving ? 'Saving to the library…' : 'Start drawing'}
       </Button>
-      <Button variant="secondary" onClick={handleReset} disabled={busy}>
-        Reset
+      <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+        {tracing ? 'Tracing frame…' : 'Trace frame (pen up)'}
+      </Button>
+      {commands && topDistance && (
+        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+          Preview drawing path
+        </Button>
+      )}
+      {simulating && commands && topDistance && (
+        <DrawingSimulation
+          commands={commands}
+          topDistance={topDistance}
+          pulleyDiameter={state.pulleyDiameter}
+          pusherPen={state.pusherPen}
+          penDownAngle={state.savedPenDistance}
+          speed={speed}
+          penWidthMm={parseFloat(localStorage.getItem('muralPenWidthMm') ?? '1.5') || 1.5}
+          onClose={() => setSimulating(false)}
+        />
+      )}
+      <Button variant="quiet" onClick={handleReset} disabled={controlsDisabled}>
+        Start over
       </Button>
     </Card>
   )
 }
+

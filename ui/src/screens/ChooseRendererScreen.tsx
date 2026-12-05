@@ -16,11 +16,11 @@ export function ChooseRendererScreen({ renderers, onChoose, onBack }: Props) {
           <button
             key={r.id}
             onClick={() => onChoose(r)}
-            className="w-full rounded-xl px-5 py-6 bg-gray-800 hover:bg-gray-700 border border-gray-700 hover:border-cyan-500 transition-all text-center"
+            className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
           >
-            <p className="text-base font-semibold text-white">{r.label}</p>
+            <p className="text-base font-semibold text-ink">{r.label}</p>
             {r.description && (
-              <p className="text-sm text-gray-400 mt-1">{r.description}</p>
+              <p className="text-sm text-muted mt-1">{r.description}</p>
             )}
           </button>
         ))}

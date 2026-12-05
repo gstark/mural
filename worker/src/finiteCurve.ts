@@ -1,14 +1,14 @@
 import { Command, RequestTypes, updateStatusFn } from './types';
-import { trimCommands } from './trimmer';
-import { dedupeCommands } from './deduplicator';
-import { measureDistance } from './measurer';
-import { renderCommandsToSvgJson } from './toSvgJson';
+import { RESULT_STEP } from './toSvgJson';
+import { finishCommands, RenderOutput } from './strokes';
 
 declare const importScripts: (url: string) => void;
 
 type OneLineInstance = {
     setImage(data: Uint8Array): void;
     setOptions(json: string): void;
+    /** progress(phase, fraction): the fraction is -1 when the phase cannot count its work. */
+    setProgress(progress: (phase: string, fraction: number) => void): void;
     build(): boolean;
     getResult(): string;
     getError(): string;
@@ -124,10 +124,26 @@ function parseSvgPath(svg: string): { x: number; y: number }[] {
     return points;
 }
 
+/** The engine phases (see vendor/finitecurve/progress.patch) and the step that shows each one. */
+const ENGINE_STEPS: Record<string, string> = {
+    decode: 'Scaling image',
+    points: 'Placing points',
+    grid: 'Linking points',
+    connect: 'Joining regions',
+    // The path grows in "expand" and closes small gaps in "holes", and the engine goes between the
+    // two several times at the end. One step, with the part of the points on the path, for both.
+    expand: 'Growing path',
+    holes: 'Growing path',
+};
+
+export const FINITE_CURVE_STEPS = [
+    'Loading engine', 'Preparing image', ...new Set(Object.values(ENGINE_STEPS)), RESULT_STEP,
+];
+
 export async function renderFiniteCurve(
     request: RequestTypes.RenderFiniteCurveRequest,
     updateStatus: updateStatusFn,
-): Promise<{ commands: string[]; svgJson: string; distance: number; drawDistance: number; penLiftCount: number }> {
+): Promise<RenderOutput> {
     const { imageData, widthMm, heightMm, homeX, homeY, resolution, contrast, whiteCutoff, invert } = request;
 
     updateStatus('Loading engine');
@@ -147,7 +163,11 @@ export async function renderFiniteCurve(
             invert,
         }));
 
-        updateStatus('Tracing path');
+        // build() blocks this worker until the path is done. The callback runs during it, and each
+        // progress message it posts reaches the page at once.
+        oneLine.setProgress((phase, fraction) => {
+            updateStatus(ENGINE_STEPS[phase] ?? phase, fraction < 0 ? undefined : fraction);
+        });
         oneLine.build();
 
         const error = oneLine.getError();
@@ -178,27 +198,7 @@ export async function renderFiniteCurve(
             rawCommands.push('p0');
         }
 
-        const trimmed = trimCommands(rawCommands);
-        const deduped = dedupeCommands(trimmed);
-
-        deduped.unshift(`h${heightMm}`);
-        const distances = measureDistance(deduped);
-        const totalDistance = +distances.totalDistance.toFixed(1);
-        deduped.unshift(`d${totalDistance}`);
-
-        const commandStrings = deduped.map((c) =>
-            typeof c === 'string' ? c : `${c.x} ${c.y}`,
-        );
-
-        const svgJson = renderCommandsToSvgJson(commandStrings, widthMm, heightMm, updateStatus);
-
-        return {
-            commands: commandStrings,
-            svgJson,
-            distance: totalDistance,
-            drawDistance: +distances.drawDistance.toFixed(1),
-            penLiftCount: distances.penLiftCount,
-        };
+        return finishCommands(rawCommands, widthMm, heightMm, updateStatus);
     } finally {
         oneLine.delete?.();
     }

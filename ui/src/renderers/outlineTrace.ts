@@ -2,22 +2,23 @@ import { rasterizeSvg, svgStringToJson, getRenderedHeight, RENDER_SCALE } from '
 import {
   getInfillDensity,
   listenForRendererResult,
+  pageStep,
   type RendererDefinition,
   type ExecuteOpts,
 } from './index'
-import type { RenderResult } from '../types'
+import type { RenderProgress, RenderResult } from '../types'
 
-async function execute({ svgState, params, backendState, onStatus, worker }: ExecuteOpts): Promise<RenderResult> {
+async function execute({ svgState, params, backendState, onProgress, worker }: ExecuteOpts): Promise<RenderResult> {
   if (!svgState) throw new Error('outlineTrace requires svgState')
   // Step 1: Rasterize SVG → ImageData
-  onStatus('Rasterizing')
+  await pageStep(onProgress, 'Rasterizing')
   const raster = await rasterizeSvg(svgState)
 
   // Step 2: Vectorize (ImageData → SVG string via Potrace)
   const vectorizedSvg = await new Promise<string>((resolve, reject) => {
     worker.onmessage = (e: MessageEvent) => {
       const { type, payload } = e.data as { type: string; payload: unknown }
-      if (type === 'status') onStatus(payload as string)
+      if (type === 'progress') onProgress(payload as RenderProgress)
       else if (type === 'vectorizer') resolve((payload as { svg: string }).svg)
       else if (type === 'log') console.log(`Worker: ${payload}`)
     }
@@ -30,11 +31,11 @@ async function execute({ svgState, params, backendState, onStatus, worker }: Exe
   })
 
   // Step 3: Render vectorized SVG → commands
-  onStatus('Preparing vectorized SVG')
+  await pageStep(onProgress, 'Preparing vectorized SVG')
   const svgJson = svgStringToJson(vectorizedSvg)
   const height = getRenderedHeight(svgState)
 
-  const resultPromise = listenForRendererResult(worker, onStatus)
+  const resultPromise = listenForRendererResult(worker, onProgress)
 
   worker.postMessage({
     type: 'renderSvg',

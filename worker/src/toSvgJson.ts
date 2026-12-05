@@ -1,8 +1,13 @@
 import paper from 'paper';
 import {updateStatusFn} from './types';
 
+/** The last step of each renderer: the drawing as Paper.js JSON, for the preview of the page. */
+export const RESULT_STEP = "Rendering result";
+// The part of this step that makes the paths. The rest is the export, which cannot count its work.
+const RESULT_PATHS_PART = 0.5;
+
 export function renderCommandsToSvgJson(commands: string[], width: number, height: number, updateStatusFn: updateStatusFn): string {
-    updateStatusFn("Rendering result");
+    updateStatusFn(RESULT_STEP);
     const size = new paper.Size(width, height);
     paper.setup(size);
 
@@ -42,7 +47,10 @@ export function renderCommandsToSvgJson(commands: string[], width: number, heigh
         }
     }
     
-    for (const command of commands) {
+    for (const [commandIndex, command] of commands.entries()) {
+        if (commandIndex % 1024 === 0) {
+            updateStatusFn(RESULT_STEP, RESULT_PATHS_PART * commandIndex / commands.length);
+        }
         const firstChar = command.charAt(0);
         if (firstChar === 'd') {
             console.log(`Total distance ${command.slice(1)}`);
@@ -68,18 +76,7 @@ export function renderCommandsToSvgJson(commands: string[], width: number, heigh
 
     handlePenChange(true);
 
-    const backgroundPath = new paper.Path([
-        new paper.Segment({x: 0, y: 0}),
-        new paper.Segment({x: width, y: 0}),
-        new paper.Segment({x: width, y: height}),
-        new paper.Segment({x: 0, y: height}),
-        new paper.Segment({x: 0, y: 0}),
-    ]);
-    backgroundPath.fillColor = new paper.Color('#ffffff');
-    backgroundPath.strokeColor = new paper.Color('transparent');
-    layer.addChild(backgroundPath);
-    backgroundPath.sendToBack();
-    
+    // No background here: the UI preview paints the wall color behind the ink.
     return paper.project.exportJSON({
         asString: true,
     });

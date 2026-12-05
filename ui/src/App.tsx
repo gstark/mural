@@ -1,11 +1,20 @@
-import { useState, useEffect } from 'react'
-import { getState, enableMockMode } from './api'
-import { showErrorAlert } from './components/AlertModal'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { navigate, useHashPath } from './router'
+import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
+import { StepFrame } from './components/StepFrame'
+import { getState, enableMockMode, doneWithPhase, goBack, startHoming } from './api'
+import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
 import type { RasterImageState } from './rasterControl'
 import type { RendererDefinition } from './renderers/index'
-import { getRenderersByInputType } from './renderers/index'
+import { getRenderersByInputType, RENDERERS } from './renderers/index'
+import { parseSvg } from './svgControl'
+import { parseRasterImage } from './rasterControl'
+import { fetchLibrarySource, saveToLibrary, type LibraryMeta, type LibrarySaveRequest } from './library'
+import { addDebugEntry } from './debugLog'
+import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
+import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
 
 import { LoadingScreen } from './screens/LoadingScreen'
 import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
@@ -13,7 +22,6 @@ import { SetTopDistanceScreen } from './screens/SetTopDistanceScreen'
 import { ExtendToHomeScreen } from './screens/ExtendToHomeScreen'
 import { PenCalibrationScreen } from './screens/PenCalibrationScreen'
 import { PenInsertScreen } from './screens/PenInsertScreen'
-import { InputSelectScreen } from './screens/InputSelectScreen'
 import { SvgUploadScreen } from './screens/SvgUploadScreen'
 import { RasterUploadScreen } from './screens/RasterUploadScreen'
 import { ChooseRendererScreen } from './screens/ChooseRendererScreen'
@@ -21,10 +29,30 @@ import { DrawingPreviewScreen } from './screens/DrawingPreviewScreen'
 import { UploadProgressScreen } from './screens/UploadProgressScreen'
 import { BeginDrawingScreen } from './screens/BeginDrawingScreen'
 import { DrawingBeganScreen } from './screens/DrawingBeganScreen'
+import { DebugPanel } from './components/DebugPanel'
+import { HomingModal } from './components/HomingModal'
+import { Sheet } from './components/Sheet'
+import { ConnectionBadge, ConnectionLostOverlay } from './components/ConnectionStatus'
+import {
+  getConnectionStatus,
+  setDemoMode,
+  startConnectionMonitor,
+  useConnectionResync,
+  useConnectionStatus,
+} from './connection'
+import { loadDrawing, saveDrawing } from './drawingCache'
+
+// The step the page shows. While the Home button runs, the board is at a homing step, and the page
+// keeps the step it goes back to; the homing shows in a modal over it.
+function flowPhase(s: BackendState): BackendState['phase'] {
+  return s.homingReturn ?? s.phase
+}
+
+const TOOL_BUTTON =
+  'rounded-full px-3 py-1.5 text-xs font-mono border bg-well border-line text-ink disabled:opacity-40 disabled:cursor-not-allowed'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
-  const [uiPhase, setUiPhase] = useState<UiPhase>('loading')
 
   // SVG pipeline state
   const [svgState, setSvgState] = useState<SvgState | null>(null)
@@ -32,49 +60,303 @@ export default function App() {
   const [inputType, setInputType] = useState<'svg' | 'raster' | null>(null)
   const [selectedRenderer, setSelectedRenderer] = useState<RendererDefinition | null>(null)
   const [renderedCommands, setRenderedCommands] = useState<string | null>(null)
+  const renderedLines = useMemo(() => renderedCommands?.split('\n') ?? null, [renderedCommands])
+  // Drawing library: the save request from the preview, and whether the image came from the library
+  const [libraryRequest, setLibraryRequest] = useState<LibrarySaveRequest | null>(null)
+  // True while the library save runs. Mural writes nothing to the library while it draws, so the
+  // drawing must not start before the save ends.
+  const [librarySaving, setLibrarySaving] = useState(false)
+  // The saved drawing that is open, the one whose settings are being edited, and whether
+  // "Draw it" sends the drawing without the editor
+  const [openEntry, setOpenEntry] = useState<LibraryMeta | null>(null)
+  const [editingEntry, setEditingEntry] = useState<LibraryMeta | null>(null)
+  const [quickDraw, setQuickDraw] = useState(false)
+  // What the person is typing on the distance step, so the wall diagram follows it
+  const [draftDistance, setDraftDistance] = useState<number | null>(null)
+  // This page shows one drawing until the user continues from its end card. A resync after the
+  // drawing ended must not leave the drawing screen or switch it to another drawing.
+  const [followedDrawing, setFollowedDrawing] = useState<{
+    id: number | null
+    commands?: string[] | null
+    speed?: number
+  } | null>(null)
+  const followedDrawingRef = useRef<{
+    id: number | null
+    commands?: string[] | null
+    speed?: number
+  } | null>(null)
+  // A new key gives the drawing screen a new status listener for the next drawing, also on a page
+  // that never left that screen.
+  const [drawingScreenKey, setDrawingScreenKey] = useState(0)
 
-  // The backend uses 'SvgSelect' as its "ready to draw" phase, but we intercept
-  // it to show our own InputSelect screen instead.
-  function backendPhaseToUiPhase(phase: string): UiPhase {
-    if (phase === 'SvgSelect') return 'InputSelect'
-    return phase as UiPhase
+  // The URL picks the screen, within the step the board is at. A route for another step, or a
+  // screen whose in-memory input is gone (after a reload), falls back to the step's first screen.
+  const path = useHashPath()
+  const uiPhase = resolvePhase(phaseForPath(path))
+
+  function resolvePhase(requested: UiPhase | null): UiPhase {
+    if (!backendState) return 'loading'
+    if (followedDrawing) return 'DrawingBegan'
+    const entry = entryPhase(flowPhase(backendState), backendState.drawing)
+    // While Mural draws, no other screen of the step can do anything.
+    if (backendState.drawing) return entry
+    if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
+    return requested
   }
 
+  function hasInputFor(phase: UiPhase): boolean {
+    switch (phase) {
+      case 'ChooseRenderer':
+        return inputType !== null
+      case 'DrawingPreview':
+        return selectedRenderer !== null && (svgState !== null || rasterState !== null)
+      case 'UploadProgress':
+        return renderedCommands !== null
+      case 'LibraryEntry':
+        return openEntry !== null
+      default:
+        return true
+    }
+  }
+
+  // The route changes only after the state for the new screen has committed. A hash change makes
+  // React render at once, ahead of state set after an await. In WebKit that render came first, found
+  // no input for the new screen, and the effect below then replaced the route with the step's first screen.
+  const [pendingRoute, setPendingRoute] = useState<string | null>(null)
+
+  function setUiPhase(phase: UiPhase) {
+    if (phase !== 'loading') setPendingRoute(ROUTES[phase])
+  }
+
+  // Keep the address bar on the screen that is shown.
   useEffect(() => {
+    if (uiPhase !== 'loading' && ROUTES[uiPhase] !== path) navigate(ROUTES[uiPhase], { replace: true })
+  }, [uiPhase, path])
+
+  useEffect(() => {
+    if (pendingRoute === null) return
+    setPendingRoute(null)
+    navigate(pendingRoute)
+  }, [pendingRoute])
+
+  const connection = useConnectionStatus()
+  const resync = useConnectionResync()
+  // The board step that this page last saw, for the comparison after a reconnect.
+  const boardPhase = useRef<BackendState['phase'] | null>(null)
+  // Goes up on every state transition so a late resync /getState answer is dropped.
+  const stateVersion = useRef(0)
+  // Drawing IDs this page already dismissed: a late /getState must not open them again.
+  const dismissedDrawingIds = useRef(new Set<number>())
+  const content = useRef<HTMLDivElement>(null)
+
+  useEffect(() => startConnectionMonitor(), [])
+
+  useEffect(() => {
+    boardPhase.current = backendState ? flowPhase(backendState) : null
+  }, [backendState])
+
+  useEffect(() => {
+    followedDrawingRef.current = followedDrawing
+  }, [followedDrawing])
+
+  // A page that follows a drawing it did not start in this session (a reload, for example) gets the
+  // commands from this browser's cache, if this browser started that drawing. With the commands,
+  // the drawing screen shows the whole drawing and the time left.
+  const followedId = followedDrawing?.id ?? null
+  const followedHasCommands = Boolean(followedDrawing?.commands)
+  useEffect(() => {
+    if (followedId === null || followedHasCommands) return
+    let current = true
+    void loadDrawing(followedId).then((saved) => {
+      if (!current || !saved || followedDrawingRef.current?.id !== followedId) return
+      const next = { id: followedId, commands: saved.commands, speed: saved.speed }
+      followedDrawingRef.current = next
+      setFollowedDrawing(next)
+    })
+    return () => {
+      current = false
+    }
+  }, [followedId, followedHasCommands])
+
+  // Reads the board state when the page opens, and again each time the board comes back or
+  // restarts (resync): the board can then be at another step.
+  useEffect(() => {
+    const version = ++stateVersion.current
     getState()
       .then((s) => {
+        if (version !== stateVersion.current) return
         if (!s?.phase) throw new Error('No backend')
-        setBackendState(s)
-        setUiPhase(backendPhaseToUiPhase(s.phase))
+        if (s.drawing && s.drawingId !== undefined && dismissedDrawingIds.current.has(s.drawingId)) return
+        if (s.drawing && followedDrawingRef.current === null) {
+          const next = { id: s.drawingId ?? null }
+          followedDrawingRef.current = next
+          setFollowedDrawing(next)
+        }
+        if (followedDrawingRef.current === null && boardPhase.current !== null && boardPhase.current !== flowPhase(s)) {
+          handleStateUpdate(s)
+        } else {
+          // No navigation: a reload keeps its route when the board is still at that step.
+          setBackendState(s)
+        }
       })
       .catch(() => {
+        if (version !== stateVersion.current || boardPhase.current !== null) return
         if (import.meta.env.DEV) {
           const mock = { phase: 'SvgSelect' as const, topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25 }
           enableMockMode(mock)
+          setDemoMode()
           setBackendState(mock)
-          setUiPhase('InputSelect')
-        } else {
+        } else if (getConnectionStatus() === 'online') {
+          // The board answers, but not with a state. With no answer at all, the overlay shows.
           showErrorAlert('Failed to retrieve state')
         }
       })
-  }, [])
+  }, [resync])
 
   function handleStateUpdate(s: BackendState) {
+    stateVersion.current++
+    if (s.drawing && followedDrawingRef.current === null) {
+      const next = { id: s.drawingId ?? null }
+      followedDrawingRef.current = next
+      setFollowedDrawing(next)
+    }
     setBackendState(s)
-    setUiPhase(backendPhaseToUiPhase(s.phase))
+    setUiPhase(entryPhase(flowPhase(s), s.drawing))
+  }
+
+  // A state from the Home or Pen modal. The page stays on its screen while the step is the same.
+  function handleModalState(s: BackendState) {
+    if (backendState && flowPhase(s) === flowPhase(backendState)) {
+      stateVersion.current++
+      setBackendState(s)
+    } else {
+      handleStateUpdate(s)
+    }
+  }
+
+  const [penOpen, setPenOpen] = useState(false)
+
+  async function handleHomeButton() {
+    try {
+      handleModalState(await startHoming())
+    } catch (err) {
+      await showAlert(`Homing did not start: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
+
+  // Mural is at home after a drawing, and the board is at the drawing step again.
+  async function handleDrawingDone(dismissedId: number | null) {
+    // Read the board first: without an answer the page stays on the end card, and the button
+    // works again.
+    let s: BackendState
+    try {
+      s = await getState()
+    } catch (e) {
+      await showAlert(e instanceof Error ? e.message : 'Failed to retrieve state')
+      return
+    }
+    const id = dismissedId ?? followedDrawingRef.current?.id ?? null
+    if (id !== null) dismissedDrawingIds.current.add(id)
+    // The next drawing starts from the choice of the input. Nothing of this one stays, so an old
+    // route cannot upload it again.
+    // Another page can have started the next drawing: then follow that one.
+    const next = s.drawing ? { id: s.drawingId ?? null } : null
+    followedDrawingRef.current = next
+    setFollowedDrawing(next)
+    setDrawingScreenKey((k) => k + 1)
+    startNew()
+    setSvgState(null)
+    setRasterState(null)
+    setSelectedRenderer(null)
+    setInputType(null)
+    setRenderedCommands(null)
+    setLibraryRequest(null)
+    setOpenEntry(null)
+    handleStateUpdate(s)
+  }
+
+  async function handleHomeNow() {
+    try {
+      handleStateUpdate(await doneWithPhase())
+    } catch (e) {
+      // showErrorAlert never resolves, so do not await it: the button must leave "Working…".
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start homing')
+    }
+  }
+
+  function startNew() {
+    setEditingEntry(null)
+    setQuickDraw(false)
+  }
+
+  // Going back to Distance or Belts makes the board forget its homing, so ask first.
+  async function handleGoBack(target: StepKey) {
+    if ((target === 'distance' || target === 'belts') && backendState?.homed) {
+      const what = target === 'distance' ? 'Go back to Distance?' : 'Go back to Belts?'
+      if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
+    }
+    try {
+      startNew()
+      handleStateUpdate(await goBack(target))
+    } catch (e) {
+      void showErrorAlert(e instanceof Error ? e.message : 'Could not go back')
+    }
   }
 
   function handleSelectSvg() {
+    startNew()
     setInputType('svg')
     setUiPhase('SvgSelect')
   }
 
   function handleSelectRaster() {
+    startNew()
     setInputType('raster')
     setUiPhase('RasterSelect')
   }
 
+  function handleOpenEntry(meta: LibraryMeta) {
+    setOpenEntry(meta)
+    setUiPhase('LibraryEntry')
+  }
+
+  function handleEntryChanged(meta: LibraryMeta | null) {
+    setOpenEntry(meta)
+    if (!meta) setUiPhase('InputSelect')
+  }
+
+  // Loads a library entry into the normal pipeline with its saved position, renderer and settings.
+  // quick: render and send at once ("Draw it"). Otherwise the preview opens to edit the entry.
+  async function loadEntry(meta: LibraryMeta, quick: boolean) {
+    const file = await fetchLibrarySource(meta)
+    const safeWidth = backendState?.safeWidth ?? 1000
+    if (meta.type === 'svg') {
+      const parsed = parseSvg(await file.text(), safeWidth)
+      setSvgState({ ...parsed, transform: meta.transform, sourceFile: file })
+      setRasterState(null)
+    } else {
+      const parsed = await parseRasterImage(file, safeWidth)
+      setRasterState({ ...parsed, transform: meta.transform })
+      setSvgState(null)
+    }
+    setInputType(meta.type)
+    setEditingEntry(quick ? null : meta)
+    setQuickDraw(quick)
+    const renderer = RENDERERS.find((r) => r.id === meta.rendererId && r.inputType === meta.type)
+    if (renderer) {
+      // The preview screen starts from the last params stored for its renderer.
+      localStorage.setItem(`muralParams_${renderer.id}`, JSON.stringify(meta.params))
+      setSelectedRenderer(renderer)
+      setUiPhase('DrawingPreview')
+    } else {
+      // The saved style no longer exists: pick one, then edit as usual.
+      setQuickDraw(false)
+      setUiPhase('ChooseRenderer')
+    }
+  }
+
   function handleBackToInputSelect() {
+    startNew()
     setSvgState(null)
     setRasterState(null)
     setSelectedRenderer(null)
@@ -115,14 +397,27 @@ export default function App() {
     }
   }
 
-  function handleCommandsAccepted(commands: string) {
+  function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
+    setLibraryRequest(library)
     setRenderedCommands(commands)
     setUiPhase('UploadProgress')
   }
 
   function handleUploadDone(s: BackendState) {
-    setBackendState(s)
-    setUiPhase(s.phase)
+    handleStateUpdate(s)
+    saveUploadToLibrary()
+  }
+
+  // Runs in the background: a failed library save must not get in the way of drawing.
+  function saveUploadToLibrary() {
+    if (!libraryRequest?.save) return
+    const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
+    const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
+    if (!source || !transform || !inputType) return
+    setLibrarySaving(true)
+    saveToLibrary(source, inputType, transform, libraryRequest, editingEntry)
+      .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
+      .finally(() => setLibrarySaving(false))
   }
 
   async function handleUploadError(message: string) {
@@ -135,24 +430,50 @@ export default function App() {
       currentScreen = <LoadingScreen />
       break
     case 'RetractBelts':
-      currentScreen = <RetractBeltsScreen onDone={handleStateUpdate} />
+      currentScreen = (
+        <RetractBeltsScreen
+          distance={backendState && backendState.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null}
+          onDone={handleStateUpdate}
+        />
+      )
       break
     case 'SetTopDistance':
-      currentScreen = <SetTopDistanceScreen onDone={handleStateUpdate} />
+      currentScreen = (
+        <SetTopDistanceScreen
+          savedTopDistance={backendState?.savedTopDistance}
+          onDistanceChange={setDraftDistance}
+          onDone={handleStateUpdate}
+        />
+      )
       break
     case 'ExtendToHome':
       currentScreen = <ExtendToHomeScreen state={backendState!} onDone={handleStateUpdate} />
       break
     case 'PenCalibration':
-      currentScreen = backendState?.pusherPen
-        ? <PenInsertScreen onDone={handleStateUpdate} />
-        : <PenCalibrationScreen onDone={handleStateUpdate} />
+      currentScreen = backendState?.pusherPen ? (
+        <PenInsertScreen homed={backendState.homed} onDone={handleStateUpdate} />
+      ) : (
+        <PenCalibrationScreen savedPenDistance={backendState?.savedPenDistance} onDone={handleStateUpdate} />
+      )
       break
     case 'InputSelect':
       currentScreen = (
-        <InputSelectScreen
-          onSelectSvg={handleSelectSvg}
-          onSelectRaster={handleSelectRaster}
+        <DrawingSelectScreen
+          onNewSvg={handleSelectSvg}
+          onNewImage={handleSelectRaster}
+          onOpen={handleOpenEntry}
+          onHomeAgain={handleHomeNow}
+        />
+      )
+      break
+    case 'LibraryEntry':
+      currentScreen = (
+        <LibraryEntryScreen
+          meta={openEntry!}
+          onDraw={(meta) => loadEntry(meta, true)}
+          onEdit={(meta) => loadEntry(meta, false)}
+          onChanged={handleEntryChanged}
+          onBack={() => setUiPhase('InputSelect')}
         />
       )
       break
@@ -193,7 +514,9 @@ export default function App() {
           imageState={rasterState ?? undefined}
           renderer={selectedRenderer!}
           onAccept={handleCommandsAccepted}
-          onBack={handleBackFromDrawingPreview}
+          editingName={editingEntry?.name ?? null}
+          autoAccept={quickDraw}
+          onBack={quickDraw ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
         />
       )
       break
@@ -209,29 +532,121 @@ export default function App() {
     case 'BeginDrawing':
       currentScreen = (
         <BeginDrawingScreen
-          onBegin={() => setUiPhase('DrawingBegan')}
+          state={backendState!}
+          commands={renderedLines}
+          librarySaving={librarySaving}
+          onBegin={(drawingId, speed) => {
+            // Browser Back must not leave the drawing screen while Mural draws.
+            stateVersion.current++
+            const next = { id: drawingId, commands: renderedLines, speed }
+            if (drawingId !== null && renderedLines) void saveDrawing(drawingId, renderedLines, speed)
+            followedDrawingRef.current = next
+            setFollowedDrawing(next)
+            setDrawingScreenKey((k) => k + 1)
+            setUiPhase('DrawingBegan')
+          }}
           onReset={handleStateUpdate}
         />
       )
       break
     case 'DrawingBegan':
-      currentScreen = <DrawingBeganScreen />
+      currentScreen = (
+        <DrawingBeganScreen
+          key={drawingScreenKey}
+          drawingId={followedDrawing?.id ?? null}
+          state={backendState}
+          commands={followedDrawing?.commands ?? null}
+          speed={followedDrawing?.speed ?? 650}
+          onContinue={handleDrawingDone}
+        />
+      )
       break
     default:
       currentScreen = (
-        <div className="text-center text-red-400 text-sm">Unrecognized phase: {uiPhase}</div>
+        <div className="text-center text-caution text-sm">Unrecognized phase: {uiPhase}</div>
       )
   }
 
+  const connectionLost = connection === 'offline'
+
+  // Nothing under the overlay can take a click or the keyboard focus.
+  useEffect(() => {
+    if (content.current) content.current.inert = connectionLost
+  }, [connectionLost])
+
+  const step = stepOf(uiPhase)
+  const boardDistance =
+    backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
+  const distance = step === 'distance' ? (draftDistance ?? boardDistance) : boardDistance
+
   return (
-    <div className="min-h-screen bg-gray-950 flex flex-col items-center justify-center p-4 sm:p-6 lg:p-8">
-      <div className="w-full max-w-sm sm:max-w-md lg:max-w-xl 2xl:max-w-4xl">{currentScreen}</div>
-      <a
-        href="https://github.com/nikivanov/mural"
-        className="mt-6 text-xs sm:text-sm text-gray-600 hover:text-gray-400 transition-colors"
-      >
-        Mural
-      </a>
+    <div className="min-h-screen bg-wall">
+      <div ref={content}>
+        {step ? (
+          <StepFrame
+            step={step}
+            distance={distance}
+            onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
+          >
+            {currentScreen}
+          </StepFrame>
+        ) : (
+          <div className="min-h-screen flex items-center justify-center p-4">{currentScreen}</div>
+        )}
+        <a
+          href="https://github.com/nikivanov/mural"
+          className="block pb-6 text-center text-sm text-muted hover:text-ink transition-colors"
+        >
+          Mural
+        </a>
+        <DebugPanel
+          actions={
+            backendState && (
+              <>
+                <button
+                  onClick={handleHomeButton}
+                  className={TOOL_BUTTON}
+                  disabled={
+                    backendState.drawing ||
+                    backendState.tracing ||
+                    !(backendState.topDistance && backendState.topDistance > 0) ||
+                    backendState.phase === 'RetractBelts' ||
+                    backendState.phase === 'ExtendToHome'
+                  }
+                  title="Home Mural"
+                >
+                  Home
+                </button>
+                {backendState.pusherPen && (
+                  <button
+                    onClick={() => setPenOpen(true)}
+                    className={TOOL_BUTTON}
+                    disabled={backendState.drawing || backendState.tracing}
+                    title="Insert the pen"
+                  >
+                    Pen
+                  </button>
+                )}
+              </>
+            )
+          }
+        />
+        {!connectionLost && <ConnectionBadge status={connection} />}
+      </div>
+      {backendState?.homingReturn && <HomingModal state={backendState} onState={handleModalState} />}
+      {penOpen && backendState && (
+        <Sheet title="Insert the pen" onClose={() => setPenOpen(false)}>
+          <PenInsertScreen
+            homed={backendState.homed}
+            modal
+            onDone={(s) => {
+              setPenOpen(false)
+              handleModalState(s)
+            }}
+          />
+        </Sheet>
+      )}
+      {connectionLost && <ConnectionLostOverlay />}
     </div>
   )
 }

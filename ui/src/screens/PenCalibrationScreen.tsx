@@ -4,8 +4,11 @@ import type { BackendState } from '../types'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
+import { showErrorAlert } from '../components/AlertModal'
 
 interface Props {
+  /** Servo angle saved on the board, or -1 / undefined when there is none */
+  savedPenDistance?: number
   onDone: (state: BackendState) => void
 }
 
@@ -18,10 +21,11 @@ function toServoAngle(sliderVal: number) {
   return Math.max(0, Math.min(70, 70 - sliderVal))
 }
 
-export function PenCalibrationScreen({ onDone }: Props) {
+export function PenCalibrationScreen({ savedPenDistance, onDone }: Props) {
   const [sliderVal, setSliderVal] = useState(0)
   const [busy, setBusy] = useState(false)
   const [moving, setMoving] = useState(false)
+  const [calibrating, setCalibrating] = useState(false)
   const throttleRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const lastCallRef = useRef(0)
 
@@ -57,63 +61,74 @@ export function PenCalibrationScreen({ onDone }: Props) {
     setMoving(false)
   }
 
-  async function handleConfirm() {
+  async function confirm(angle: number) {
     setBusy(true)
-    const state = await setPenDistance(toServoAngle(sliderVal))
-    onDone(state)
+    try {
+      onDone(await setPenDistance(angle))
+    } catch (err) {
+      setBusy(false)
+      await showErrorAlert(`Failed to set the pen: ${err}`)
+    }
   }
 
+  const canUseSaved = savedPenDistance !== undefined && savedPenDistance >= 0
+  // With a saved setting the calibration is a fallback, opened on request.
+  const showCalibration = !canUseSaved || calibrating
+
   return (
-    <Card
-      title="Pen Calibration"
-      subtitle="Insert the pen so it's close to, but not touching the wall and secure it with a bolt. Then, adjust the pen position so the pen is touching the wall."
-    >
-      <Slider
-        label="Pen position"
-        min={0}
-        max={70}
-        value={sliderVal}
-        onChange={handleSliderChange}
-      />
+    <div className="space-y-4">
+      {canUseSaved && (
+        <Card
+          title="Is the pen set?"
+          subtitle="Choose this when the pen is in its holder and you set it before. Mural uses the saved pen position."
+        >
+          <Button onClick={() => confirm(savedPenDistance)} disabled={busy}>
+            {busy ? 'Saving…' : 'The pen is set'}
+          </Button>
+          {!calibrating && (
+            <Button variant="quiet" onClick={() => setCalibrating(true)} disabled={busy}>
+              Set the pen again
+            </Button>
+          )}
+        </Card>
+      )}
 
-      <div className="flex gap-3">
-        <Button
-          variant="secondary"
-          onClick={() => handleSliderChange(Math.max(0, sliderVal - STEP))}
-          className="text-xl"
+      {showCalibration && (
+        <Card
+          title="Set the pen"
+          subtitle="Put the pen in its holder, close to the wall but not touching it, and tighten the bolt. Then move the slider until the pen touches the wall."
         >
-          −
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => handleSliderChange(Math.min(70, sliderVal + STEP))}
-          className="text-xl"
-        >
-          +
-        </Button>
-      </div>
+          <Slider label="Pen position" min={0} max={70} value={sliderVal} onChange={handleSliderChange} />
 
-      <div className="flex gap-3">
-        <Button
-          variant="secondary"
-          onClick={() => handleMove('raise')}
-          disabled={moving}
-        >
-          Raise
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => handleMove('lower')}
-          disabled={moving}
-        >
-          Lower
-        </Button>
-      </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => handleSliderChange(Math.max(0, sliderVal - STEP))} aria-label="Pen out">
+              −
+            </Button>
+            <Button variant="secondary" onClick={() => handleSliderChange(Math.min(70, sliderVal + STEP))} aria-label="Pen in">
+              +
+            </Button>
+          </div>
 
-      <Button onClick={handleConfirm} disabled={busy}>
-        {busy ? 'Saving…' : 'Pen is touching the wall'}
-      </Button>
-    </Card>
+          <p className="text-sm text-muted">Move Mural to try the pen on another part of the wall.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={() => handleMove('raise')} disabled={moving}>
+              Raise Mural
+            </Button>
+            <Button variant="secondary" onClick={() => handleMove('lower')} disabled={moving}>
+              Lower Mural
+            </Button>
+          </div>
+
+          <Button
+            variant={canUseSaved ? 'secondary' : 'primary'}
+            onClick={() => confirm(toServoAngle(sliderVal))}
+            disabled={busy}
+          >
+            {busy ? 'Saving…' : 'The pen touches the wall'}
+          </Button>
+        </Card>
+      )}
+    </div>
   )
 }
 

@@ -32,7 +32,9 @@ void ShiftRegister::begin() {
     digitalWrite(SR_LATCH_PIN, LOW);
 
     portENTER_CRITICAL(&mux);
-    image = 1 << SR_MOTOR_ENABLE_BIT;   // EN is active low: start with drivers disabled
+    // All low: drivers are enabled (EN is active low) and no STEP edge goes out.
+    // Enabled from the first latch so a restart (OTA, crash, watchdog) does not let the bot slide.
+    image = 0;
     shiftOutLocked(image);
     portEXIT_CRITICAL(&mux);
     initialized = true;

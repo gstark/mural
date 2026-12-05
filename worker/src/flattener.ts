@@ -7,7 +7,7 @@ export function flattenPaths(paths: paper.PathItem[], updateStatusFn: updateStat
 
     const count = paths.length;
     for (let currentPathIx = 0; currentPathIx < paths.length - 1; currentPathIx++) {
-        updateStatusFn(`Flattening paths: ${currentPathIx + 1} / ${count}`)
+        updateStatusFn("Flattening paths", currentPathIx / count)
         const currentPath = paths[currentPathIx];
         for (let modifiedPathIx = currentPathIx + 1; modifiedPathIx < paths.length; modifiedPathIx++) {
             const pathToModify = paths[modifiedPathIx];

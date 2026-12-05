@@ -1,7 +1,10 @@
 #ifndef Pen_h
 #define Pen_h
 #include <ESP32Servo.h>
+#include <Preferences.h>
+#include <atomic>
 #include "board.h"
+
 const int RETRACT_DISTANCE = 20;
 
 #if MURAL_PEN_PUSHER
@@ -15,27 +18,64 @@ constexpr int PUSHER_LANDING_DEG_PER_SEC = 60;
 constexpr int PUSHER_SETTLE_MS = 150;
 #endif
 
+// Two pen mechanisms:
+//
+// Pusher pen (MURAL_PEN_PUSHER == 1, MKS DLC32). The pen is fixed in the bottom and the servo
+// pushes two toes through the plate to lift the bot off the wall. No calibration is needed.
+//
+// Gear and rack (MURAL_PEN_PUSHER == 0, FluidNC). The servo angle is the pen position: 90 is pen
+// up, and the user finds the pen-down angle with a slider (penDistance).
 class Pen {
     private:
+    struct PendingMove {
+        bool active = false;
+        bool settling = false;
+        int startDegree = 0;
+        int targetDegree = 0;
+        int speedDegPerSec = 90;
+        unsigned long settleMs = 200;
+        unsigned long startMs = 0;
+        unsigned long lastStepMs = 0;
+        unsigned long settleStartMs = 0;
+        bool hasStepped = false;
+    };
     Servo *servo;
+    PendingMove pending;
+    std::atomic<bool> movePending{false};
+    void writeServoLocked(int rawValue);
+    void cancelPendingLocked();
+    void startAsyncMoveLocked(int target, int speedDegPerSec, unsigned long settleMs);
 #if MURAL_PEN_PUSHER
-    int currentPosition = PUSHER_TRAVEL_ANGLE;
+    std::atomic<int> currentPosition{PUSHER_TRAVEL_ANGLE};
     void moveTo(int angle, int degPerSec);
 #else
-    int penDistance = -1;
+    std::atomic<int> penDistance{-1};
     int slowSpeedDegPerSec = 90;
-    int currentPosition = 90;
+    std::atomic<int> currentPosition{90};
+    Preferences preferences;
 #endif
+
     public:
     Pen();
     void setRawValue(int rawValue);
 #if MURAL_PEN_PUSHER
+    enum Position { Up, Insert, Down };
     void toInsert();
+    bool requestToInsert();
+    int requestMoveTo(Position position);
+    int getAngle() { return currentPosition.load(); }
 #else
     void setPenDistance(int value);
 #endif
-    void slowUp();
-    void slowDown();
+    int getSavedPenDistance();         // -1 when none was ever set (or pusher pen).
+    void slowUp();                     // Blocking move for the drawing runner in loop().
+    void slowDown();                   // Blocking move for the drawing runner in loop().
+    bool requestSlowUp();              // Queues a slow move up for update() in loop().
     bool isDown();
+    // True when Mural can move without a mark (pen is not down on the wall).
+    bool isClear();
+    bool isMoving();                   // True while a move from a web handler runs.
+    void update();                     // Call from loop(): steps queued moves.
+    void releaseHold();
 };
 #endif

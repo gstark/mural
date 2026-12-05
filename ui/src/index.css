@@ -2,10 +2,102 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Latin only: the board serves this file, and hotspot mode has no internet for a web font. */
+@font-face {
+  font-family: 'Schibsted Grotesk';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url('@fontsource-variable/schibsted-grotesk/files/schibsted-grotesk-latin-wght-normal.woff2') format('woff2-variations');
+}
+
+/* Channels for rgb(var(--x) / alpha). Light: a painted wall in daylight. */
+:root {
+  --wall: 233 237 239;          /* #E9EDEF */
+  --plaster: 247 248 248;       /* #F7F8F8 */
+  --well: 222 228 231;          /* #DEE4E7 */
+  --line: 201 208 213;          /* #C9D0D5 */
+  --nail: 138 148 155;          /* #8A949B */
+  --ink: 42 47 51;              /* #2A2F33 graphite */
+  --muted: 91 101 108;          /* #5B656C, nail darkened for text contrast */
+  --marker: 35 72 216;          /* #2348D8 */
+  --marker-strong: 27 57 176;   /* #1B39B0 */
+  --marker-ink: 255 255 255;
+  --caution: 200 54 29;         /* #C8361D */
+  --ok: 31 122 77;              /* #1F7A4D */
+  --warn: 166 101 0;            /* #A66500 */
+  /* The drawing as it comes out: black pen on white paper, in both themes. */
+  --paper: 255 255 255;
+  --drawn: 20 20 20;            /* #141414 */
+  --belt: 217 115 13;           /* #D9730D amber: stands out on the wall and on the paper */
+  color-scheme: light;
+}
+
+/* Dark: the same wall in a dark room. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --wall: 30 35 39;
+    --plaster: 38 44 49;
+    --well: 47 54 60;
+    --line: 62 71 78;
+    --nail: 120 131 139;
+    --ink: 230 234 236;
+    --muted: 160 170 177;
+    --marker: 122 147 255;
+    --marker-strong: 152 172 255;
+    --marker-ink: 18 24 46;
+    --caution: 240 116 92;
+    --ok: 92 194 143;
+    --warn: 230 170 80;
+    --belt: 245 165 36;         /* #F5A524 */
+    color-scheme: dark;
+  }
+}
+
 body {
-  @apply bg-gray-950 text-gray-100 min-h-screen;
+  @apply bg-wall text-ink font-sans antialiased;
 }
 
 input[type='range'] {
-  @apply accent-cyan-500;
+  @apply accent-marker;
+}
+
+:focus-visible {
+  outline: 2px solid rgb(var(--marker));
+  outline-offset: 2px;
+}
+
+/* The scrubber of the simulation: only the thumb shows. The bar under it is a canvas. */
+.sim-scrub {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.sim-scrub::-webkit-slider-runnable-track {
+  background: transparent;
+  height: 100%;
+}
+.sim-scrub::-moz-range-track {
+  background: transparent;
+}
+.sim-scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 6px;
+  height: 26px;
+  margin-top: 3px;
+  border-radius: 3px;
+  background: rgb(var(--marker));
+  box-shadow: 0 0 0 2px rgb(var(--plaster));
+}
+.sim-scrub::-moz-range-thumb {
+  width: 6px;
+  height: 26px;
+  border: 0;
+  border-radius: 3px;
+  background: rgb(var(--marker));
+  box-shadow: 0 0 0 2px rgb(var(--plaster));
+}
+.sim-scrub:focus-visible {
+  outline-offset: 0;
 }

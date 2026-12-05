@@ -1,11 +1,12 @@
 import { rasterizeImage } from '../rasterControl'
-import { computeImageBoundsMm, listenForRendererResult, type ExecuteOpts, type RendererDefinition } from './index'
+import { computeImageBoundsMm, listenForRendererResult, pageStep, type ExecuteOpts, type RendererDefinition } from './index'
+import { TONE_PARAMS, toneFromParams } from './tone'
 
-async function execute({ imageState, params, backendState, onStatus, worker }: ExecuteOpts) {
+async function execute({ imageState, params, penWidthMm, backendState, onProgress, worker }: ExecuteOpts) {
   if (!imageState) throw new Error('rasterZigZag requires imageState')
-  onStatus('Loading image')
+  await pageStep(onProgress, 'Loading image')
   const imageData = await rasterizeImage(imageState)
-  const resultPromise = listenForRendererResult(worker, onStatus)
+  const resultPromise = listenForRendererResult(worker, onProgress)
 
   const { heightMm, imageLeft, imageTop, imageRight, imageBottom } = computeImageBoundsMm(imageState, imageData)
 
@@ -19,14 +20,13 @@ async function execute({ imageState, params, backendState, onStatus, worker }: E
       homeY: backendState.homeY ?? 0,
       lineSpacing: Number(params['lineSpacing'] ?? 8),
       amplitude: Number(params['amplitude'] ?? 3),
-      brightness: Number(params['brightness'] ?? 0),
-      contrast: Number(params['contrast'] ?? 0),
-      blackPoint: Number(params['blackPoint'] ?? 0) / 100,
-      whitePoint: Number(params['whitePoint'] ?? 100) / 100,
-      gamma: Number(params['gamma'] ?? 1),
+      ...toneFromParams(params),
       angle: Number(params['angle'] ?? 0),
       continuousPath: Boolean(params['continuousPath'] ?? false),
-      liftOnTransparent: Boolean(params['liftOnTransparent'] ?? false),
+      liftOnBackground: Boolean(params['liftOnBackground'] ?? false),
+      modulation: params['modulation'] === 'frequency' ? 'frequency' : 'amplitude',
+      matchTones: Boolean(params['matchTones'] ?? true),
+      penWidthMm,
       imageLeft,
       imageTop,
       imageRight,
@@ -40,27 +40,31 @@ async function execute({ imageState, params, backendState, onStatus, worker }: E
 export const rasterZigZagRenderer: RendererDefinition = {
   id: 'rasterZigZag',
   label: 'Raster Zig-Zag',
-  description: 'Converts a photo to zig-zag scan lines — darker areas = taller zig-zags',
+  description: 'Converts a photo to zig-zag scan lines. Darker areas get taller zig-zags, or more zig-zags',
   inputType: 'raster',
   params: [
+    {
+      type: 'select',
+      id: 'modulation',
+      label: 'Darker Means',
+      options: [
+        { value: 'amplitude', label: 'Taller zig-zags' },
+        { value: 'frequency', label: 'More zig-zags' },
+      ],
+      default: 'amplitude',
+    },
     { type: 'row', items: [
       { type: 'slider', id: 'lineSpacing', label: 'Spacing (mm)', min: 1, max: 20, step: 1, default: 5 },
       { type: 'slider', id: 'amplitude', label: 'Amplitude (mm)', min: 0.5, max: 10, step: 0.5, default: 3 },
     ]},
-    { type: 'row', items: [
-      { type: 'slider', id: 'brightness', label: 'Brightness', min: -100, max: 100, step: 5, default: 0 },
-      { type: 'slider', id: 'contrast', label: 'Contrast', min: -100, max: 100, step: 5, default: 0 },
-    ]},
-    { type: 'row', items: [
-      { type: 'slider', id: 'blackPoint', label: 'Black Point', min: 0, max: 90, step: 5, default: 0 },
-      { type: 'slider', id: 'whitePoint', label: 'White Point', min: 10, max: 100, step: 5, default: 100 },
-      { type: 'slider', id: 'gamma', label: 'Gamma', min: 0.3, max: 3, step: 0.1, default: 1 },
-    ]},
+    ...TONE_PARAMS,
     { type: 'row', items: [
       { type: 'slider', id: 'angle', label: 'Angle (°)', min: -90, max: 90, step: 15, default: 0 },
-      { type: 'checkbox', id: 'liftOnTransparent', label: 'Lift On Transparent', default: false },
+      { type: 'checkbox', id: 'liftOnBackground', label: 'Lift On Background', default: false },
       { type: 'checkbox', id: 'continuousPath', label: 'Link Scan Lines', default: true },
     ]},
+    { type: 'checkbox', id: 'matchTones', label: 'Match Image Tones (uses the pen width)', default: true },
   ],
+  usesPenWidth: true,
   execute,
 }

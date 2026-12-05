@@ -1,48 +1,58 @@
 import { useEffect, useState } from 'react'
 import {
-  leftRetractDown,
-  leftExtendDown,
-  leftStop,
-  rightRetractDown,
-  rightExtendDown,
-  rightStop,
   setServo,
+  penTo,
   estepsCalibration,
   setPulleyDiameter,
   getState,
 } from '../api'
 import { showAlert } from './AlertModal'
+import type { PenPosition } from '../types'
 import { Button } from './Button'
+import { SpeedSelector } from './SpeedSelector'
+import { useBeltJog, type JogDir } from '../hooks/useBeltJog'
 
 interface ToolsModalProps {
   isOpen: boolean
   onClose: () => void
 }
 
+function toJogDir(value: number): JogDir {
+  if (value <= -1) return -1
+  if (value >= 1) return 1
+  return 0
+}
+
 export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
-  const [leftMotor, setLeftMotor] = useState(0)
-  const [rightMotor, setRightMotor] = useState(0)
+  const {
+    leftDir: leftMotor,
+    rightDir: rightMotor,
+    speed,
+    setLeft,
+    setRight,
+    setSpeed: handleSpeed,
+  } = useBeltJog(isOpen)
   const [extendDistance, setExtendDistance] = useState(1000)
   const [pulleyDiameter, setPulleyDiameterInput] = useState('')
-
-  // Stop motors when modal closes
-  useEffect(() => {
-    if (!isOpen) {
-      leftStop()
-      rightStop()
-      setLeftMotor(0)
-      setRightMotor(0)
-    }
-  }, [isOpen])
+  const [pusherPen, setPusherPen] = useState(false)
 
   // Load the current pulley diameter whenever the modal is opened
   useEffect(() => {
     if (isOpen) {
       getState().then((s) => {
         if (s.pulleyDiameter !== undefined) setPulleyDiameterInput(String(s.pulleyDiameter))
+        setPusherPen(Boolean(s.pusherPen))
       })
     }
   }, [isOpen])
+
+  async function movePen(position: PenPosition) {
+    try {
+      await penTo(position)
+    } catch (err) {
+      await showAlert(`The pusher did not move: ${err instanceof Error ? err.message : String(err)}`)
+    }
+  }
 
   async function handlePulleyDiameterChange(value: string) {
     setPulleyDiameterInput(value)
@@ -52,17 +62,11 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
   }
 
   function handleLeftMotor(v: number) {
-    setLeftMotor(v)
-    if (v <= -1) leftRetractDown()
-    else if (v >= 1) leftExtendDown()
-    else leftStop()
+    setLeft(toJogDir(v))
   }
 
   function handleRightMotor(v: number) {
-    setRightMotor(v)
-    if (v <= -1) rightRetractDown()
-    else if (v >= 1) rightExtendDown()
-    else rightStop()
+    setRight(toJogDir(v))
   }
 
   async function handleEstepsCalibration() {
@@ -77,24 +81,29 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
 
   return (
     <div
-      className="fixed inset-0 bg-black/70 flex items-center justify-center z-50 p-4 sm:p-6"
+      className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4 sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="bg-gray-900 border border-gray-700 rounded-2xl shadow-2xl w-full max-w-sm sm:max-w-md lg:max-w-lg p-6 sm:p-8 space-y-5 sm:space-y-6">
+      <div className="bg-plaster border border-line rounded-panel shadow-2xl w-full max-w-sm sm:max-w-md lg:max-w-lg p-6 sm:p-8 space-y-5 sm:space-y-6">
         <div className="flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-semibold text-white">Tools</h2>
+          <h2 className="text-base sm:text-lg font-semibold text-ink">Tools</h2>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-200 transition-colors text-xl leading-none"
+            className="text-muted hover:text-ink transition-colors text-xl leading-none"
           >
             ✕
           </button>
         </div>
 
         <div className="space-y-1">
+          <label className="text-sm text-muted">Motor speed</label>
+          <SpeedSelector value={speed} onChange={handleSpeed} />
+        </div>
+
+        <div className="space-y-1">
           <div className="flex justify-between items-center">
-            <label className="text-xs sm:text-sm text-gray-400 uppercase tracking-wide">Left Motor</label>
-            <span className="text-xs sm:text-sm text-gray-300 font-mono">{leftMotor}</span>
+            <label className="text-sm text-muted">Left Motor</label>
+            <span className="text-sm font-semibold text-ink tabular-nums">{leftMotor}</span>
           </div>
           <input
             type="range"
@@ -103,14 +112,14 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
             step={1}
             value={leftMotor}
             onChange={(e) => handleLeftMotor(Number(e.target.value))}
-            className="w-full accent-cyan-500"
+            className="w-full accent-marker"
           />
         </div>
 
         <div className="space-y-1">
           <div className="flex justify-between items-center">
-            <label className="text-xs sm:text-sm text-gray-400 uppercase tracking-wide">Right Motor</label>
-            <span className="text-xs sm:text-sm text-gray-300 font-mono">{rightMotor}</span>
+            <label className="text-sm text-muted">Right Motor</label>
+            <span className="text-sm font-semibold text-ink tabular-nums">{rightMotor}</span>
           </div>
           <input
             type="range"
@@ -119,20 +128,37 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
             step={1}
             value={rightMotor}
             onChange={(e) => handleRightMotor(Number(e.target.value))}
-            className="w-full accent-cyan-500"
+            className="w-full accent-marker"
           />
         </div>
 
-        <Button onClick={() => setServo(0)} variant="secondary">
-          Park Servo
-        </Button>
+        {pusherPen ? (
+          <div className="space-y-1">
+            <label className="text-sm text-muted">Pen pusher</label>
+            <div className="grid grid-cols-3 gap-2">
+              <Button onClick={() => movePen('up')} variant="secondary">
+                Up
+              </Button>
+              <Button onClick={() => movePen('insert')} variant="secondary">
+                Insert pen
+              </Button>
+              <Button onClick={() => movePen('down')} variant="secondary">
+                Down
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button onClick={() => setServo(90)} variant="secondary">
+            Park Servo
+          </Button>
+        )}
 
         <div className="space-y-1">
           <div>
-            <label className="text-xs sm:text-sm text-gray-400 uppercase tracking-wide">
+            <label className="text-sm text-muted">
               Pulley diameter
             </label>
-            <p className="text-xs text-gray-500">for e-steps calibration</p>
+            <p className="text-xs text-muted">for e-steps calibration</p>
           </div>
           <input
             type="number"
@@ -140,12 +166,12 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
             value={pulleyDiameter}
             onChange={(e) => handlePulleyDiameterChange(e.target.value)}
             placeholder="e.g. 10.14926"
-            className="w-full bg-gray-800 border border-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-500 placeholder:text-gray-600"
+            className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 focus:outline-none focus:ring-2 focus:ring-marker placeholder:text-muted"
           />
         </div>
 
         <div className="space-y-1">
-          <label className="text-xs sm:text-sm text-gray-400 uppercase tracking-wide">
+          <label className="text-sm text-muted">
             E-steps calibration distance (mm)
           </label>
           <input
@@ -153,7 +179,7 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
             value={extendDistance}
             onChange={(e) => setExtendDistance(Number(e.target.value))}
             placeholder="e.g. 1000"
-            className="w-full bg-gray-800 border border-gray-700 text-white rounded-xl px-4 py-3 focus:outline-none focus:ring-2 focus:ring-cyan-500 placeholder:text-gray-600"
+            className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 focus:outline-none focus:ring-2 focus:ring-marker placeholder:text-muted"
           />
         </div>
 

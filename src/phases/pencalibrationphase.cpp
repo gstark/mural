@@ -1,4 +1,5 @@
 #include "pencalibrationphase.h"
+#include "commandstore.h"
 
 PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Movement* movement, Display* display) {
     this->manager = manager;
@@ -9,35 +10,78 @@ PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Moveme
 
 constexpr double PEN_CAL_STEP_MM = 100.0;
 
-void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
+void handlePenMove(AsyncWebServerRequest *request, PhaseManager *manager, Pen *pen, Movement *movement,
+                   Display *display) {
     String command = request->arg("command");
-    if (command != "raise" && command != "lower") {
+    if (command != "raise" && command != "lower" && command != "home" && command != "corner") {
         request->send(400, "text/plain", "Unsupported command");
         return;
     }
 
-    if (movement->isMoving()) {
+    if (!manager->isHomed()) {
+        request->send(409, "text/plain", "Home Mural first");
+        return;
+    }
+    if (movement->isMoving() || manager->isTracing()) {
         request->send(200, "text/plain", "0");
+        return;
+    }
+    // A move with the pen on the wall draws a line.
+    if (!pen->isClear()) {
+        request->send(409, "text/plain", "Lift the pen before Mural moves");
         return;
     }
 
     try {
         Movement::Point current = movement->getCoordinates();
-        double delta = (command == "raise") ? -PEN_CAL_STEP_MM : PEN_CAL_STEP_MM;
-        double newY = current.y + delta;
-
-        if (newY < 0) {
-            request->send(200, "text/plain", "0");
-            return;
+        Movement::Point target = current;
+        if (command == "raise" || command == "lower") {
+            target.y += (command == "raise") ? -PEN_CAL_STEP_MM : PEN_CAL_STEP_MM;
+            if (target.y < 0) {
+                request->send(200, "text/plain", "0");
+                return;
+            }
+        } else if (command == "home") {
+            target = movement->getHomeCoordinates();
+        } else {
+            String corner = request->arg("corner");
+            if (corner != "tl" && corner != "tr" && corner != "bl" && corner != "br") {
+                request->send(400, "text/plain", "corner must be tl, tr, bl or br");
+                return;
+            }
+            CommandHeader header;
+            String error;
+            if (!CommandStore::readHeader(header, error)) {
+                request->send(400, "text/plain", "Cannot find the drawing: " + error);
+                return;
+            }
+            // The drawing fills the safe width, from y 0 down to its height (as in traceFrame).
+            target.x = corner[1] == 'l' ? 0.0 : movement->getWidth();
+            target.y = corner[0] == 't' ? 0.0 : header.height;
         }
 
-        Serial.printf("Moving pen calibration to %.1f, %.1f\n", current.x, newY);
-        auto moveTime = movement->beginLinearTravel(current.x, newY, printSpeedSteps);
-        display->showCalibration(current.x, newY);
+        Serial.printf("Moving pen calibration to %.1f, %.1f\n", target.x, target.y);
+        auto moveTime = movement->beginLinearTravel(target.x, target.y, printSpeedSteps);
+        display->showCalibration(target.x, target.y);
         request->send(200, "text/plain", String(int(ceil(moveTime)) + 1));
     } catch (...) {
         request->send(500, "text/plain", "Movement error");
     }
+}
+
+bool savePen(AsyncWebServerRequest *request, Pen *pen) {
+#if MURAL_PEN_PUSHER
+    // Pusher pen has no calibration: lifting the pusher finishes the step.
+    (void)request;
+    pen->requestSlowUp();
+    return true;
+#else
+    double angle;
+    if (!numberParam(request, "angle", angle)) return false;
+    pen->setPenDistance(constrain(int(angle), 0, 180));
+    pen->requestSlowUp();
+    return true;
+#endif
 }
 
 #if MURAL_PEN_PUSHER
@@ -45,11 +89,11 @@ void PenCalibrationPhase::handleCommand(AsyncWebServerRequest *request) {
 // The pen has no calibration. The toes go to the level of the pen tip, and the user pushes the
 // pen to the wall and tightens the screw.
 void PenCalibrationPhase::enterPhase() {
-    pen->toInsert();
+    pen->requestToInsert();
 }
 
 void PenCalibrationPhase::doneWithPhase(AsyncWebServerRequest *request) {
-    pen->slowUp();
+    pen->requestSlowUp();
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);
 }
@@ -57,17 +101,14 @@ void PenCalibrationPhase::doneWithPhase(AsyncWebServerRequest *request) {
 #else
 
 void PenCalibrationPhase::setServo(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int angle = p->value().toInt();
-    pen->setRawValue(angle);
+    double angle;
+    if (!numberParam(request, "angle", angle)) return;
+    pen->setRawValue(constrain(int(angle), 0, 180));   // the range of the servo
     request->send(200, "text/plain", "OK");
 }
 
 void PenCalibrationPhase::setPenDistance(AsyncWebServerRequest *request) {
-    const AsyncWebParameter* p = request->getParam(0);
-    int angle = p->value().toInt();
-    pen->setPenDistance(angle);
-    pen->slowUp();
+    if (!savePen(request, pen)) return;
     manager->setPhase(PhaseManager::BeginDrawing);
     manager->respondWithState(request);
 }

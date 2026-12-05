@@ -6,6 +6,18 @@ export type Phase =
   | 'SvgSelect'
   | 'BeginDrawing'
 
+/** How a drawing ended. */
+export interface DrawingEnd {
+  /** Board-issued ID of the drawing. */
+  id: number
+  /** The drawing did not finish: someone stopped it, or Mural could not make a move. */
+  stopped: boolean
+  /** False when the move to the home position failed. */
+  atHome: boolean
+  /** Why Mural could not make a move. Absent when every move worked, after a finish or a stop. */
+  error?: string
+}
+
 export interface BackendState {
   phase: Phase
   topDistance?: number
@@ -16,17 +28,42 @@ export interface BackendState {
   homeX?: number
   homeY?: number
   moving?: boolean
+  /** Mural is tracing the drawing frame with the pen up. */
+  tracing?: boolean
   startedHoming?: boolean
+  homed?: boolean
+  /** The Home button runs: the board is at RetractBelts or ExtendToHome, and goes back to this step. */
+  homingReturn?: Phase
+  /** A drawing runs. The board then only reports, see drawingStatus.ts. */
+  drawing?: boolean
+  /** Board-issued ID of the drawing that runs. Absent when no drawing runs. */
+  drawingId?: number
+  /** How the last drawing ended, while no drawing runs. Absent before the first drawing. */
+  lastDrawing?: DrawingEnd
   freeKb?: number
+  /** No SD card: the drawing goes to RAM. Only a small drawing fits, and a restart erases it. */
+  commandsInRam?: boolean
+  /** Saved on the board, survives a restart. -1 when never set. */
+  savedTopDistance?: number
+  /** Servo angle saved on the board, survives a restart. -1 when never set. */
+  savedPenDistance?: number
   /** The pen is fixed and a servo pusher lifts the bot. There is no pen calibration. */
   pusherPen?: boolean
 }
+
+/** Pusher pen positions: up (bot off wall), insert (toes level with pen tip), down (draw). */
+export type PenPosition = 'up' | 'insert' | 'down'
+
+/** Top left, top right, bottom left, bottom right */
+export type DrawingCorner = 'tl' | 'tr' | 'bl' | 'br'
+
 
 /** Internal UI phase — extends backend phases with SVG pipeline sub-states */
 export type UiPhase =
   | 'loading'
   | Phase
   | 'InputSelect'
+  | 'LibraryEntry'
   | 'RasterSelect'
   | 'ChooseRenderer'
   | 'DrawingPreview'
@@ -41,9 +78,20 @@ export interface RenderResult {
   distance: number
   drawDistance: number
   penLiftCount: number
+  /** Zig-zag only: how far the print is from the image, 0 (equal) to 1. */
+  toneError?: number
+}
+
+/** Where a render is. The worker counts its steps (step and steps are 0 for a step of the page),
+ *  and fraction is the part of the step that is done, or null when the step cannot count its work. */
+export interface RenderProgress {
+  label: string
+  step: number
+  steps: number
+  fraction: number | null
 }
 
 export interface WorkerMessage {
-  type: 'status' | 'log' | 'vectorizer' | 'renderer'
+  type: 'progress' | 'log' | 'vectorizer' | 'renderer'
   payload: unknown
 }

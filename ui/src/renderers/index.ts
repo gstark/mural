@@ -1,4 +1,4 @@
-import type { BackendState, InfillDensity, RenderResult } from '../types'
+import type { BackendState, InfillDensity, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 
@@ -32,8 +32,10 @@ export interface ExecuteOpts {
   svgState?: SvgState
   imageState?: RasterImageState
   params: Record<string, RendererParamValue>
+  /** Width of the line that the pen draws [mm], from the preview screen. */
+  penWidthMm: number
   backendState: BackendState
-  onStatus: (status: string) => void
+  onProgress: (progress: RenderProgress) => void
   worker: Worker
 }
 
@@ -43,6 +45,8 @@ export interface RendererDefinition {
   description?: string
   inputType: 'svg' | 'raster'
   params: RendererParam[]
+  /** The render depends on the pen width, so a new pen width needs a new render. */
+  usesPenWidth?: boolean
   execute(opts: ExecuteOpts): Promise<RenderResult>
 }
 
@@ -76,14 +80,34 @@ export function getInfillDensity(params: Record<string, RendererParamValue>): In
   throw new Error('Invalid infill density')
 }
 
+/** Resolves when the browser has drawn the page, or after 100 ms in a tab that does not draw. */
+export function nextPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(resolve, 100)
+    requestAnimationFrame(() =>
+      setTimeout(() => {
+        clearTimeout(timer)
+        resolve()
+      }, 0),
+    )
+  })
+}
+
+/** Reports a step that runs on the page itself. The page cannot draw during such a step, so this
+ *  waits until the label is on the screen. */
+export async function pageStep(onProgress: (progress: RenderProgress) => void, label: string): Promise<void> {
+  onProgress({ label, step: 0, steps: 0, fraction: null })
+  await nextPaint()
+}
+
 export function listenForRendererResult(
   worker: Worker,
-  onStatus: (s: string) => void,
+  onProgress: (progress: RenderProgress) => void,
 ): Promise<RenderResult> {
   return new Promise((resolve, reject) => {
     worker.onmessage = (e: MessageEvent) => {
       const { type, payload } = e.data as { type: string; payload: unknown }
-      if (type === 'status') onStatus(payload as string)
+      if (type === 'progress') onProgress(payload as RenderProgress)
       else if (type === 'renderer') resolve(payload as RenderResult)
       else if (type === 'log') console.log(`Worker: ${payload}`)
     }
@@ -99,12 +123,17 @@ import { pathTracingRenderer } from './pathTracing'
 import { outlineTraceRenderer } from './outlineTrace'
 import { rasterZigZagRenderer } from './rasterZigZag'
 import { finiteCurveRenderer } from './finiteCurve'
+import { spiralRenderer, hatchRenderer, edgesRenderer, contoursRenderer } from './rasterStyles'
 
 export const RENDERERS: RendererDefinition[] = [
   pathTracingRenderer,
   outlineTraceRenderer,
   rasterZigZagRenderer,
   finiteCurveRenderer,
+  spiralRenderer,
+  hatchRenderer,
+  edgesRenderer,
+  contoursRenderer,
 ]
 
 export function getRenderersByInputType(type: 'svg' | 'raster'): RendererDefinition[] {

@@ -8,40 +8,43 @@ This directory vendors the compiled WebAssembly engine that powers
 - License: GNU Affero General Public License v3.0 (AGPL-3.0) — see `LICENSE` in this
   directory, copied verbatim from the upstream repository root.
 
-## Provenance
+## Build
 
-`oneline.js` and `oneline.wasm` were fetched directly from the production site on
-2026-08-20:
+`oneline.js` and `oneline.wasm` are built from source by `build.sh`:
 
-- `https://www.finitecurve.com/oneline.js`
-- `https://www.finitecurve.com/oneline.wasm`
+1. It fetches upstream commit `3fa2cf571d76e0a9ae4a3624880903d656ace2c3` (the head of
+   `master` on 2026-12-01, last changed 2021-10-18).
+2. It applies `progress.patch` (below).
+3. It compiles with Emscripten 2.0.31 and the flags of upstream's `buildall` and
+   `oneline/Makefile`, without `--pre-js wrapper.js`.
 
-The upstream GitHub repository does not commit built artifacts (`oneline.js`/`.wasm` are
-gitignored there and built via `./buildall`, which requires Emscripten), so these were
-obtained from the deployed site rather than built locally. The exact commit of
-`github.com/koalaman/finitecurve.com` that produced this deployed build is not
-independently verifiable from the artifacts themselves — the upstream repository's
-`master` branch is the closest available reference for the corresponding source.
+The script header tells how to install Emscripten 2.0.31 with emsdk.
+
+## Same output as finitecurve.com
+
+The first vendored copy (2026-08-20) was fetched from the production site
+(`https://www.finitecurve.com/oneline.js` and `.wasm`). The deployed build does not name its
+commit. On 2026-12-01, `build.sh` without the patch and the fetched engine gave the same path,
+byte for byte, for 3 test images at resolution 45 and at resolution 100. The patched build
+also gives the same path for the same images. The engine seeds its random numbers with fixed
+values, so the same image and options always give the same path.
 
 ## Modifications
 
-- `oneline.wasm` — byte-identical to the fetched file. **Not modified.**
-- `oneline.js` — **modified**. The fetched file is finitecurve.com's own Emscripten
-  build with that site's `wrapper.js` glue prepended (per upstream's `oneline/Makefile`,
-  built via `--pre-js wrapper.js`). That glue assumes `oneline.js` is loaded as the
-  entire content of its own dedicated Worker (see upstream's `src/OneLineClient.js`:
-  `new Worker("oneline.js")`) — it registers a `'message'` event listener and calls
-  `postMessage()` with a result shape specific to that site's own frontend protocol.
+- `progress.patch` adds progress reports. `OneLine.setProgress(fn)` takes a function
+  `fn(phase, fraction)`. `build()` calls it during the work:
+  - `decode`: the image is scaled. The fraction is the part of the rows done.
+  - `points`: the points are placed. The fraction is the part of the rows done.
+  - `grid`: each point is linked to its neighbors. The fraction is the part of the points done.
+  - `connect`: the regions are joined. The fraction is -1 (the phase cannot count its work).
+  - `expand` and `holes`: the path grows. The fraction is the points on the path, divided by
+    the points that the path must visit.
 
-  Mural loads this engine from *inside* its own existing Web Worker
-  (`worker/src/main.ts`), which already owns the `'message'` event and has its own
-  message protocol. The wrapper glue therefore was removed: the function `myInit()`
-  (which declared `getMessage()`/`build()`, called `addEventListener("message", ...)`,
-  and posted results back out), and the trailing `Module["onRuntimeInitialized"] = myInit;`
-  assignment, were deleted. This was 37 lines at the top of the fetched file
-  (immediately after the `var Module = ...` line). No other changes were made — the
-  Emscripten-generated runtime and the compiled `OneLine` embind bindings underneath are
-  otherwise byte-for-byte identical to the fetched file.
-
-  Mural's `worker/src/finiteCurve.ts` calls the underlying `Module.OneLine` bindings
-  directly instead of relying on that removed glue.
+  A new phase is reported at once, and the same phase at most every 100 ms. The patch does
+  not change the path.
+- `wrapper.js` is left out. That glue assumes that `oneline.js` is the entire content of its
+  own dedicated Worker (see upstream's `src/OneLineClient.js`: `new Worker("oneline.js")`): it
+  registers a `'message'` event listener and posts results in the protocol of that site.
+  Mural loads the engine from *inside* its own Web Worker (`worker/src/main.ts`), which already
+  owns the `'message'` event. `worker/src/finiteCurve.ts` calls the `Module.OneLine` bindings
+  directly.

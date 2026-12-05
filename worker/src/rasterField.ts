@@ -17,6 +17,8 @@ export type RasterField = {
     pxPerMmY: number;
     /** Area-averaged darkness over a square footprint (mm) centered at (xMm, yMm) */
     darknessAt(xMm: number, yMm: number, footprintMm: number): number;
+    /** As darknessAt, but of the source image before brightness, contrast, levels and gamma */
+    sourceDarknessAt(xMm: number, yMm: number, footprintMm: number): number;
     /** Average alpha (0-255) of the working-grid pixel containing (xMm, yMm) */
     alphaAt(xMm: number, yMm: number): number;
     /** Area-averaged darkness over an arbitrary mm rectangle */
@@ -48,6 +50,7 @@ export function createRasterField(
     const h = Math.max(1, Math.round(srcH * scale));
 
     const darkSum = new Float64Array(w * h);
+    const sourceSum = new Float64Array(w * h);
     const alphaSum = new Float64Array(w * h);
     const count = new Uint32Array(w * h);
 
@@ -62,6 +65,8 @@ export function createRasterField(
             // Composite against white so transparent areas read as white (not black).
             let luma = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
             luma = luma * a + 255 * (1 - a);
+            const bi = by * w + bx;
+            sourceSum[bi] += 1 - luma / 255;
             luma += brightness * (128 / 100);
             if (contrast !== 0) luma = contrastFactor * (luma - 127.5) + 127.5;
             let t = Math.max(0, Math.min(255, luma)) / 255;
@@ -70,7 +75,6 @@ export function createRasterField(
                 : 0.5;
             let darkness = 1 - t;
             if (gamma !== 1) darkness = Math.pow(darkness, gamma);
-            const bi = by * w + bx;
             darkSum[bi] += darkness;
             alphaSum[bi] += data[i + 3];
             count[bi]++;
@@ -78,35 +82,42 @@ export function createRasterField(
     }
 
     const grid = new Float32Array(w * h);
+    const sourceGrid = new Float32Array(w * h);
     const alphaGrid = new Float32Array(w * h);
     for (let i = 0; i < w * h; i++) {
         if (count[i] > 0) {
             grid[i] = darkSum[i] / count[i];
+            sourceGrid[i] = sourceSum[i] / count[i];
             alphaGrid[i] = alphaSum[i] / count[i];
         }
     }
 
     // Summed-area table, (w+1) x (h+1); row 0 and column 0 stay zero.
-    const sat = new Float64Array((w + 1) * (h + 1));
-    for (let y = 0; y < h; y++) {
-        let rowSum = 0;
-        for (let x = 0; x < w; x++) {
-            rowSum += grid[y * w + x];
-            sat[(y + 1) * (w + 1) + (x + 1)] = sat[y * (w + 1) + (x + 1)] + rowSum;
+    function summedArea(values: Float32Array): Float64Array {
+        const table = new Float64Array((w + 1) * (h + 1));
+        for (let y = 0; y < h; y++) {
+            let rowSum = 0;
+            for (let x = 0; x < w; x++) {
+                rowSum += values[y * w + x];
+                table[(y + 1) * (w + 1) + (x + 1)] = table[y * (w + 1) + (x + 1)] + rowSum;
+            }
         }
+        return table;
     }
+    const sat = summedArea(grid);
+    const sourceSat = summedArea(sourceGrid);
 
     const pxPerMmX = w / widthMm;
     const pxPerMmY = h / heightMm;
 
-    function averageDarkness(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number): number {
+    function averageDarkness(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number, table = sat): number {
         let px0 = Math.max(0, Math.min(w - 1, Math.floor(x0Mm * pxPerMmX)));
         let py0 = Math.max(0, Math.min(h - 1, Math.floor(y0Mm * pxPerMmY)));
         let px1 = Math.max(px0 + 1, Math.min(w, Math.ceil(x1Mm * pxPerMmX)));
         let py1 = Math.max(py0 + 1, Math.min(h, Math.ceil(y1Mm * pxPerMmY)));
         const area = (px1 - px0) * (py1 - py0);
-        const s = sat[py1 * (w + 1) + px1] - sat[py0 * (w + 1) + px1]
-                - sat[py1 * (w + 1) + px0] + sat[py0 * (w + 1) + px0];
+        const s = table[py1 * (w + 1) + px1] - table[py0 * (w + 1) + px1]
+                - table[py1 * (w + 1) + px0] + table[py0 * (w + 1) + px0];
         return s / area;
     }
 
@@ -116,10 +127,14 @@ export function createRasterField(
         grid,
         pxPerMmX,
         pxPerMmY,
-        averageDarkness,
+        averageDarkness: (x0Mm, y0Mm, x1Mm, y1Mm) => averageDarkness(x0Mm, y0Mm, x1Mm, y1Mm),
         darknessAt(xMm: number, yMm: number, footprintMm: number): number {
             const half = footprintMm / 2;
             return averageDarkness(xMm - half, yMm - half, xMm + half, yMm + half);
+        },
+        sourceDarknessAt(xMm: number, yMm: number, footprintMm: number): number {
+            const half = footprintMm / 2;
+            return averageDarkness(xMm - half, yMm - half, xMm + half, yMm + half, sourceSat);
         },
         alphaAt(xMm: number, yMm: number): number {
             const px = Math.max(0, Math.min(w - 1, Math.floor(xMm * pxPerMmX)));

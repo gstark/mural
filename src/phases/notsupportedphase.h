@@ -14,10 +14,11 @@ class NotSupportedPhase : public Phase {
     void setPenDistance(AsyncWebServerRequest *request);
     void resumeTopDistance(AsyncWebServerRequest *request);
     void run(AsyncWebServerRequest *request);
+    void traceFrame(AsyncWebServerRequest *request);
     void doneWithPhase(AsyncWebServerRequest *request);
     void estepsCalibration(AsyncWebServerRequest *request);
     const char* getName();
-    void loopPhase();
     void enterPhase();
+    void loopPhase();
 };
 #endif

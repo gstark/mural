@@ -8,18 +8,18 @@ interface ToggleProps {
 export function Toggle({ id, label, checked, onChange }: ToggleProps) {
   return (
     <label className="flex items-center justify-between cursor-pointer select-none">
-      <span className="text-gray-200">{label}</span>
+      <span className="text-ink whitespace-nowrap mr-3">{label}</span>
       <div
         id={id}
         role="switch"
         aria-checked={checked}
         onClick={() => onChange(!checked)}
         className={`relative w-12 h-6 rounded-full transition-colors cursor-pointer ${
-          checked ? 'bg-cyan-600' : 'bg-gray-600'
+          checked ? 'bg-marker' : 'bg-line'
         }`}
       >
         <span
-          className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full shadow transition-transform ${
+          className={`absolute top-1 left-1 w-4 h-4 bg-plaster rounded-full shadow transition-transform ${
             checked ? 'translate-x-6' : 'translate-x-0'
           }`}
         />

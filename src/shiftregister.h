@@ -8,8 +8,9 @@
 // Drives the MKS DLC32's 74HC595 (STEP/DIR/EN for all drivers) by bit-banging its
 // SER/SRCLK/RCLK lines. Every change is latched immediately.
 namespace ShiftRegister {
-    // Latches a safe state (drivers disabled, all STEP/DIR low). Call as early as possible
-    // in setup(): until the first latch the 595 outputs are random. Safe to call again.
+    // Latches all outputs low: drivers enabled (EN is active low) and holding, all STEP/DIR low.
+    // Enabled from the first latch so the bot does not slide down the wall during a restart
+    // (an OTA update, a crash, a watchdog). Call as early as possible in setup(). Safe to call again.
     void begin();
     void writeBit(int bit, bool value);
     void setMotorsEnabled(bool enabled);
