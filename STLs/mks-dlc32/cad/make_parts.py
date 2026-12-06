@@ -20,7 +20,14 @@ The bottom starts from upstream_bottom.stl, the bottom of upstream commit 74ad1d
   4. cuts off the wall at the lower edge of the board, which had the openings for the power plug,
      the USB plug and the SD card (PORT_WALL);
   5. adds 2 posts for the OLED and 1 post for the cable clip, each with a pocket for an M3
-     heat-set insert.
+     heat-set insert;
+  6. replaces the left and right homing ears with wider M3 heat-set insert ears on 45 degree ribs
+     (more wall clearance for thumb screws and belt loops);
+  7. adds the RP-SMA bulkhead pad and teardrop clearance hole on the top rim for a WiFi antenna;
+  8. removes the 4 corner pads and their webs that held the screws of the dropped cover, filling
+     their holes in the plate;
+  9. replaces the upstream straight heat-set insert holes (4 board standoffs, 6 motor carrier posts)
+     with tapered pockets so a cold insert sits upright before pressing.
 It also makes the collar, the crank and the servo clamp of the pusher, the screen holder, the OLED
 bezel and the cable clip. The build has no cover.
 
@@ -242,12 +249,11 @@ SERVO_CLAMP_TAB_GAP = 0.2           # between the ear and the tab behind it
 SERVO_CLAMP_HOLE_R = 1.75
 SERVO_SLIDE = 3.8                   # the servo goes in this far from its place, then slides home: the pin enters the slot
 
-# The posts for the lower screw of each carrier, with the pocket of upstream for the insert. In
-# upstream a shelf on the pen guide carries these 2 inserts.
+# The posts for the lower screw of each carrier. In upstream a shelf on the pen guide carries these
+# 2 inserts.
 CARRIER_POSTS = [(28.4, -92.85), (61.6, -92.85)]    # in upstream, before the stretch
 CARRIER_POST_R = 4.5
 CARRIER_SEAT_Y = 27.3
-CARRIER_POCKET = (2.1, 6.0, 0.6)    # radius and depth of the pocket, and the chamfer at its mouth
 
 # What upstream has for its moving pen, in the upstream frame: (x0, y0, z0, x1, y1, z1). The script
 # removes it. The guide ring around the pen is a cylinder, see clear_pen_zone().
@@ -258,6 +264,35 @@ UPSTREAM_PEN_PARTS = {
 }
 UPSTREAM_RING = (13.15, 17.2, 4.1, 31.0)    # radius, radius at the plate, height of the chamfer at the plate, top
 TOP_WALL_Z = -130.0                         # the inner face of the top wall, in upstream
+TOP_RIM_FACE_Z = -133.25                    # outer face of the top rim, in upstream (before STRETCH)
+SIDE_WALL_FACE_X = 122.0                    # outer face of the right side wall
+
+# Left and right homing stops (brought over from variants/mks-dlc32-v2.1/enclosure.py, kept at the
+# upstream ear height y = 30.3 because this build keeps the upstream motor carriers). The upstream
+# ear has a 2.6 mm screw hole only 3.8 mm from the side wall. Each new ear moves the axis out to
+# 8.5 mm from the side wall, carries an M3 tapered heat-set insert with a through-hole below it for
+# a thumb screw, and sits on a 45 degree rib so it prints without supports. Coordinates before STRETCH.
+HOMING_EAR = (122.0, 131.0, -119.0, -99.0)  # x0, x1, z0, z1: the upstream right homing ear to remove
+HOMING_STOP_XZ = (130.5, -108.87)           # axis of the M3 heat-set insert / thumb screw (right side)
+HOMING_EAR_TOP_Y = 30.3                     # flush with the top of the upstream side wall
+HOMING_EAR_Z = (-113.1, -103.2)             # z span, matching the upstream ear
+HOMING_EAR_X1 = 135.0                       # outer end: 4.5 mm from the screw axis (mouth r 2.67)
+HOMING_EAR_T = 5.0                          # thickness at the outer end
+HOMING_EAR_ROOT = 1.0                       # embedded into the side wall so the rounded wall corner stays manifold
+HOMING_EAR_CORNER_R = 2.0                   # outer plan corner radius
+HOMING_EAR_CHAMFER = 1.0                    # chamfer on the outer top edge
+HOMING_SCREW_HOLE_R = 1.7                   # clearance through-hole below the insert for longer thumb screws
+
+# Top WiFi antenna mount (brought over from variants/mks-dlc32-v2.1/enclosure.py). An RP-SMA female
+# bulkhead jack of a U.FL pigtail goes through a 3 mm pad on the top rim at x 61, y 9.5, pointing up
+# the wall (-z). A teardrop cutout through the 3 mm rim gives room for the hex flange and fingers
+# while printing without supports. Coordinates before STRETCH.
+ANTENNA_XY = (61.0, 9.5)                    # jack axis: clears both the pusher collar and the upper carrier boss
+ANTENNA_HOLE_D = 6.6                        # for the 1/4-36 UNS thread (6.35 mm) of the RP-SMA jack
+ANTENNA_PAD = (14.0, 17.5, 3.0)             # width along x, top y, thickness outside TOP_RIM_FACE_Z
+ANTENNA_PAD_CHAMFER = 1.0                   # outer vertical edges and top outer edge
+ANTENNA_BODY_HOLE_R = 6.5                   # teardrop radius through the rim for the hex flange and fingers
+ANTENNA_BODY = (4.7, 20.0)                  # keep-out behind the pad for the check: radius and length (15 mm sleeve + 5 mm bend)
 
 # For the checks: the board and what stands on its upper edge.
 BOARD_PCB = (0.0, 0.0, -65.5, 90.0, 1.6, 4.5)
@@ -276,11 +311,28 @@ CRANK_BORE_MARK = (0.6, 0.4, 1.3)           # width, depth and pitch of the groo
 CRANK_BORE_SET_PITCH = 14.0                 # from crank to crank on the bed
 
 # M3 tapered heat-set inserts: 5.0 mm at the wide end, 4.2 at the narrow end, 4.0 long. The pocket
-# has the same taper, INSERT_GRIP smaller on the diameter.
+# has the same taper, INSERT_GRIP smaller on the diameter, so a cold insert drops in ~2 mm and
+# stands upright before the iron pushes it home.
 INSERT_D_TOP, INSERT_D_BOTTOM, INSERT_L = 5.0, 4.2, 4.0
 INSERT_GRIP = 0.2
 INSERT_DEPTH = 5.4
 INSERT_CHAMFER = 0.3
+# The upstream bottom has straight 4.2 mm holes with a 0.6 mm chamfer (mouth radius 2.7 mm).
+# taper_upstream_inserts() fills each active hole (the 4 board standoffs and 4 surviving carrier
+# posts; the other 2 carrier posts are rebuilt in pusher_solids()) and re-cuts it as a tapered
+# pocket. Coordinates before STRETCH.
+UPSTREAM_INSERT_R = 2.7
+UPSTREAM_BOARD_HOLES = [(4.0, -61.5), (4.0, 0.5), (86.0, -61.5), (86.0, 0.5)]
+UPSTREAM_BOARD_HOLE = (0.0, INSERT_DEPTH)           # y of the mouth and depth
+UPSTREAM_CARRIER_HOLES = [(-24.607, -82.146), (28.107, -125.860),
+                          (61.893, -125.860), (114.607, -82.146)]
+UPSTREAM_CARRIER_HOLE = (CARRIER_SEAT_Y, 6.0)       # y of the mouth and depth (matches upstream)
+# The build has no cover. The 4 corner pads of the upstream bottom (3.5 mm radius, up to y 0) held
+# the screws of a cover, each with a web to the nearest board standoff. remove_corner_pads() fills
+# their holes in the plate and cuts each pad and its web off at the plate top, leaving the standoff.
+CORNER_PADS = [(-4.4, -64.3), (94.4, -64.3), (-4.4, 4.1), (94.4, 4.1)]
+CORNER_PAD_CUT_R = 4.2
+UPSTREAM_BOARD_STANDOFF_R = 3.52            # upstream standoffs are r 3.50; 0.02 clearance avoids clipping STL vertices
 M3_SCREW_HEAD = (2.9, 3.2)          # radius and height of the head of an M3 socket screw, for the checks
 
 # The paths that must stay free below the board: (x0, y0, z0, x1, y1, z1). Each starts at the face
@@ -350,6 +402,15 @@ def xprism(points, x0, x1) -> TopoDS_Shape:
     return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(x1 - x0, 0, 0)).Shape()
 
 
+def zprism(points, z0, z1) -> TopoDS_Shape:
+    """A polygon of (x, y) points, extruded along z."""
+    poly = BRepBuilderAPI_MakePolygon()
+    for x, y in points:
+        poly.Add(gp_Pnt(x, y, z0))
+    poly.Close()
+    return BRepPrimAPI_MakePrism(BRepBuilderAPI_MakeFace(poly.Wire()).Face(), gp_Vec(0, 0, z1 - z0)).Shape()
+
+
 def sphere(x, y, z, r) -> TopoDS_Shape:
     return BRepPrimAPI_MakeSphere(gp_Pnt(x, y, z), r).Shape()
 
@@ -358,6 +419,13 @@ def turn_x(s, angle) -> TopoDS_Shape:
     """The shape turned about the x axis by angle (radians)."""
     t = gp_Trsf()
     t.SetRotation(gp_Ax1(gp_Pnt(0, 0, 0), gp_Dir(1, 0, 0)), angle)
+    return BRepBuilderAPI_Transform(s, t, True).Shape()
+
+
+def mirror_x(s) -> TopoDS_Shape:
+    """The shape mirrored about the centre plane x = PEN_X."""
+    t = gp_Trsf()
+    t.SetMirror(gp_Ax2(gp_Pnt(PEN_X, 0, 0), gp_Dir(1, 0, 0)))
     return BRepBuilderAPI_Transform(s, t, True).Shape()
 
 
@@ -689,12 +757,10 @@ def pusher_solids():
         x = PEN_X + side_ * TOE_OFFSET
         holes += [ycyl(x, PEN_Z, TOE_HOLE_R, WALL_FACE_Y - 0.1, PLATE_TOP_Y + 0.1),
                   ycone(x, PEN_Z, TOE_HOLE_R + BED_CHAMFER + e, TOE_HOLE_R, WALL_FACE_Y - e, WALL_FACE_Y + BED_CHAMFER)]
-    pr, pd, pc = CARRIER_POCKET
     for x, z in CARRIER_POSTS:
         z -= STRETCH
         solids_.append(ycyl(x, z, CARRIER_POST_R, PLATE_TOP_Y - e, CARRIER_SEAT_Y))
-        holes += [ycyl(x, z, pr, CARRIER_SEAT_Y - pd, CARRIER_SEAT_Y + 0.1),
-                  ycone(x, z, pr, pr + pc + e, CARRIER_SEAT_Y - pc, CARRIER_SEAT_Y + e)]
+        holes.append(insert_pocket(x, z, CARRIER_SEAT_Y, UPSTREAM_CARRIER_HOLE[1]))
     seat, seat_holes = servo_seat()
     return solids_ + seat, holes + seat_holes
 
@@ -709,8 +775,101 @@ def desk_rig(bottom):
     return unify(cut(piece, fuse_many(posts)))
 
 
+def _side(x0, x1, mirror):
+    return (2 * PEN_X - x1, 2 * PEN_X - x0) if mirror else (x0, x1)
+
+
+def homing_ear():
+    """The right homing ear: a pad with an M3 heat-set insert for a thumb screw, on a 45 degree rib."""
+    sx, sz = HOMING_STOP_XZ
+    z0, z1 = HOMING_EAR_Z
+    top, t, xe, r, c = HOMING_EAR_TOP_Y, HOMING_EAR_T, HOMING_EAR_X1, HOMING_EAR_CORNER_R, HOMING_EAR_CHAMFER
+    xr = SIDE_WALL_FACE_X - HOMING_EAR_ROOT
+    ear = zprism([(xr, top), (xe - c, top), (xe, top - c), (xe, top - t), (xr, top - t - (xe - xr))], z0, z1)
+    ya, yb = top - t - (xe - xr) - 1.0, top + 1.0
+    plan = fuse_many([box(xr - 1.0, ya, z0, xe - r, yb, z1), box(xr - 1.0, ya, z0 + r, xe, yb, z1 - r),
+                      ycyl(xe - r, z0 + r, r, ya, yb), ycyl(xe - r, z1 - r, r, ya, yb)])   # round outer corners
+    ear = common(ear, plan)
+    # the end of a long thumb screw goes through the hole below the insert and out of the rib
+    hole = ycyl(sx, sz, HOMING_SCREW_HOLE_R, top - t - (xe - sx) - 3.0, top - INSERT_DEPTH + 0.01)
+    return cut(ear, fuse_many([insert_pocket(sx, sz, top), hole]))
+
+
+def homing_ears(b):
+    """The bottom part with wider heat-set insert homing ears in place of the upstream ears."""
+    x0, x1, z0, z1 = HOMING_EAR
+    for mirror in (False, True):
+        a, c = _side(x0, x1, mirror)
+        zone = box(a, -BIG, z0, c, BIG, z1)
+        if volume(common(b, zone)) < 100.0:
+            raise SystemExit("homing ear not found")
+        ear = homing_ear()
+        b = fuse_many([cut(b, zone), mirror_x(ear) if mirror else ear])
+    return b
+
+
+def antenna_mount(b):
+    """The bottom part with the pad and the holes for the RP-SMA jack of the WiFi antenna."""
+    ax, ay = ANTENNA_XY
+    w, top, t = ANTENNA_PAD
+    c, e = ANTENNA_PAD_CHAMFER, 0.01
+    zf, zo = TOP_RIM_FACE_Z, TOP_RIM_FACE_Z - t
+    x0, x1 = ax - w / 2, ax + w / 2
+    pad = zprism([(x0, WALL_FACE_Y), (x1, WALL_FACE_Y), (x1, top), (x0, top)], zo, zf + 0.5)
+    corners = [
+        yprism([(x0 - e, zo + c + e), (x0 + c + e, zo - e), (x0 - e, zo - e)], WALL_FACE_Y - 1, top + 1),   # left outer vertical edge
+        yprism([(x1 + e, zo + c + e), (x1 - c - e, zo - e), (x1 + e, zo - e)], WALL_FACE_Y - 1, top + 1),   # right outer vertical edge
+        xprism([(zo - e, top + e), (zo - e, top - c - e), (zo + c + e, top + e)], x0 - 1, x1 + 1),          # top outer edge
+        xprism([(zo - e, WALL_FACE_Y - e), (zo - e, WALL_FACE_Y + 0.5 + e), (zo + 0.5 + e, WALL_FACE_Y - e)], x0 - 1, x1 + 1),  # bed edge
+    ]
+    b = fuse_many([b, cut(pad, fuse_many(corners))])
+    # the jack hole through the pad, and a teardrop hole through the rim for its body (it prints with y up)
+    r = ANTENNA_BODY_HOLE_R
+    tear = fuse_many([zcyl(ax, ay, r, zf - e, zf + 4.0),
+                      zprism([(ax - r / np.sqrt(2), ay + r / np.sqrt(2)), (ax, ay + r * np.sqrt(2)),
+                              (ax + r / np.sqrt(2), ay + r / np.sqrt(2)), (ax, ay)], zf - e, zf + 4.0)])
+    return cut(b, fuse_many([zcyl(ax, ay, ANTENNA_HOLE_D / 2, zo - 1.0, zf + 0.5), tear]))
+
+
+def antenna_jack_body():
+    """Keep-out of the body of the RP-SMA jack behind the pad (after STRETCH), for the check."""
+    ax, ay = ANTENNA_XY
+    r, length = ANTENNA_BODY
+    zf = TOP_RIM_FACE_Z - STRETCH
+    return zcyl(ax, ay, r, zf + CLEARANCE_MIN + 0.1, zf + length)
+
+
+def taper_upstream_inserts(b):
+    """The bottom with tapered heat-set insert pockets in place of the upstream straight holes
+    for the 4 board standoffs and the 4 surviving carrier posts."""
+    holes = [(x, z, *UPSTREAM_BOARD_HOLE) for x, z in UPSTREAM_BOARD_HOLES]
+    holes += [(x, z, *UPSTREAM_CARRIER_HOLE) for x, z in UPSTREAM_CARRIER_HOLES]
+    fills = [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, y - depth - 0.05, y) for x, z, y, depth in holes]
+    b = fuse_many([b] + fills)
+    return cut(b, fuse_many([insert_pocket(x, z, y, depth) for x, z, y, depth in holes]))
+
+
+def remove_corner_pads(b):
+    """The bottom without the 4 corner pads for the screws of a cover: each upstream insert hole is
+    filled in the plate, and each pad and its web to the nearest board standoff are cut off at the
+    plate top."""
+    top, depth = UPSTREAM_BOARD_HOLE
+    b = fuse_many([b] + [ycyl(x, z, UPSTREAM_INSERT_R + 0.05, top - depth - 0.05, top) for x, z in CORNER_PADS])
+    r, y0, y1 = CORNER_PAD_CUT_R, PLATE_TOP_Y, top + 1.0
+    cuts = []
+    for px, pz in CORNER_PADS:
+        sx, sz = min(UPSTREAM_BOARD_HOLES, key=lambda s: (s[0] - px) ** 2 + (s[1] - pz) ** 2)
+        d = ((sx - px) ** 2 + (sz - pz) ** 2) ** 0.5
+        nx, nz = -(sz - pz) / d * r, (sx - px) / d * r                             # across the web
+        web = yprism([(px + nx, pz + nz), (sx + nx, sz + nz), (sx - nx, sz - nz), (px - nx, pz - nz)], y0, y1)
+        cuts.append(cut(fuse_many([ycyl(px, pz, r, y0, y1), web]),
+                        ycyl(sx, sz, UPSTREAM_BOARD_STANDOFF_R, y0 - 1.0, y1 + 1.0)))
+    return cut(b, fuse_many(cuts))
+
+
 def make_bottom():
-    b = add_base_extension(clear_pen_zone(stretch(load_upstream_bottom())))
+    b = remove_corner_pads(taper_upstream_inserts(antenna_mount(homing_ears(load_upstream_bottom()))))
+    b = add_base_extension(clear_pen_zone(stretch(b)))
     b = cut(b, box(*PORT_WALL))
     more, holes = pusher_solids()
     b = fuse_many([b, oled_posts(bbox(b)[5]), cable_clip_post()] + more)
@@ -964,7 +1123,7 @@ def check_pusher(bottom):
     """(problems, lines) for the pusher. The lines give the distances at draw, insert and travel."""
     problems, lines = [], []
     end = servo_top() + SERVO_CASE[3]
-    zone = common(bottom, box(PEN_X - 45, -BIG, PEN_Z - 30, PEN_X + 45, BIG, end + 5))     # the part of the bottom around the pusher
+    zone = common(bottom, box(PEN_X - 45, -BIG, PEN_Z - 35, PEN_X + 45, BIG, end + 5))     # the part of the bottom around the pusher
     fixed = {"bottom": zone, "servo": servo(), "carriers": carriers(), "board": box(*BOARD_PCB), "motor plugs": box(*MOTOR_PLUGS)}
 
     def need(a_name, a, b_name, b, least):
@@ -989,6 +1148,10 @@ def check_pusher(bottom):
     lines.append(f"servo to the board {need('servo', fixed['servo'], 'board', fixed['board'], CLEARANCE_MIN):.2f} mm, "
                  f"to the motor plugs {need('servo', fixed['servo'], 'motor plugs', fixed['motor plugs'], CLEARANCE_MIN):.2f} mm")
     lines.append(f"tube to the carriers {distance(cut(ycyl(PEN_X, PEN_Z, PEN_TUBE_R, 26.0, 31.5), box(PEN_X - PEN_BOSS[0], 0, PEN_Z - 30, PEN_X + PEN_BOSS[0], 40, PEN_Z)), fixed['carriers']):.2f} mm")
+    jack = antenna_jack_body()
+    jack_bottom = need("antenna jack", jack, "bottom", zone, CLEARANCE_MIN)
+    jack_carriers = need("antenna jack", jack, "carriers", fixed["carriers"], CLEARANCE_MIN)
+    jack_collar = BIG
     states = {"draw": 0.0, "half way": CRANK_PIN_OFFSET, "insert": PEN_OUT, "travel": 2 * CRANK_PIN_OFFSET}
     for state, out in states.items():
         angle = crank_angle(out)
@@ -1000,11 +1163,13 @@ def check_pusher(bottom):
                 "servo": need(f"collar at {state}", c, "servo", fixed["servo"], CLEARANCE_MIN),
                 "carriers": need(f"collar at {state}", c, "carriers", fixed["carriers"], CLEARANCE_MIN),
                 "crank": need(f"crank at {state}", k, "collar", c, FIT_MIN)}
+        jack_collar = min(jack_collar, need("antenna jack", jack, f"collar at {state}", c, CLEARANCE_MIN))
         need(f"crank at {state}", k, "bottom", zone, CLEARANCE_MIN)
         need(f"crank at {state}", k, "servo", fixed["servo"], 0.0)       # the shaft is in its bore
         lines.append(f"{state:8s} crank {np.degrees(angle):5.1f} deg, toes {tips:5.2f} mm out, pen {PEN_OUT - tips:5.2f} mm past them: "
                      f"collar to the bottom {gaps['bottom']:.2f}, to the servo {gaps['servo']:.2f}, to the carriers {gaps['carriers']:.2f}, "
                      f"to the crank {gaps['crank']:.2f} mm")
+    lines.append(f"antenna jack to the bottom {jack_bottom:.2f} mm, to the carriers {jack_carriers:.2f} mm, to the collar {jack_collar:.2f} mm")
     # To build it: the collar goes down the tube before the carriers go on. Then the servo goes in
     # with its crank SERVO_SLIDE from its place, and slides home.
     for lift in np.arange(4.0, PEN_TUBE_TOP_Y + toe_length(), 4.0):
