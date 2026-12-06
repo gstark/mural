@@ -622,7 +622,7 @@ export default function App() {
                     onClick={() => setPenOpen(true)}
                     className={TOOL_BUTTON}
                     disabled={backendState.drawing || backendState.tracing}
-                    title="Insert the pen"
+                    title="Pen controls and load wizard"
                   >
                     Pen
                   </button>
@@ -635,7 +635,7 @@ export default function App() {
       </div>
       {backendState?.homingReturn && <HomingModal state={backendState} onState={handleModalState} />}
       {penOpen && backendState && (
-        <Sheet title="Insert the pen" onClose={() => setPenOpen(false)}>
+        <Sheet title="Pen" onClose={() => setPenOpen(false)}>
           <PenInsertScreen
             homed={backendState.homed}
             modal

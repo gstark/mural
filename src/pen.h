@@ -27,12 +27,17 @@ constexpr int PUSHER_SETTLE_MS = 150;
 // up, and the user finds the pen-down angle with a slider (penDistance).
 class Pen {
     private:
+    struct MoveSegment {
+        int targetDegree;
+        int speedDegPerSec;
+    };
     struct PendingMove {
         bool active = false;
         bool settling = false;
         int startDegree = 0;
-        int targetDegree = 0;
-        int speedDegPerSec = 90;
+        MoveSegment segments[3] = {};
+        int segmentCount = 0;
+        int segmentIndex = 0;
         unsigned long settleMs = 200;
         unsigned long startMs = 0;
         unsigned long lastStepMs = 0;
@@ -45,6 +50,7 @@ class Pen {
     void writeServoLocked(int rawValue);
     void cancelPendingLocked();
     void startAsyncMoveLocked(int target, int speedDegPerSec, unsigned long settleMs);
+    void startAsyncSegmentsLocked(const MoveSegment* segments, int count, unsigned long settleMs);
 #if MURAL_PEN_PUSHER
     std::atomic<int> currentPosition{PUSHER_TRAVEL_ANGLE};
     void moveTo(int angle, int degPerSec);

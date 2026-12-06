@@ -64,17 +64,28 @@ void Pen::cancelPendingLocked() {
 }
 
 void Pen::startAsyncMoveLocked(int target, int speedDegPerSec, unsigned long settleMs) {
-    const int clampedTarget = clampRawAngle(target);
-    const int start = currentPosition.load();
-    if (start == clampedTarget) {
+    MoveSegment seg{target, speedDegPerSec};
+    startAsyncSegmentsLocked(&seg, 1, settleMs);
+}
+
+void Pen::startAsyncSegmentsLocked(const MoveSegment* segments, int count, unsigned long settleMs) {
+    int from = currentPosition.load();
+    int kept = 0;
+    for (int i = 0; i < count && kept < 3; ++i) {
+        const int clampedTarget = clampRawAngle(segments[i].targetDegree);
+        if (clampedTarget == from) continue;
+        pending.segments[kept++] = {clampedTarget, segments[i].speedDegPerSec};
+        from = clampedTarget;
+    }
+    if (kept == 0) {
         cancelPendingLocked();
         return;
     }
     pending.active = true;
     pending.settling = false;
-    pending.startDegree = start;
-    pending.targetDegree = clampedTarget;
-    pending.speedDegPerSec = speedDegPerSec;
+    pending.startDegree = currentPosition.load();
+    pending.segmentCount = kept;
+    pending.segmentIndex = 0;
     pending.settleMs = settleMs;
     pending.startMs = millis();
     pending.lastStepMs = pending.startMs;
@@ -120,16 +131,25 @@ void Pen::update() {
         return;
     }
 
-    const bool positive = pending.targetDegree > pending.startDegree;
+    const MoveSegment& seg = pending.segments[pending.segmentIndex];
+    const bool positive = seg.targetDegree > pending.startDegree;
     const unsigned long deltaTime = now - pending.startMs;
-    int progressDegrees = int(double(deltaTime) / 1000.0 * pending.speedDegPerSec);
+    int progressDegrees = int(double(deltaTime) / 1000.0 * seg.speedDegPerSec);
     if (!positive) progressDegrees = -progressDegrees;
     int nextDegree = pending.startDegree + progressDegrees;
 
-    if (shouldStop(nextDegree, pending.targetDegree, positive) || nextDegree == pending.targetDegree) {
-        writeServoLocked(pending.targetDegree);
-        pending.settling = true;
-        pending.settleStartMs = now;
+    if (shouldStop(nextDegree, seg.targetDegree, positive) || nextDegree == seg.targetDegree) {
+        writeServoLocked(seg.targetDegree);
+        pending.segmentIndex++;
+        if (pending.segmentIndex < pending.segmentCount) {
+            pending.startDegree = seg.targetDegree;
+            pending.startMs = now;
+            pending.lastStepMs = now;
+            pending.hasStepped = true;
+        } else {
+            pending.settling = true;
+            pending.settleStartMs = now;
+        }
     } else {
         writeServoLocked(nextDegree);
         pending.lastStepMs = now;
@@ -161,17 +181,27 @@ bool Pen::requestToInsert() {
 }
 
 int Pen::requestMoveTo(Position position) {
-    int target = PUSHER_TRAVEL_ANGLE;
-    int speed = PUSHER_FAST_DEG_PER_SEC;
-    if (position == Insert) {
-        target = PUSHER_INSERT_ANGLE;
-    } else if (position == Down) {
-        target = PUSHER_DRAW_ANGLE;
-        // Land gently when lowering from web controls too.
-        speed = PUSHER_LANDING_DEG_PER_SEC * 2;
-    }
     portENTER_CRITICAL(&penLock);
-    startAsyncMoveLocked(target, speed, PUSHER_SETTLE_MS);
+    if (position == Down) {
+        // Same profile as slowDown(): fast in free air, slow where the pen lands on the wall.
+        const int landingStart = PUSHER_INSERT_ANGLE - PUSHER_LANDING_DEGREES / 2;
+        const int landingEnd = PUSHER_INSERT_ANGLE + PUSHER_LANDING_DEGREES / 2;
+        const int current = currentPosition.load();
+        MoveSegment segments[3];
+        int count = 0;
+        if (current < landingStart) {
+            segments[count++] = {landingStart, PUSHER_FAST_DEG_PER_SEC};
+        }
+        if (current < landingEnd) {
+            segments[count++] = {landingEnd, PUSHER_LANDING_DEG_PER_SEC};
+        }
+        segments[count++] = {PUSHER_DRAW_ANGLE, PUSHER_FAST_DEG_PER_SEC};
+        startAsyncSegmentsLocked(segments, count, PUSHER_SETTLE_MS);
+        portEXIT_CRITICAL(&penLock);
+        return PUSHER_DRAW_ANGLE;
+    }
+    const int target = (position == Insert) ? PUSHER_INSERT_ANGLE : PUSHER_TRAVEL_ANGLE;
+    startAsyncMoveLocked(target, PUSHER_FAST_DEG_PER_SEC, PUSHER_SETTLE_MS);
     portEXIT_CRITICAL(&penLock);
     return target;
 }
