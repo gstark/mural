@@ -184,17 +184,17 @@ PEN_Z = UPSTREAM_PEN_Z - STRETCH
 PEN_OUT = 8.0                       # the pen tip is this far from the wall face of the plate
 PEN_BORE_R = 8.4                    # as the upstream pen holder
 PEN_TUBE_R = 10.3                   # the upstream carriers have a 10.5 mm arc around the pen
-PEN_TUBE_TOP_Y = 45.0
+PEN_TUBE_TOP_Y = 62.0               # 2 mm above the top of the boss of the thumb screw
 PEN_GROOVE = (0.8, 60.0)            # a V groove along the bore, on the side away from the screw: depth, and half of its angle
-PEN_SCREW_Y = 37.5                  # the thumb screw: above the carriers, on the side toward the top of the bot
+PEN_SCREW_Y = 55.5                  # the thumb screw, on the side toward the top of the bot: a head of 10 mm
+                                    # clears the tops of the carriers (y 49.3) by 1 mm, so a finger goes around it
 PEN_BOSS = (4.5, 14.0)              # radius of the boss for the insert of the screw, and its end face from the pen axis
-PEN_RIB_Y = 25.5                    # the tube has a rib to the top wall of the bottom, above the collar
 
 COLLAR_FIT = 0.2                    # between the tube and the bore of the collar, on the radius
 COLLAR_WALL = 2.5
 COLLAR_L = 15.0
-COLLAR_GAP = 0.3                    # the collar is open over the rib and the boss: this much room each side
-COLLAR_ROOM_R = 13.7                # the bottom keeps this radius free around the pen axis, below the rib
+COLLAR_GAP = 0.3                    # the collar is open over the boss: this much room each side
+COLLAR_ROOM_R = 13.7                # the desk rig keeps this radius free around the pen axis
 COLLAR_REST = 0.5                   # between the collar and the plate at travel
 TOE_OFFSET = 14.5                   # each toe from the pen axis, along x
 TOE_R = 3.0                         # also the radius of its dome
@@ -263,7 +263,6 @@ UPSTREAM_PEN_PARTS = {
     "servo seat": (48.9, PLATE_TOP_Y, -96.1, 85.7, 15.8, -80.7),
 }
 UPSTREAM_RING = (13.15, 17.2, 4.1, 31.0)    # radius, radius at the plate, height of the chamfer at the plate, top
-TOP_WALL_Z = -130.0                         # the inner face of the top wall, in upstream
 TOP_RIM_FACE_Z = -133.25                    # outer face of the top rim, in upstream (before STRETCH)
 SIDE_WALL_FACE_X = 122.0                    # outer face of the right side wall
 
@@ -301,7 +300,7 @@ FIT_MIN = 0.14                      # least distance between 2 parts that slide 
 BED_CHAMFER = 0.4                   # on a hole that opens on the bed, and on the tip of the pin
 
 # The desk rig: a piece of the bottom with the tube, the toe holes and the seat of the servo, to
-# test the pusher on the desk. Of the top wall it has only a strip, for the rib of the tube.
+# test the pusher on the desk. Of the top wall it has only a strip.
 RIG_X = (13.0, 66.0)
 RIG_WALL_HALF = 7.0                 # half of the width of the strip of top wall
 # Cranks to find the bore that presses on the shaft of the servo. The grooves on the hub, opposite
@@ -731,17 +730,15 @@ def servo_clamp_screw_heads():
 
 
 def pusher_solids():
-    """(solids, holes) that make the bottom of the pusher: the tube for the pen with its rib to the
-    top wall and the boss for the thumb screw, the posts for the lower screws of the carriers, the
-    seat of the servo, and the holes for the pen, the toes, the inserts and the screws."""
+    """(solids, holes) that make the bottom of the pusher: the tube for the pen with the boss for
+    the thumb screw, the posts for the lower screws of the carriers, the seat of the servo, and the
+    holes for the pen, the toes, the inserts and the screws."""
     e = 0.05
-    wall = TOP_WALL_Z - STRETCH - PEN_Z                 # the inner face of the top wall, from the pen axis
     boss_r, boss_end = PEN_BOSS
-    # The rib, from the side: a wedge that grows from the top wall at 45 degrees, a short bridge to
-    # the tube above the collar, and a spine up the tube to the boss.
-    side = [(wall - 0.5, PEN_RIB_Y - (-COLLAR_ROOM_R - wall + 0.5)), (-COLLAR_ROOM_R, PEN_RIB_Y), (-PEN_TUBE_R + 0.8, PEN_RIB_Y),
-            (-PEN_TUBE_R + 0.8, PEN_SCREW_Y), (-boss_end, PEN_SCREW_Y), (-boss_end, CARRIER_SEAT_Y + 3.0),
-            (wall - 0.5, CARRIER_SEAT_Y + 3.0)]
+    # A block under the boss, from the side: it fills the lower half of the boss, and its underside
+    # goes back to the tube at 45 degrees, so the boss prints without supports.
+    root, low = -PEN_TUBE_R + 0.8, PEN_SCREW_Y - boss_r
+    side = [(root, PEN_SCREW_Y), (-boss_end, PEN_SCREW_Y), (-boss_end, low), (root, low - (boss_end + root))]
     solids_ = [ycyl(PEN_X, PEN_Z, PEN_TUBE_R, WALL_FACE_Y, PEN_TUBE_TOP_Y),
                xprism([(PEN_Z + z, y) for z, y in side], PEN_X - boss_r, PEN_X + boss_r),
                zcyl(PEN_X, PEN_SCREW_Y, boss_r, PEN_Z - boss_end, PEN_Z - PEN_TUBE_R + 0.8)]
@@ -915,7 +912,7 @@ def crank_angle(out):
 
 def collar(out=0.0):
     """The collar, with its toes this far out of the wall face of the plate. It is a ring with a gap
-    for the rib of the tube, an ear with a toe on each side, and a pad with the slot for the pin.
+    for the boss of the tube, an ear with a toe on each side, and a pad with the slot for the pin.
     The ears and the pad have the full length of the ring: the collar prints with its toes up, and
     then nothing hangs over."""
     ri, ro = collar_r()
