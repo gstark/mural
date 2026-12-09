@@ -1,5 +1,7 @@
 #include "pencalibrationphase.h"
 #include "commandstore.h"
+#include <cmath>
+#include <cstdlib>
 
 PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Movement* movement, Display* display) {
     this->manager = manager;
@@ -13,7 +15,7 @@ constexpr double PEN_CAL_STEP_MM = 100.0;
 void handlePenMove(AsyncWebServerRequest *request, PhaseManager *manager, Pen *pen, Movement *movement,
                    Display *display) {
     String command = request->arg("command");
-    if (command != "raise" && command != "lower" && command != "home" && command != "corner") {
+    if (command != "raise" && command != "lower" && command != "home" && command != "corner" && command != "goto") {
         request->send(400, "text/plain", "Unsupported command");
         return;
     }
@@ -43,6 +45,26 @@ void handlePenMove(AsyncWebServerRequest *request, PhaseManager *manager, Pen *p
             }
         } else if (command == "home") {
             target = movement->getHomeCoordinates();
+        } else if (command == "goto") {
+            if (!request->hasArg("x") || !request->hasArg("y")) {
+                request->send(400, "text/plain", "goto requires x and y");
+                return;
+            }
+            const String rawX = request->arg("x");
+            const String rawY = request->arg("y");
+            char *endX = nullptr;
+            char *endY = nullptr;
+            const double x = std::strtod(rawX.c_str(), &endX);
+            const double y = std::strtod(rawY.c_str(), &endY);
+            const double width = movement->getWidth();
+            if (endX == rawX.c_str() || *endX != '\0' || !std::isfinite(x) ||
+                endY == rawY.c_str() || *endY != '\0' || !std::isfinite(y) ||
+                x < -0.5 || x > width + 0.5 || y < 0.0 || y > 5000.0) {
+                request->send(400, "text/plain", "Coordinates out of safe range");
+                return;
+            }
+            target.x = x < 0.0 ? 0.0 : (x > width ? width : x);
+            target.y = y;
         } else {
             String corner = request->arg("corner");
             if (corner != "tl" && corner != "tr" && corner != "bl" && corner != "br") {

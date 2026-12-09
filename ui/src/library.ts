@@ -19,24 +19,36 @@ export interface LibraryMeta {
   transform: AffineTransform
   /** safeWidth [mm] for which /library/<id>/commands is cached on the SD card */
   commandsSafeWidth?: number
+  /** Canvas geometry key (wall width or paper canvas rect) for cached /commands invalidation */
+  commandsCanvasKey?: string
 }
 
 export interface SaveToLibraryOptions {
   /** safeWidth [mm] of the freshly uploaded /commands to cache into /library/<id>/commands */
   commandsSafeWidth?: number
+  /** Canvas geometry key for cached /commands invalidation */
+  commandsCanvasKey?: string
   /** Only update meta.json (and cache /commands); keep existing source and thumbnail on SD */
   skipSource?: boolean
   /** Mock-mode only: cached commands text */
   commands?: string
 }
 
-/** True when this entry has cached commands on Mural that match the current wall's safeWidth. */
+/** True when this entry has cached commands on Mural that match the current wall/paper canvas. */
 export function hasMatchingCachedCommands(
   meta: LibraryMeta,
   safeWidth: number | undefined,
   commandsInRam?: boolean,
+  canvasKey?: string,
 ): boolean {
   if (commandsInRam || safeWidth === undefined || meta.commandsSafeWidth === undefined) return false
+  if (canvasKey !== undefined && meta.commandsCanvasKey !== undefined) {
+    return meta.commandsCanvasKey === canvasKey
+  }
+  // If paper mode is active (canvasKey starts with "paper:"), entries without a matching paper key must re-render.
+  if (canvasKey !== undefined && canvasKey.startsWith('paper:')) {
+    return false
+  }
   return Math.abs(meta.commandsSafeWidth - safeWidth) < 0.5
 }
 
@@ -142,6 +154,7 @@ export async function saveToLibrary(
     params: request.params,
     transform,
     ...(options?.commandsSafeWidth !== undefined ? { commandsSafeWidth: options.commandsSafeWidth } : {}),
+    ...(options?.commandsCanvasKey !== undefined ? { commandsCanvasKey: options.commandsCanvasKey } : {}),
   }
   if (isMockMode()) {
     const prev = mockLibrary.get(meta.id)

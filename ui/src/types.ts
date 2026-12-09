@@ -63,6 +63,7 @@ export type UiPhase =
   | 'loading'
   | Phase
   | 'InputSelect'
+  | 'PaperValidate'
   | 'LibraryEntry'
   | 'RasterSelect'
   | 'ChooseRenderer'

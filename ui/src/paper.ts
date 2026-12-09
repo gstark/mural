@@ -1,0 +1,378 @@
+// Paper mode: defines a physical sheet centered between Mural's nails, computes exact
+// tape-measure placement instructions, corner coordinates for pen validation, and clips/shifts
+// rendered commands so the bot always draws strictly inside the paper's printable area.
+
+import type { AffineTransform } from './svgControl'
+import type { DrawingCorner } from './types'
+
+export const MM_PER_INCH = 25.4
+
+export interface PaperConfig {
+  /** Sheet width [mm] */
+  widthMm: number
+  /** Sheet height [mm] */
+  heightMm: number
+  /** Uniform inset margin on all 4 sides [mm] */
+  marginMm: number
+  /** Extra vertical offset below the top safe line (minSafeY) [mm], default 0 */
+  topOffsetMm: number
+  /** Optional preset identifier for UI display */
+  presetId?: string
+}
+
+export interface PaperPreset {
+  id: string
+  label: string
+  widthMm: number
+  heightMm: number
+  unit: 'in' | 'mm'
+}
+
+export const PAPER_PRESETS: PaperPreset[] = [
+  { id: 'poster-22x28', label: '22" × 28" Poster Board', widthMm: 22 * MM_PER_INCH, heightMm: 28 * MM_PER_INCH, unit: 'in' },
+  { id: 'poster-18x24', label: '18" × 24" Poster', widthMm: 18 * MM_PER_INCH, heightMm: 24 * MM_PER_INCH, unit: 'in' },
+  { id: 'poster-24x36', label: '24" × 36" Poster', widthMm: 24 * MM_PER_INCH, heightMm: 36 * MM_PER_INCH, unit: 'in' },
+  { id: 'iso-a2', label: 'A2 (420 × 594 mm)', widthMm: 420, heightMm: 594, unit: 'mm' },
+  { id: 'iso-a1', label: 'A1 (594 × 841 mm)', widthMm: 594, heightMm: 841, unit: 'mm' },
+]
+
+export const DEFAULT_PAPER: PaperConfig = {
+  widthMm: Math.round(22 * MM_PER_INCH * 10) / 10,
+  heightMm: Math.round(28 * MM_PER_INCH * 10) / 10,
+  marginMm: 15,
+  topOffsetMm: 0,
+  presetId: 'poster-22x28',
+}
+
+export interface PaperPoint {
+  x: number
+  y: number
+}
+
+export interface PaperLayout {
+  paper: PaperConfig
+  topDistance: number
+  safeWidth: number
+  minSafeX: number
+  minSafeY: number
+  /** Paper rectangle in Mural's safe-zone coordinates [mm] */
+  paperLeft: number
+  paperTop: number
+  paperWidth: number
+  paperHeight: number
+  /** Printable canvas rectangle (paper inset by margin, clamped to [0, safeWidth]) in safe-zone coords [mm] */
+  canvasLeft: number
+  canvasTop: number
+  canvasWidth: number
+  canvasHeight: number
+  /** Tape-measure placement from the nails [mm] */
+  wallLeftFromLeftNailMm: number
+  wallRightFromRightNailMm: number
+  wallTopBelowNailsMm: number
+  /** True when the entire paper width sits within Mural's safe drawing width */
+  fitsSafeWidth: boolean
+  /** Paper outer corners (clamped to safe width so the bot can safely visit them) */
+  paperCorners: Record<DrawingCorner, PaperPoint>
+  /** Printable canvas corners (inside margin) */
+  canvasCorners: Record<DrawingCorner, PaperPoint>
+  /** Center of the printable canvas in safe-zone coords */
+  canvasCenter: PaperPoint
+}
+
+export function isPaperConfig(value: unknown): value is PaperConfig {
+  if (typeof value !== 'object' || value === null) return false
+  const p = value as Record<string, unknown>
+  return (
+    typeof p.widthMm === 'number' &&
+    Number.isFinite(p.widthMm) &&
+    p.widthMm >= 50 &&
+    p.widthMm <= 5000 &&
+    typeof p.heightMm === 'number' &&
+    Number.isFinite(p.heightMm) &&
+    p.heightMm >= 50 &&
+    p.heightMm <= 5000 &&
+    typeof p.marginMm === 'number' &&
+    Number.isFinite(p.marginMm) &&
+    p.marginMm >= 0 &&
+    p.marginMm * 2 < Math.min(p.widthMm, p.heightMm) &&
+    typeof p.topOffsetMm === 'number' &&
+    Number.isFinite(p.topOffsetMm) &&
+    p.topOffsetMm >= 0 &&
+    p.topOffsetMm <= 2000 &&
+    (p.presetId === undefined || typeof p.presetId === 'string')
+  )
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v))
+}
+
+/**
+ * Computes exact wall placement instructions and Mural safe-zone coordinates for a sheet of paper
+ * centered horizontally between the two nails, starting at minSafeY + topOffsetMm below the nails.
+ */
+export function computePaperLayout(
+  paper: PaperConfig,
+  topDistance: number,
+  safeWidth: number,
+  safeXFraction = 0.2,
+  safeYFraction = 0.25,
+): PaperLayout {
+  const minSafeX = safeXFraction * topDistance
+  const minSafeY = safeYFraction * topDistance
+
+  const paperLeft = (safeWidth - paper.widthMm) / 2
+  const paperTop = Math.max(0, paper.topOffsetMm)
+  const paperRight = paperLeft + paper.widthMm
+  const paperBottom = paperTop + paper.heightMm
+
+  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
+  const margin = clamp(paper.marginMm, 0, maxMargin)
+
+  const canvasLeft = clamp(paperLeft + margin, 0, safeWidth)
+  const canvasRight = clamp(paperRight - margin, canvasLeft, safeWidth)
+  const canvasTop = paperTop + margin
+  const canvasBottom = Math.max(canvasTop, paperBottom - margin)
+  const canvasWidth = Math.max(1, canvasRight - canvasLeft)
+  const canvasHeight = Math.max(1, canvasBottom - canvasTop)
+
+  const clampedPaperLeft = clamp(paperLeft, 0, safeWidth)
+  const clampedPaperRight = clamp(paperRight, 0, safeWidth)
+
+  const wallLeftFromLeftNailMm = (topDistance - paper.widthMm) / 2
+  const wallRightFromRightNailMm = wallLeftFromLeftNailMm
+  const wallTopBelowNailsMm = minSafeY + paperTop
+
+  return {
+    paper,
+    topDistance,
+    safeWidth,
+    minSafeX,
+    minSafeY,
+    paperLeft,
+    paperTop,
+    paperWidth: paper.widthMm,
+    paperHeight: paper.heightMm,
+    canvasLeft,
+    canvasTop,
+    canvasWidth,
+    canvasHeight,
+    wallLeftFromLeftNailMm,
+    wallRightFromRightNailMm,
+    wallTopBelowNailsMm,
+    fitsSafeWidth: paper.widthMm <= safeWidth + 0.5,
+    paperCorners: {
+      tl: { x: clampedPaperLeft, y: paperTop },
+      tr: { x: clampedPaperRight, y: paperTop },
+      bl: { x: clampedPaperLeft, y: paperBottom },
+      br: { x: clampedPaperRight, y: paperBottom },
+    },
+    canvasCorners: {
+      tl: { x: canvasLeft, y: canvasTop },
+      tr: { x: canvasRight, y: canvasTop },
+      bl: { x: canvasLeft, y: canvasBottom },
+      br: { x: canvasRight, y: canvasBottom },
+    },
+    canvasCenter: {
+      x: (canvasLeft + canvasRight) / 2,
+      y: (canvasTop + canvasBottom) / 2,
+    },
+  }
+}
+
+/** Formats a measurement in both inches and mm, e.g. `12.0" (305 mm)`. */
+export function formatDual(mm: number): string {
+  const inches = mm / MM_PER_INCH
+  return `${inches.toFixed(1)}" (${Math.round(mm)} mm)`
+}
+
+/** Short label for a paper config, e.g. `22" × 28"` or `420 × 594 mm`. */
+export function formatPaperSize(paper: PaperConfig): string {
+  const inW = paper.widthMm / MM_PER_INCH
+  const inH = paper.heightMm / MM_PER_INCH
+  const looksImperial =
+    Math.abs(inW - Math.round(inW * 2) / 2) < 0.05 && Math.abs(inH - Math.round(inH * 2) / 2) < 0.05
+  if (looksImperial) {
+    const fmt = (v: number) => (Number.isInteger(Math.round(v * 10) / 10) ? String(Math.round(v)) : v.toFixed(1))
+    return `${fmt(inW)}" × ${fmt(inH)}"`
+  }
+  return `${Math.round(paper.widthMm)} × ${Math.round(paper.heightMm)} mm`
+}
+
+/**
+ * Computes an initial AffineTransform that fits an artwork of aspect `naturalW × naturalH`
+ * cleanly inside a fixed `canvasW × canvasH` box without overflowing the bottom, centered
+ * horizontally and vertically.
+ */
+export function fitTransformToCanvas(
+  naturalW: number,
+  naturalH: number,
+  canvasW: number,
+  canvasH: number,
+): AffineTransform {
+  if (naturalW <= 0 || naturalH <= 0 || canvasW <= 0 || canvasH <= 0) {
+    return [1, 0, 0, 1, 0, 0]
+  }
+  // At scale 1, the artwork fills canvasW and has height baseH = (canvasW / naturalW) * naturalH.
+  const baseH = (canvasW / naturalW) * naturalH
+  if (baseH <= canvasH) {
+    // Already fits vertically — center vertically inside canvasH (in fractions of baseH).
+    const offsetY = (canvasH - baseH) / 2 / baseH
+    return [1, 0, 0, 1, 0, offsetY]
+  }
+  // Too tall at full width — shrink to fit canvasH and center horizontally.
+  const scale = canvasH / baseH
+  const offsetX = (1 - scale) / 2
+  return [scale, 0, 0, scale, offsetX, 0]
+}
+
+/**
+ * Liang–Barsky clip of a line segment against [0, maxX] × [0, maxY].
+ * Returns the clipped endpoints, or null if the segment lies entirely outside.
+ */
+function clipSegmentToBox(
+  a: PaperPoint,
+  b: PaperPoint,
+  maxX: number,
+  maxY: number,
+): [PaperPoint, PaperPoint] | null {
+  const eps = 1e-6
+  const dx = b.x - a.x
+  const dy = b.y - a.y
+  let t0 = 0
+  let t1 = 1
+
+  const edges: [number, number][] = [
+    [-dx, a.x + eps],
+    [dx, maxX + eps - a.x],
+    [-dy, a.y + eps],
+    [dy, maxY + eps - a.y],
+  ]
+
+  for (const [p, q] of edges) {
+    if (p === 0) {
+      if (q < 0) return null
+    } else {
+      const t = q / p
+      if (p < 0) {
+        if (t > t1) return null
+        if (t > t0) t0 = t
+      } else {
+        if (t < t0) return null
+        if (t < t1) t1 = t
+      }
+    }
+  }
+
+  const at = (t: number): PaperPoint => {
+    const x = t === 0 ? a.x : t === 1 ? b.x : a.x + t * dx
+    const y = t === 0 ? a.y : t === 1 ? b.y : a.y + t * dy
+    return { x: clamp(x, 0, maxX), y: clamp(y, 0, maxY) }
+  }
+  return [at(t0), at(t1)]
+}
+
+function fmtCoord(v: number): string {
+  const rounded = Math.round(v * 10) / 10
+  return Object.is(rounded, -0) ? '0' : String(rounded)
+}
+
+/**
+ * Clips every pen-down segment strictly to [0, canvasWidth] × [0, canvasHeight] and translates all
+ * drawing coordinates by (+canvasLeft, +canvasTop) into Mural's safe-zone coordinate frame.
+ * Guarantees no pen-down stroke can ever leave the paper's printable area.
+ */
+export function applyPaperCanvasToCommands(commandsText: string, layout: PaperLayout): string {
+  const lines = commandsText.split('\n')
+  const { canvasLeft, canvasTop, canvasWidth, canvasHeight } = layout
+
+  const body: string[] = []
+  let penDown = false
+  let prevLocal: PaperPoint | null = null
+  let penDownAt: PaperPoint | null = null
+  let totalDistance = 0
+  let lastGlobal: PaperPoint | null = null
+
+  const pushPoint = (local: PaperPoint) => {
+    const gx = clamp(local.x + canvasLeft, canvasLeft, canvasLeft + canvasWidth)
+    const gy = clamp(local.y + canvasTop, canvasTop, canvasTop + canvasHeight)
+    const pt = { x: Math.round(gx * 10) / 10, y: Math.round(gy * 10) / 10 }
+    if (lastGlobal) {
+      totalDistance += Math.hypot(pt.x - lastGlobal.x, pt.y - lastGlobal.y)
+    }
+    if (!lastGlobal || pt.x !== lastGlobal.x || pt.y !== lastGlobal.y) {
+      body.push(`${fmtCoord(pt.x)} ${fmtCoord(pt.y)}`)
+      lastGlobal = pt
+    }
+  }
+
+  const ensurePenUp = () => {
+    if (penDownAt !== null) {
+      body.push('p0')
+      penDownAt = null
+    }
+  }
+
+  body.push('p0')
+
+  for (const raw of lines) {
+    const line = raw.trim()
+    if (!line || line.startsWith('d') || line.startsWith('h')) continue
+    if (line === 'p0') {
+      penDown = false
+      ensurePenUp()
+      continue
+    }
+    if (line === 'p1') {
+      penDown = true
+      continue
+    }
+    const parts = line.split(/\s+/)
+    if (parts.length !== 2) continue
+    const x = parseFloat(parts[0])
+    const y = parseFloat(parts[1])
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    const nextLocal = { x, y }
+
+    if (!penDown) {
+      prevLocal = nextLocal
+      continue
+    }
+
+    if (prevLocal === null) {
+      prevLocal = nextLocal
+      continue
+    }
+
+    const clipped = clipSegmentToBox(prevLocal, nextLocal, canvasWidth, canvasHeight)
+    prevLocal = nextLocal
+    if (!clipped) {
+      ensurePenUp()
+      continue
+    }
+
+    const [start, end] = clipped
+    if (penDownAt === null) {
+      pushPoint(start)
+      body.push('p1')
+      pushPoint(end)
+      penDownAt = end
+    } else {
+      const gap = Math.hypot(start.x - penDownAt.x, start.y - penDownAt.y)
+      if (gap > 0.5) {
+        body.push('p0')
+        pushPoint(start)
+        body.push('p1')
+      } else if (start.x !== penDownAt.x || start.y !== penDownAt.y) {
+        pushPoint(start)
+      }
+      pushPoint(end)
+      penDownAt = end
+    }
+  }
+
+  ensurePenUp()
+
+  const headerHeight = +(canvasTop + canvasHeight).toFixed(1)
+  return [`d${totalDistance.toFixed(1)}`, `h${headerHeight}`, ...body].join('\n')
+}

@@ -6,6 +6,7 @@ export const ROUTES: Record<Exclude<UiPhase, 'loading'>, string> = {
   RetractBelts: '/belts',
   ExtendToHome: '/home',
   InputSelect: '/drawing',
+  PaperValidate: '/drawing/paper',
   LibraryEntry: '/drawing/saved',
   SvgSelect: '/drawing/svg',
   RasterSelect: '/drawing/image',

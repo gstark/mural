@@ -3,8 +3,11 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showErrorAlert } from '../components/AlertModal'
 import { libraryFileUrl, listLibrary, type LibraryMeta } from '../library'
+import { formatPaperSize, type PaperConfig } from '../paper'
 
 interface Props {
+  paper: PaperConfig | null
+  onOpenPaper: () => void
   onNewSvg: () => void
   onNewImage: () => void
   onOpen: (meta: LibraryMeta) => void
@@ -12,7 +15,7 @@ interface Props {
 }
 
 // The drawing step starts at the library: saved drawings first, a new upload one tap away.
-export function DrawingSelectScreen({ onNewSvg, onNewImage, onOpen, onHomeAgain }: Props) {
+export function DrawingSelectScreen({ paper, onOpenPaper, onNewSvg, onNewImage, onOpen, onHomeAgain }: Props) {
   const [entries, setEntries] = useState<LibraryMeta[] | null>(null)
   const [filter, setFilter] = useState('')
   const [busy, setBusy] = useState(false)
@@ -42,6 +45,22 @@ export function DrawingSelectScreen({ onNewSvg, onNewImage, onOpen, onHomeAgain 
 
   return (
     <Card title="What should Mural draw?" subtitle="Pick a saved drawing, or upload a new one.">
+      <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-well/50 px-3 py-2 text-sm">
+        <span className="text-muted truncate">
+          Surface:{' '}
+          <span className="text-ink font-medium">
+            {paper ? `Paper (${formatPaperSize(paper)})` : 'Full wall'}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={onOpenPaper}
+          className="text-marker font-medium whitespace-nowrap hover:underline"
+        >
+          {paper ? 'Check corners / change' : 'Paper mode'}
+        </button>
+      </div>
+
       <div className="grid grid-cols-2 gap-2">
         <Button variant="secondary" onClick={onNewSvg}>
           New SVG

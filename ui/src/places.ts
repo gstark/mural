@@ -2,6 +2,7 @@
 // The firmware stores the list as given. Everything else happens here.
 import { addDebugEntry } from './debugLog'
 import { newLibraryId } from './library'
+import { isPaperConfig, type PaperConfig } from './paper'
 
 export interface Place {
   id: string
@@ -12,6 +13,8 @@ export interface Place {
   lastUsed: string
   /** Color of the wall as #rrggbb. The drawing preview shows the ink on it. */
   wallColor?: string
+  /** Optional physical paper sheet mounted on this wall; absent/null means Full wall mode. */
+  paper?: PaperConfig | null
 }
 
 /** The color picker's start value for a wall that has no color yet */
@@ -25,7 +28,8 @@ function isPlace(value: unknown): value is Place {
     typeof p.name === 'string' &&
     typeof p.distance === 'number' &&
     p.distance > 0 &&
-    (p.wallColor === undefined || (typeof p.wallColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.wallColor)))
+    (p.wallColor === undefined || (typeof p.wallColor === 'string' && /^#[0-9a-f]{6}$/i.test(p.wallColor))) &&
+    (p.paper === undefined || p.paper === null || isPaperConfig(p.paper))
   )
 }
 
@@ -48,8 +52,15 @@ export async function savePlaces(places: Place[]): Promise<void> {
   if (!res.ok) throw new Error((await res.text()) || `Could not save the walls (${res.status})`)
 }
 
-export function newPlace(name: string, distance: number, wallColor: string): Place {
-  return { id: newLibraryId(), name, distance, wallColor, lastUsed: new Date().toISOString() }
+export function newPlace(name: string, distance: number, wallColor: string, paper?: PaperConfig | null): Place {
+  return {
+    id: newLibraryId(),
+    name,
+    distance,
+    wallColor,
+    ...(paper ? { paper } : {}),
+    lastUsed: new Date().toISOString(),
+  }
 }
 
 /** The wall Mural hangs on: the most recently used one with the board's distance */

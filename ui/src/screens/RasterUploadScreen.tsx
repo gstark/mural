@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from 'react'
 import type { BackendState } from '../types'
 import { parseRasterImage, getRasterPreviewDataUrl, type RasterImageState } from '../rasterControl'
 import { nudge, zoom, transformText, type AffineTransform } from '../svgControl'
+import { fitTransformToCanvas } from '../paper'
 import { showAlert } from '../components/AlertModal'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
@@ -9,12 +10,13 @@ import { DPad } from '../components/DPad'
 
 interface Props {
   state: BackendState
+  canvasHeight?: number
   initialState?: RasterImageState
   onPreview: (imageState: RasterImageState) => void
   onBack: () => void
 }
 
-export function RasterUploadScreen({ state, initialState, onPreview, onBack }: Props) {
+export function RasterUploadScreen({ state, canvasHeight, initialState, onPreview, onBack }: Props) {
   const [imageState, setImageState] = useState<RasterImageState | null>(initialState ?? null)
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
   const [txText, setTxText] = useState(initialState ? transformText(initialState.transform) : '')
@@ -63,7 +65,12 @@ export function RasterUploadScreen({ state, initialState, onPreview, onBack }: P
       return
     }
     try {
-      const parsed = await parseRasterImage(file, state.safeWidth ?? 1000)
+      const canvasWidth = state.safeWidth ?? 1000
+      const parsedBase = await parseRasterImage(file, canvasWidth)
+      const initialTransform = canvasHeight
+        ? fitTransformToCanvas(parsedBase.naturalWidth, parsedBase.naturalHeight, canvasWidth, canvasHeight)
+        : parsedBase.transform
+      const parsed = { ...parsedBase, transform: initialTransform }
       setImageState(parsed)
       setTxText(transformText(parsed.transform))
     } catch (err) {

@@ -309,7 +309,15 @@ export const lowerBot = (): Promise<number> => post<number>('/penMove', { comman
 /** Moves Mural to a corner of the drawing. */
 export const botToCorner = (corner: DrawingCorner): Promise<number> =>
   post<number>('/penMove', { command: 'corner', corner })
-export const botToHome = (): Promise<number> => post<number>('/penMove', { command: 'home' })
+/** Moves Mural (pen up) to an exact safe-zone coordinate [mm], for validating paper corners. */
+export const botToPoint = (x: number, y: number): Promise<number> => {
+  if (_mockMode) return Promise.resolve(1)
+  return post<number>('/penMove', { command: 'goto', x: x.toFixed(1), y: y.toFixed(1) })
+}
+export const botToHome = (): Promise<number> => {
+  if (_mockMode) return Promise.resolve(1)
+  return post<number>('/penMove', { command: 'home' })
+}
 
 /** Home button: the board saves the step and goes to the homing step. The state has homingReturn. */
 export const startHoming = (): Promise<BackendState> => post('/startHoming')

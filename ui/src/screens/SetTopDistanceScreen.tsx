@@ -8,12 +8,15 @@ import { ChoiceOption } from '../components/ChoiceOption'
 import { ToolsModal } from '../components/ToolsModal'
 import { addDebugEntry } from '../debugLog'
 import { DEFAULT_WALL_COLOR, loadPlaces, markUsed, newPlace, savePlaces, type Place } from '../places'
+import { PaperSetupPanel } from '../components/PaperSetupPanel'
+import type { PaperConfig } from '../paper'
 
 interface Props {
   /** Top distance saved on the board, or -1 / undefined when there is none */
   savedTopDistance?: number
   /** The distance that is selected or typed, or null while there is none */
   onDistanceChange?: (distance: number | null) => void
+  onPaperChange?: (paper: PaperConfig | null) => void
   onDone: (state: BackendState) => void
 }
 
@@ -24,13 +27,14 @@ function parseDistance(text: string): number | null {
   return Number.isInteger(mm) && mm > 0 && mm <= 20000 ? mm : null
 }
 
-export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDone }: Props) {
+export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onPaperChange, onDone }: Props) {
   const [places, setPlaces] = useState<Place[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>(NEW)
   const [newName, setNewName] = useState('')
   const [newDistance, setNewDistance] = useState('')
   const [newColor, setNewColor] = useState(DEFAULT_WALL_COLOR)
+  const [newPaper, setNewPaper] = useState<PaperConfig | null>(null)
   const [busy, setBusy] = useState(false)
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -50,11 +54,16 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
   const list = places ?? []
   const place = list.find((p) => p.id === selected) ?? null
   const distance = selected === NEW ? parseDistance(newDistance) : (place?.distance ?? null)
+  const activePaper = selected === NEW ? newPaper : (place?.paper ?? null)
 
   // The wall diagram follows the selection.
   useEffect(() => {
     onDistanceChange?.(distance)
   }, [distance, onDistanceChange])
+
+  useEffect(() => {
+    onPaperChange?.(activePaper)
+  }, [activePaper, onPaperChange])
 
   async function store(next: Place[]) {
     setPlaces(next)
@@ -71,16 +80,27 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
     setBusy(true)
     if (selected === NEW) {
       const name = newName.trim() || `Wall ${list.length + 1}`
-      await store([newPlace(name, distance, newColor), ...list])
+      await store([newPlace(name, distance, newColor, newPaper), ...list])
     } else {
       await store(markUsed(list, selected))
     }
+    onPaperChange?.(activePaper)
     try {
       onDone(await setTopDistance(distance))
     } catch (err) {
       setBusy(false)
       await showErrorAlert(`Could not set the distance: ${err}`)
     }
+  }
+
+  function handlePaperEdit(nextPaper: PaperConfig | null) {
+    if (selected === NEW) {
+      setNewPaper(nextPaper)
+      return
+    }
+    if (!place) return
+    const next = list.map((q) => (q.id === place.id ? { ...q, paper: nextPaper } : q))
+    void store(next)
   }
 
   async function handleRename(p: Place) {
@@ -174,6 +194,14 @@ export function SetTopDistanceScreen({ savedTopDistance, onDistanceChange, onDon
               Delete
             </Button>
           </div>
+        )}
+
+        {places !== null && (
+          <PaperSetupPanel
+            paper={activePaper}
+            onChange={handlePaperEdit}
+            topDistance={distance}
+          />
         )}
 
         <Button onClick={handleUse} disabled={busy || distance === null}>

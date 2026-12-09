@@ -1,6 +1,7 @@
 import { useState, useRef } from 'react'
 import type { BackendState } from '../types'
 import { parseSvg, nudge, zoom, getPreviewDataUrl, transformText, type SvgState, type AffineTransform, DEFAULT_TRANSFORM } from '../svgControl'
+import { fitTransformToCanvas } from '../paper'
 import { showAlert } from '../components/AlertModal'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
@@ -8,12 +9,13 @@ import { DPad } from '../components/DPad'
 
 interface Props {
   state: BackendState
+  canvasHeight?: number
   initialState?: SvgState
   onPreview: (svgState: SvgState) => void
   onBack: () => void
 }
 
-export function SvgUploadScreen({ state, initialState, onPreview, onBack }: Props) {
+export function SvgUploadScreen({ state, canvasHeight, initialState, onPreview, onBack }: Props) {
   const [svgState, setSvgState] = useState<SvgState | null>(initialState ?? null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(
     initialState ? getPreviewDataUrl(initialState).dataUrl : null,
@@ -38,11 +40,16 @@ export function SvgUploadScreen({ state, initialState, onPreview, onBack }: Prop
     }
     try {
       const svgString = await file.text()
-      const parsed = { ...parseSvg(svgString, state.safeWidth ?? 1000), sourceFile: file }
+      const canvasWidth = state.safeWidth ?? 1000
+      const parsedBase = parseSvg(svgString, canvasWidth)
+      const initialTransform = canvasHeight
+        ? fitTransformToCanvas(parsedBase.width, parsedBase.baseHeight, canvasWidth, canvasHeight)
+        : DEFAULT_TRANSFORM
+      const parsed = { ...parsedBase, transform: initialTransform, sourceFile: file }
       const { dataUrl } = getPreviewDataUrl(parsed)
       setSvgState(parsed)
       setPreviewUrl(dataUrl)
-      setTxText(transformText(DEFAULT_TRANSFORM))
+      setTxText(transformText(initialTransform))
     } catch (err) {
       await showAlert(`Failed to parse SVG: ${err}`)
     }

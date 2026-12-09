@@ -22,6 +22,14 @@ import {
 import { addDebugEntry } from './debugLog'
 import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
 import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
+import { PaperValidateScreen } from './screens/PaperValidateScreen'
+import { currentPlace, loadPlaces, savePlaces } from './places'
+import {
+  applyPaperCanvasToCommands,
+  computePaperLayout,
+  fitTransformToCanvas,
+  type PaperConfig,
+} from './paper'
 
 import { LoadingScreen } from './screens/LoadingScreen'
 import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
@@ -81,6 +89,8 @@ export default function App() {
   const [quickDrawEntry, setQuickDrawEntry] = useState<LibraryMeta | null>(null)
   // What the person is typing on the distance step, so the wall diagram follows it
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
+  // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
+  const [paper, setPaper] = useState<PaperConfig | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
   const [followedDrawing, setFollowedDrawing] = useState<{
@@ -162,6 +172,70 @@ export default function App() {
   useEffect(() => {
     boardPhase.current = backendState ? flowPhase(backendState) : null
   }, [backendState])
+
+  // Load the saved paper configuration for the current wall whenever topDistance changes.
+  const activeTopDistance = backendState?.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null
+  useEffect(() => {
+    if (activeTopDistance === null) return
+    let cancelled = false
+    loadPlaces()
+      .then((places) => {
+        if (cancelled) return
+        const match = currentPlace(places, activeTopDistance)
+        if (match && match.paper !== undefined) {
+          setPaper(match.paper ?? null)
+        }
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [activeTopDistance])
+
+  const paperLayout = useMemo(() => {
+    if (!paper || !activeTopDistance || !backendState?.safeWidth || backendState.safeWidth <= 0) return null
+    return computePaperLayout(
+      paper,
+      activeTopDistance,
+      backendState.safeWidth,
+      backendState.safeXFraction,
+      backendState.safeYFraction,
+    )
+  }, [paper, activeTopDistance, backendState?.safeWidth, backendState?.safeXFraction, backendState?.safeYFraction])
+
+  const canvasKey = useMemo(() => {
+    if (paperLayout) {
+      return `paper:${paperLayout.canvasLeft.toFixed(1)},${paperLayout.canvasTop.toFixed(1)},${paperLayout.canvasWidth.toFixed(1)},${paperLayout.canvasHeight.toFixed(1)}`
+    }
+    if (backendState?.safeWidth && backendState.safeWidth > 0) {
+      return `wall:${backendState.safeWidth.toFixed(1)}`
+    }
+    return undefined
+  }, [paperLayout, backendState?.safeWidth])
+
+  // Virtual backend state used by upload/preview/renderers so they work in local paper-canvas
+  // coordinates [0, canvasWidth] × [0, canvasHeight]; commands are shifted & clipped on accept.
+  const renderBackendState = useMemo(() => {
+    if (!backendState || !paperLayout) return backendState
+    return {
+      ...backendState,
+      safeWidth: paperLayout.canvasWidth,
+      homeX: (backendState.homeX ?? 0) - paperLayout.canvasLeft,
+      homeY: (backendState.homeY ?? 0) - paperLayout.canvasTop,
+    }
+  }, [backendState, paperLayout])
+
+  function handlePaperChange(nextPaper: PaperConfig | null) {
+    setPaper(nextPaper)
+    if (activeTopDistance === null) return
+    void loadPlaces()
+      .then((places) => {
+        const match = currentPlace(places, activeTopDistance)
+        if (!match) return
+        return savePlaces(places.map((p) => (p.id === match.id ? { ...p, paper: nextPaper } : p)))
+      })
+      .catch((e) => addDebugEntry('ui', `Saving paper settings failed: ${e instanceof Error ? e.message : String(e)}`))
+  }
 
   useEffect(() => {
     followedDrawingRef.current = followedDrawing
@@ -337,7 +411,7 @@ export default function App() {
   // Loads a library entry into the normal pipeline with its saved position, renderer and settings.
   // quick: use cached commands on Mural when available ("Draw it"), otherwise render and send at once.
   async function loadEntry(meta: LibraryMeta, quick: boolean) {
-    if (quick && hasMatchingCachedCommands(meta, backendState?.safeWidth, backendState?.commandsInRam)) {
+    if (quick && hasMatchingCachedCommands(meta, backendState?.safeWidth, backendState?.commandsInRam, canvasKey)) {
       try {
         const nextState = await selectLibraryCommands(meta)
         addDebugEntry('ui', `Used cached commands for "${meta.name}" (${meta.id})`)
@@ -354,14 +428,29 @@ export default function App() {
       }
     }
     const file = await fetchLibrarySource(meta)
-    const safeWidth = backendState?.safeWidth ?? 1000
+    const canvasWidth = renderBackendState?.safeWidth ?? 1000
+    const isIdentity =
+      meta.transform[0] === 1 &&
+      meta.transform[1] === 0 &&
+      meta.transform[2] === 0 &&
+      meta.transform[3] === 1 &&
+      meta.transform[4] === 0 &&
+      meta.transform[5] === 0
     if (meta.type === 'svg') {
-      const parsed = parseSvg(await file.text(), safeWidth)
-      setSvgState({ ...parsed, transform: meta.transform, sourceFile: file })
+      const parsed = parseSvg(await file.text(), canvasWidth)
+      const transform =
+        paperLayout && isIdentity
+          ? fitTransformToCanvas(parsed.width, parsed.baseHeight, canvasWidth, paperLayout.canvasHeight)
+          : meta.transform
+      setSvgState({ ...parsed, transform, sourceFile: file })
       setRasterState(null)
     } else {
-      const parsed = await parseRasterImage(file, safeWidth)
-      setRasterState({ ...parsed, transform: meta.transform })
+      const parsed = await parseRasterImage(file, canvasWidth)
+      const transform =
+        paperLayout && isIdentity
+          ? fitTransformToCanvas(parsed.naturalWidth, parsed.naturalHeight, canvasWidth, paperLayout.canvasHeight)
+          : meta.transform
+      setRasterState({ ...parsed, transform })
       setSvgState(null)
     }
     setInputType(meta.type)
@@ -425,8 +514,9 @@ export default function App() {
   }
 
   function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
+    const finalCommands = paperLayout ? applyPaperCanvasToCommands(commands, paperLayout) : commands
     setLibraryRequest(library)
-    setRenderedCommands(commands)
+    setRenderedCommands(finalCommands)
     setUiPhase('UploadProgress')
   }
 
@@ -446,6 +536,7 @@ export default function App() {
       setLibrarySaving(true)
       saveToLibrary(source, inputType, transform, libraryRequest, editingEntry, {
         commandsSafeWidth: canCacheCommands ? safeWidth : undefined,
+        commandsCanvasKey: canCacheCommands ? canvasKey : undefined,
         commands: renderedCommands ?? undefined,
       })
         .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
@@ -469,6 +560,7 @@ export default function App() {
         quickDrawEntry,
         {
           commandsSafeWidth: safeWidth,
+          commandsCanvasKey: canvasKey,
           skipSource: true,
           commands: renderedCommands ?? undefined,
         },
@@ -503,6 +595,7 @@ export default function App() {
         <SetTopDistanceScreen
           savedTopDistance={backendState?.savedTopDistance}
           onDistanceChange={setDraftDistance}
+          onPaperChange={setPaper}
           onDone={handleStateUpdate}
         />
       )
@@ -520,6 +613,8 @@ export default function App() {
     case 'InputSelect':
       currentScreen = (
         <DrawingSelectScreen
+          paper={paper}
+          onOpenPaper={() => setUiPhase('PaperValidate')}
           onNewSvg={handleSelectSvg}
           onNewImage={handleSelectRaster}
           onOpen={handleOpenEntry}
@@ -527,11 +622,21 @@ export default function App() {
         />
       )
       break
+    case 'PaperValidate':
+      currentScreen = (
+        <PaperValidateScreen
+          state={backendState!}
+          paper={paper}
+          onPaperChange={handlePaperChange}
+          onDone={() => setUiPhase('InputSelect')}
+        />
+      )
+      break
     case 'LibraryEntry':
       currentScreen = (
         <LibraryEntryScreen
           meta={openEntry!}
-          canSkipRender={hasMatchingCachedCommands(openEntry!, backendState?.safeWidth, backendState?.commandsInRam)}
+          canSkipRender={hasMatchingCachedCommands(openEntry!, backendState?.safeWidth, backendState?.commandsInRam, canvasKey)}
           onDraw={(meta) => loadEntry(meta, true)}
           onEdit={(meta) => loadEntry(meta, false)}
           onChanged={handleEntryChanged}
@@ -542,7 +647,8 @@ export default function App() {
     case 'SvgSelect':
       currentScreen = (
         <SvgUploadScreen
-          state={backendState!}
+          state={renderBackendState!}
+          canvasHeight={paperLayout?.canvasHeight}
           initialState={svgState ?? undefined}
           onPreview={handleSvgPreview}
           onBack={handleBackToInputSelect}
@@ -552,7 +658,8 @@ export default function App() {
     case 'RasterSelect':
       currentScreen = (
         <RasterUploadScreen
-          state={backendState!}
+          state={renderBackendState!}
+          canvasHeight={paperLayout?.canvasHeight}
           initialState={rasterState ?? undefined}
           onPreview={handleRasterPreview}
           onBack={handleBackToInputSelect}
@@ -571,7 +678,7 @@ export default function App() {
     case 'DrawingPreview':
       currentScreen = (
         <DrawingPreviewScreen
-          state={backendState!}
+          state={renderBackendState!}
           svgState={svgState ?? undefined}
           imageState={rasterState ?? undefined}
           renderer={selectedRenderer!}
