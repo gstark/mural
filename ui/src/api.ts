@@ -17,6 +17,8 @@ export function enableMockMode(state: BackendState) {
 
 export function isMockMode() { return _mockMode }
 
+export function getMockState(): BackendState { return _mockState }
+
 // ---------------------------------------------------------------------------
 
 export class ApiError extends Error {

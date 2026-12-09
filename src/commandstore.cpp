@@ -10,6 +10,10 @@
 namespace {
     constexpr const char *PATH = "/commands";
 
+    // The active SD card file for the current drawing: /commands after an upload, or
+    // /library/<id>/commands after saving or selecting a cached library drawing.
+    String activePath = PATH;
+
     // Heap that the RAM file must leave free for WiFi, the web server and the drawing.
     constexpr size_t RAM_RESERVE_BYTES = 48 * 1024;
 
@@ -72,6 +76,7 @@ namespace CommandStore {
             return true;
         }
 
+        activePath = PATH;
         if (SD.exists(PATH)) SD.remove(PATH);
         Serial.printf("%llu bytes total, %llu bytes free\n", SD.totalBytes(), SD.totalBytes() - SD.usedBytes());
         Serial.printf("Upload size: %u bytes\n", (unsigned)totalBytes);
@@ -124,7 +129,7 @@ namespace CommandStore {
             if (!ramFile || ramFile->empty()) return nullptr;
             return std::unique_ptr<Stream>(new RamStream(ramFile));
         }
-        File f = SD.open(PATH);
+        File f = SD.open(activePath);
         if (!f || !f.available()) return nullptr;
         return std::unique_ptr<Stream>(new File(f));
     }
@@ -148,7 +153,7 @@ namespace CommandStore {
 
     void send(AsyncWebServerRequest *request) {
         if (!inRam()) {
-            request->send(SD, PATH, "text/plain");
+            request->send(SD, activePath, "text/plain");
             return;
         }
         std::shared_ptr<const Buffer> data = ramFile;
@@ -162,5 +167,52 @@ namespace CommandStore {
                 std::copy(data->begin() + index, data->begin() + index + n, out);
                 return n;
             }));
+    }
+
+    bool moveCurrentTo(const String &destPath) {
+        if (inRam() || activePath != PATH || !SD.exists(PATH)) {
+            return false;
+        }
+        if (SD.exists(destPath)) {
+            SD.remove(destPath);
+        }
+        if (!SD.rename(PATH, destPath)) {
+            return false;
+        }
+        activePath = destPath;
+        return true;
+    }
+
+    bool selectFile(const String &sdPath, String &error) {
+        if (inRam()) {
+            error = "No SD card";
+            return false;
+        }
+        if (!SD.exists(sdPath)) {
+            error = "No cached commands";
+            return false;
+        }
+        File f = SD.open(sdPath);
+        if (!f || !f.available()) {
+            error = "Cannot open cached commands";
+            return false;
+        }
+        String dLine = f.readStringUntil('\n');
+        String hLine = f.readStringUntil('\n');
+        f.close();
+        try {
+            parseCommandHeader(dLine.c_str(), hLine.c_str());
+        } catch (const std::exception &e) {
+            error = e.what();
+            return false;
+        }
+        activePath = sdPath;
+        return true;
+    }
+
+    void clearIfPath(const String &sdPath) {
+        if (activePath == sdPath) {
+            activePath = PATH;
+        }
     }
 }

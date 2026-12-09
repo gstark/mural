@@ -445,8 +445,10 @@ void setup()
         }
     );
 
+    phaseManager = new PhaseManager(movement, pen, runner, display);
+
     // A save while Mural draws would write to the SD card that the runner reads.
-    Library::registerRoutes(server, [] { return runner->isRunning(); });
+    Library::registerRoutes(server, phaseManager, [] { return runner->isRunning(); });
     Places::registerRoutes(server);
     CrashInfo::registerRoutes(server);
 
@@ -457,8 +459,6 @@ void setup()
     server.onNotFound(notFound);
 
     Serial.println("Finished setting up the server");
-
-    phaseManager = new PhaseManager(movement, pen, runner, display);
 
     server.begin();
     dlog("Server started");

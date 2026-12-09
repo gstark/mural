@@ -11,7 +11,14 @@ import type { RendererDefinition } from './renderers/index'
 import { getRenderersByInputType, RENDERERS } from './renderers/index'
 import { parseSvg } from './svgControl'
 import { parseRasterImage } from './rasterControl'
-import { fetchLibrarySource, saveToLibrary, type LibraryMeta, type LibrarySaveRequest } from './library'
+import {
+  fetchLibrarySource,
+  hasMatchingCachedCommands,
+  saveToLibrary,
+  selectLibraryCommands,
+  type LibraryMeta,
+  type LibrarySaveRequest,
+} from './library'
 import { addDebugEntry } from './debugLog'
 import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
 import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
@@ -71,6 +78,7 @@ export default function App() {
   const [openEntry, setOpenEntry] = useState<LibraryMeta | null>(null)
   const [editingEntry, setEditingEntry] = useState<LibraryMeta | null>(null)
   const [quickDraw, setQuickDraw] = useState(false)
+  const [quickDrawEntry, setQuickDrawEntry] = useState<LibraryMeta | null>(null)
   // What the person is typing on the distance step, so the wall diagram follows it
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
@@ -287,6 +295,7 @@ export default function App() {
   function startNew() {
     setEditingEntry(null)
     setQuickDraw(false)
+    setQuickDrawEntry(null)
   }
 
   // Going back to Distance or Belts makes the board forget its homing, so ask first.
@@ -326,8 +335,24 @@ export default function App() {
   }
 
   // Loads a library entry into the normal pipeline with its saved position, renderer and settings.
-  // quick: render and send at once ("Draw it"). Otherwise the preview opens to edit the entry.
+  // quick: use cached commands on Mural when available ("Draw it"), otherwise render and send at once.
   async function loadEntry(meta: LibraryMeta, quick: boolean) {
+    if (quick && hasMatchingCachedCommands(meta, backendState?.safeWidth, backendState?.commandsInRam)) {
+      try {
+        const nextState = await selectLibraryCommands(meta)
+        addDebugEntry('ui', `Used cached commands for "${meta.name}" (${meta.id})`)
+        setRenderedCommands(null)
+        setLibraryRequest(null)
+        startNew()
+        handleStateUpdate(nextState)
+        return
+      } catch (e) {
+        addDebugEntry(
+          'ui',
+          `Cached commands unavailable for "${meta.name}", rendering instead: ${e instanceof Error ? e.message : String(e)}`,
+        )
+      }
+    }
     const file = await fetchLibrarySource(meta)
     const safeWidth = backendState?.safeWidth ?? 1000
     if (meta.type === 'svg') {
@@ -342,6 +367,7 @@ export default function App() {
     setInputType(meta.type)
     setEditingEntry(quick ? null : meta)
     setQuickDraw(quick)
+    setQuickDrawEntry(quick ? meta : null)
     const renderer = RENDERERS.find((r) => r.id === meta.rendererId && r.inputType === meta.type)
     if (renderer) {
       // The preview screen starts from the last params stored for its renderer.
@@ -351,6 +377,7 @@ export default function App() {
     } else {
       // The saved style no longer exists: pick one, then edit as usual.
       setQuickDraw(false)
+      setQuickDrawEntry(null)
       setUiPhase('ChooseRenderer')
     }
   }
@@ -410,14 +437,48 @@ export default function App() {
 
   // Runs in the background: a failed library save must not get in the way of drawing.
   function saveUploadToLibrary() {
-    if (!libraryRequest?.save) return
-    const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
-    const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
-    if (!source || !transform || !inputType) return
-    setLibrarySaving(true)
-    saveToLibrary(source, inputType, transform, libraryRequest, editingEntry)
-      .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
-      .finally(() => setLibrarySaving(false))
+    const safeWidth = backendState?.safeWidth
+    const canCacheCommands = !backendState?.commandsInRam && safeWidth !== undefined
+    if (libraryRequest?.save) {
+      const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
+      const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
+      if (!source || !transform || !inputType) return
+      setLibrarySaving(true)
+      saveToLibrary(source, inputType, transform, libraryRequest, editingEntry, {
+        commandsSafeWidth: canCacheCommands ? safeWidth : undefined,
+        commands: renderedCommands ?? undefined,
+      })
+        .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => setLibrarySaving(false))
+      return
+    }
+    // An existing library entry drawn via "Draw it" without cached commands (e.g. saved before
+    // caching or after a wall-width change): cache the freshly uploaded /commands back onto it.
+    if (quickDraw && quickDrawEntry && canCacheCommands) {
+      setLibrarySaving(true)
+      saveToLibrary(
+        null,
+        quickDrawEntry.type,
+        quickDrawEntry.transform,
+        {
+          save: true,
+          previewDataUrl: null,
+          rendererId: quickDrawEntry.rendererId,
+          params: quickDrawEntry.params,
+        },
+        quickDrawEntry,
+        {
+          commandsSafeWidth: safeWidth,
+          skipSource: true,
+          commands: renderedCommands ?? undefined,
+        },
+      )
+        .then((updated) => {
+          setOpenEntry((prev) => (prev?.id === updated.id ? updated : prev))
+        })
+        .catch((e) => addDebugEntry('ui', `Caching library commands failed: ${e instanceof Error ? e.message : String(e)}`))
+        .finally(() => setLibrarySaving(false))
+    }
   }
 
   async function handleUploadError(message: string) {
@@ -470,6 +531,7 @@ export default function App() {
       currentScreen = (
         <LibraryEntryScreen
           meta={openEntry!}
+          canSkipRender={hasMatchingCachedCommands(openEntry!, backendState?.safeWidth, backendState?.commandsInRam)}
           onDraw={(meta) => loadEntry(meta, true)}
           onEdit={(meta) => loadEntry(meta, false)}
           onChanged={handleEntryChanged}

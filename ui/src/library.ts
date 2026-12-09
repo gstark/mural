@@ -2,8 +2,9 @@
 // (see src/library.h); everything else happens here.
 import type { AffineTransform } from './svgControl'
 import type { RendererParamValue } from './renderers/index'
+import type { BackendState } from './types'
 import { addDebugEntry } from './debugLog'
-import { isMockMode } from './api'
+import { getMockState, isMockMode } from './api'
 
 export interface LibraryMeta {
   id: string
@@ -16,6 +17,27 @@ export interface LibraryMeta {
   rendererId: string
   params: Record<string, RendererParamValue>
   transform: AffineTransform
+  /** safeWidth [mm] for which /library/<id>/commands is cached on the SD card */
+  commandsSafeWidth?: number
+}
+
+export interface SaveToLibraryOptions {
+  /** safeWidth [mm] of the freshly uploaded /commands to cache into /library/<id>/commands */
+  commandsSafeWidth?: number
+  /** Only update meta.json (and cache /commands); keep existing source and thumbnail on SD */
+  skipSource?: boolean
+  /** Mock-mode only: cached commands text */
+  commands?: string
+}
+
+/** True when this entry has cached commands on Mural that match the current wall's safeWidth. */
+export function hasMatchingCachedCommands(
+  meta: LibraryMeta,
+  safeWidth: number | undefined,
+  commandsInRam?: boolean,
+): boolean {
+  if (commandsInRam || safeWidth === undefined || meta.commandsSafeWidth === undefined) return false
+  return Math.abs(meta.commandsSafeWidth - safeWidth) < 0.5
 }
 
 /** What the preview screen hands over when the user accepts a drawing. */
@@ -33,6 +55,7 @@ interface MockLibraryEntry {
   source: File
   sourceUrl: string
   thumbUrl: string | null
+  commands: string | null
 }
 
 const mockLibrary = new Map<string, MockLibraryEntry>()
@@ -96,34 +119,46 @@ export async function listLibrary(): Promise<LibraryMeta[]> {
 }
 
 export async function saveToLibrary(
-  file: File,
+  file: File | null,
   type: LibraryMeta['type'],
   transform: AffineTransform,
   request: LibrarySaveRequest,
   /** The entry being edited: it is overwritten, and keeps its id, name and date. */
   existing: LibraryMeta | null = null,
+  options?: SaveToLibraryOptions,
 ): Promise<LibraryMeta> {
+  const skipSource = options?.skipSource === true && existing !== null
+  if (!skipSource && !file) {
+    throw new Error('Library save requires a source file')
+  }
+  const sourceName = skipSource ? existing.source : sourceFileName(file!, type)
   const meta: LibraryMeta = {
     id: existing?.id ?? newLibraryId(),
-    name: existing?.name ?? nameFromFile(file),
+    name: existing?.name ?? nameFromFile(file!),
     created: existing?.created ?? new Date().toISOString(),
     type,
-    source: sourceFileName(file, type),
+    source: sourceName,
     rendererId: request.rendererId,
     params: request.params,
     transform,
+    ...(options?.commandsSafeWidth !== undefined ? { commandsSafeWidth: options.commandsSafeWidth } : {}),
   }
   if (isMockMode()) {
     const prev = mockLibrary.get(meta.id)
-    const sourceUrl = URL.createObjectURL(file)
+    const sourceFile = skipSource ? prev?.source : file!
+    if (!sourceFile) throw new Error('Library save failed: missing source in mock library')
+    const sourceUrl = skipSource && prev ? prev.sourceUrl : URL.createObjectURL(sourceFile)
     let thumbUrl = prev?.thumbUrl ?? null
-    if (request.previewDataUrl) {
+    if (!skipSource && request.previewDataUrl) {
       const nextThumbUrl = URL.createObjectURL(await makeThumbnail(request.previewDataUrl))
       if (prev?.thumbUrl) URL.revokeObjectURL(prev.thumbUrl)
       thumbUrl = nextThumbUrl
     }
-    if (prev?.sourceUrl) URL.revokeObjectURL(prev.sourceUrl)
-    mockLibrary.set(meta.id, { meta, source: file, sourceUrl, thumbUrl })
+    if (!skipSource && prev?.sourceUrl) URL.revokeObjectURL(prev.sourceUrl)
+    const commands = options?.commandsSafeWidth !== undefined
+      ? (options.commands ?? prev?.commands ?? '')
+      : (prev?.commands ?? null)
+    mockLibrary.set(meta.id, { meta, source: sourceFile, sourceUrl, thumbUrl, commands })
     addDebugEntry('ui', `${existing ? 'Updated' : 'Saved'} "${meta.name}" in the library (${meta.id})`)
     return meta
   }
@@ -131,14 +166,37 @@ export async function saveToLibrary(
   // of the save. Mural writes nothing while it draws, and a large source can take 15 s.
   const form = new FormData()
   form.append('meta', new Blob([JSON.stringify(meta)], { type: 'application/json' }), 'meta.json')
-  if (request.previewDataUrl) {
-    form.append('thumb', await makeThumbnail(request.previewDataUrl), 'thumb.png')
+  if (!skipSource) {
+    if (request.previewDataUrl) {
+      form.append('thumb', await makeThumbnail(request.previewDataUrl), 'thumb.png')
+    }
+    form.append('source', file!, meta.source)
   }
-  form.append('source', file, meta.source)
-  const res = await fetch(`/librarySave?id=${meta.id}`, { method: 'POST', body: form })
+  const query = new URLSearchParams({ id: meta.id })
+  if (options?.commandsSafeWidth !== undefined) query.set('saveCommands', '1')
+  const res = await fetch(`/librarySave?${query.toString()}`, { method: 'POST', body: form })
   await check(res, 'Library save')
   addDebugEntry('ui', `${existing ? 'Updated' : 'Saved'} "${meta.name}" in the library (${meta.id})`)
   return meta
+}
+
+/** Selects the cached /library/<id>/commands file on Mural, skipping rendering and uploading. */
+export async function selectLibraryCommands(meta: LibraryMeta): Promise<BackendState> {
+  if (isMockMode()) {
+    const entry = mockLibrary.get(meta.id)
+    if (!entry || entry.commands === null) {
+      throw new Error('Select failed: 404 No cached commands')
+    }
+    const state = getMockState()
+    return { ...state, phase: state.homed ? 'PenCalibration' : 'RetractBelts' }
+  }
+  const res = await fetch('/librarySelect', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ id: meta.id }).toString(),
+  })
+  await check(res, 'Selecting saved drawing')
+  return (await res.json()) as BackendState
 }
 
 export async function renameLibraryEntry(meta: LibraryMeta, name: string): Promise<void> {

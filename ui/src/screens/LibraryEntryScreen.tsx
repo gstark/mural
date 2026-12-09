@@ -7,7 +7,9 @@ import { RENDERERS } from '../renderers/index'
 
 interface Props {
   meta: LibraryMeta
-  /** Renders with the saved settings and sends it to Mural */
+  /** True when cached commands on Mural match the current wall width (skips render & upload) */
+  canSkipRender: boolean
+  /** Uses cached commands when ready, otherwise renders with the saved settings and sends it to Mural */
   onDraw: (meta: LibraryMeta) => Promise<void>
   /** Opens the preview with the saved settings; saving there updates this entry */
   onEdit: (meta: LibraryMeta) => Promise<void>
@@ -20,7 +22,7 @@ function formatDate(iso: string): string {
   return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
-export function LibraryEntryScreen({ meta, onDraw, onEdit, onChanged, onBack }: Props) {
+export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChanged, onBack }: Props) {
   const [busy, setBusy] = useState(false)
   const style = RENDERERS.find((r) => r.id === meta.rendererId)?.label
 
@@ -68,10 +70,16 @@ export function LibraryEntryScreen({ meta, onDraw, onEdit, onChanged, onBack }: 
             <dd className="text-ink">{style}</dd>
           </>
         )}
+        {canSkipRender && (
+          <>
+            <dt className="text-muted">Ready</dt>
+            <dd className="text-ink">Cached on Mural (skips render &amp; upload)</dd>
+          </>
+        )}
       </dl>
 
       <Button onClick={() => run(() => onDraw(meta))} disabled={busy}>
-        {busy ? 'Working…' : 'Draw it'}
+        {busy ? 'Working…' : 'Draw it with existing saved settings'}
       </Button>
       <Button variant="secondary" onClick={() => run(() => onEdit(meta))} disabled={busy}>
         Edit settings

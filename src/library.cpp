@@ -1,9 +1,12 @@
 #include "library.h"
+#include "commandstore.h"
+#include "phases/phasemanager.h"
 #include <SD.h>
 #include "ArduinoJson.h"
 #include "debuglog.h"
 
 namespace {
+    PhaseManager *manager = nullptr;
     std::function<bool()> busy;   // true while Mural draws
 
     const char *ROOT = "/library";
@@ -115,7 +118,37 @@ namespace {
             request->send(400, "text/plain", "Library save failed");
             return;
         }
+        if (request->hasParam("saveCommands") && request->getParam("saveCommands")->value() == "1") {
+            const String dest = entryDir(id) + "/commands";
+            if (CommandStore::moveCurrentTo(dest)) {
+                dlog("Library cached commands for %s", id.c_str());
+                if (manager) manager->updateFreeKb();
+            } else {
+                dlog("Library could not cache commands for %s", id.c_str());
+            }
+        }
         request->send(200, "text/plain", "OK");
+    }
+
+    void handleSelect(AsyncWebServerRequest *request) {
+        if ((busy && busy()) || (manager && manager->isTracing())) {
+            request->send(409, "text/plain", "Mural is busy");
+            return;
+        }
+        const String id = request->arg("id");
+        if (!validId(id)) {
+            request->send(400, "text/plain", "Bad select request");
+            return;
+        }
+        String error;
+        if (!CommandStore::selectFile(entryDir(id) + "/commands", error)) {
+            request->send(error == "No cached commands" ? 404 : 400, "text/plain", error);
+            return;
+        }
+        dlog("Library selected cached commands for %s", id.c_str());
+        manager->setCommandsReady(true);
+        manager->setPhase(manager->isHomed() ? PhaseManager::PenCalibration : PhaseManager::RetractBelts);
+        manager->respondWithState(request);
     }
 
     void handleRename(AsyncWebServerRequest *request) {
@@ -157,16 +190,20 @@ namespace {
             request->send(400, "text/plain", "Bad delete request");
             return;
         }
+        CommandStore::clearIfPath(entryDir(id) + "/commands");
         removeEntry(entryDir(id));
+        if (manager) manager->updateFreeKb();
         dlog("Library delete %s", id.c_str());
         request->send(200, "text/plain", "OK");
     }
 }
 
-void Library::registerRoutes(AsyncWebServer &server, std::function<bool()> isBusy) {
+void Library::registerRoutes(AsyncWebServer &server, PhaseManager *phaseManager, std::function<bool()> isBusy) {
+    manager = phaseManager;
     busy = isBusy;
     server.on("/libraryList", HTTP_GET, handleList);
     server.on("/librarySave", HTTP_POST, handleSaveDone, handleSaveUpload);
+    server.on("/librarySelect", HTTP_POST, handleSelect);
     server.on("/libraryRename", HTTP_POST, handleRename);
     server.on("/libraryDelete", HTTP_POST, handleDelete);
     server.serveStatic("/lib/", SD, "/library/").setCacheControl("no-cache");

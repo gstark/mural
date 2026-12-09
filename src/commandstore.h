@@ -31,6 +31,16 @@ namespace CommandStore {
 
     // Sends the file as the answer to the request.
     void send(AsyncWebServerRequest *request);
+
+    // Moves the freshly uploaded /commands file to destPath on the SD card and keeps it active.
+    bool moveCurrentTo(const String &destPath);
+
+    // Points the store at an existing SD card commands file (e.g. /library/<id>/commands) after
+    // validating its 2-line header.
+    bool selectFile(const String &sdPath, String &error);
+
+    // Resets the active path back to /commands if it currently points to sdPath.
+    void clearIfPath(const String &sdPath);
 }
 
 #endif
