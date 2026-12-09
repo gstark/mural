@@ -1,6 +1,6 @@
 import { Command, RequestTypes, updateStatusFn } from './types';
 import { RESULT_STEP } from './toSvgJson';
-import { finishCommands, RenderOutput } from './strokes';
+import { finishCommands, Point, RenderOutput } from './strokes';
 
 declare const importScripts: (url: string) => void;
 
@@ -51,16 +51,40 @@ async function encodePng(imageData: ImageData): Promise<Uint8Array> {
     return new Uint8Array(await blob.arrayBuffer());
 }
 
+/** One SVG segment (`L` or flattened `C`) emitted by oneline, in oneline pixel space. */
+export type PathSegment = {
+    from: Point;
+    to: Point;
+    /** Flattened points after `from`, ending at `to`. */
+    points: Point[];
+};
+
+// Thresholds for detecting oneline's `connectColors` bridges across blank space.
+// In oneline's pixel space (lineWidth=2.0), normal stipple edges have p99 ~ 26–43 px even across
+// full light-gray backgrounds, whereas bridges to disconnected regions or stray specks jump far
+// past p99 across empty background.
+const BRIDGE_MIN_PX = 90;
+const BRIDGE_P99_MULTIPLIER = 2.5;
+const EXTREME_BRIDGE_MIN_PX = 150;
+const EXTREME_BRIDGE_P99_MULTIPLIER = 4;
+const BRIDGE_BG_SAMPLES = 15;
+const BRIDGE_BG_FRACTION = 0.7;
+const BRIDGE_BG_MAX_CUTOFF = 240;
+/** Disconnected runs shorter than this many segments are treated as stray specks and dropped when a larger component exists. */
+const MIN_ISLAND_SEGMENTS = 4;
+/** Two kept runs whose endpoints meet within this distance [mm] stay joined without a pen lift. */
+const BRIDGE_JOIN_MM = 0.5;
+
 // Flattens a cubic bezier (De Casteljau) into `steps` line segments, returning the
 // intermediate + end points (the start point is the caller's responsibility).
 function flattenCubic(
-    p0: { x: number; y: number },
-    p1: { x: number; y: number },
-    p2: { x: number; y: number },
-    p3: { x: number; y: number },
+    p0: Point,
+    p1: Point,
+    p2: Point,
+    p3: Point,
     steps: number,
-): { x: number; y: number }[] {
-    const points: { x: number; y: number }[] = [];
+): Point[] {
+    const points: Point[] = [];
     for (let i = 1; i <= steps; i++) {
         const t = i / steps;
         const mt = 1 - t;
@@ -71,20 +95,20 @@ function flattenCubic(
     return points;
 }
 
-// Parses the single `<path d="M x y C x1,y1 x2,y2 x,y ...">` (or `M x y L x y ...`)
-// emitted by oneline's outputSVG() into a flat polyline in the same px coordinate space.
-function parseSvgPath(svg: string): { x: number; y: number }[] {
+// Parses the `<path d="M x y C x1,y1 x2,y2 x,y ...">` (or `M x y L x y ...`)
+// emitted by oneline's outputSVG() into segments in oneline's pixel coordinate space.
+export function parseSvgSegments(svg: string): PathSegment[] {
     const match = svg.match(/<path[^>]*\bd='([^']*)'/) ?? svg.match(/<path[^>]*\bd="([^"]*)"/);
     if (!match) return [];
     const d = match[1];
 
     const tokens = d.trim().split(/\s+/).filter(t => t.length > 0);
-    const points: { x: number; y: number }[] = [];
-    let current: { x: number; y: number } | null = null;
+    const segments: PathSegment[] = [];
+    let current: Point | null = null;
     let mode: 'M' | 'L' | 'C' | null = null;
     let i = 0;
 
-    const readPoint = (): { x: number; y: number } => {
+    const readPoint = (): Point => {
         const tok = tokens[i++];
         const [xs, ys] = tok.split(',');
         return { x: parseFloat(xs), y: parseFloat(ys) };
@@ -101,18 +125,24 @@ function parseSvgPath(svg: string): { x: number; y: number }[] {
             const x = parseFloat(tokens[i++]);
             const y = parseFloat(tokens[i++]);
             current = { x, y };
-            points.push(current);
         } else if (mode === 'L') {
             const x = parseFloat(tokens[i++]);
             const y = parseFloat(tokens[i++]);
-            current = { x, y };
-            points.push(current);
+            const end = { x, y };
+            if (current) {
+                segments.push({ from: current, to: end, points: [end] });
+            }
+            current = end;
         } else if (mode === 'C') {
             const c1 = readPoint();
             const c2 = readPoint();
             const end = readPoint();
             if (current) {
-                points.push(...flattenCubic(current, c1, c2, end, 10));
+                segments.push({
+                    from: current,
+                    to: end,
+                    points: flattenCubic(current, c1, c2, end, 10),
+                });
             }
             current = end;
         } else {
@@ -121,7 +151,161 @@ function parseSvgPath(svg: string): { x: number; y: number }[] {
         }
     }
 
-    return points;
+    return segments;
+}
+
+/**
+ * Samples the source image (composited over white, matching encodePng + oneline's invert option)
+ * to tell whether an oneline pixel sits on blank/near-white background.
+ */
+export function createBlankPixelChecker(
+    imageData: { width: number; height: number; data: Uint8ClampedArray },
+    pxW: number,
+    pxH: number,
+    whiteCutoff: number,
+    invert: boolean,
+): (px: number, py: number) => boolean {
+    const { width, height, data } = imageData;
+    const bgCutoff = Math.min(whiteCutoff, BRIDGE_BG_MAX_CUTOFF);
+    return (px: number, py: number): boolean => {
+        if (width <= 0 || height <= 0 || pxW <= 0 || pxH <= 0) return false;
+        const ix = Math.min(width - 1, Math.max(0, Math.floor((px / pxW) * width)));
+        const iy = Math.min(height - 1, Math.max(0, Math.floor((py / pxH) * height)));
+        const off = (iy * width + ix) * 4;
+        const a = data[off + 3] / 255;
+        const r = data[off] * a + 255 * (1 - a);
+        const g = data[off + 1] * a + 255 * (1 - a);
+        const b = data[off + 2] * a + 255 * (1 - a);
+        const gray = 0.299 * r + 0.587 * g + 0.114 * b;
+        const shade = invert ? 255 - gray : gray;
+        return shade > bgCutoff;
+    };
+}
+
+function crossesBlankBackground(
+    from: Point,
+    to: Point,
+    isBlankPx: (x: number, y: number) => boolean,
+): boolean {
+    let blank = 0;
+    for (let s = 0; s < BRIDGE_BG_SAMPLES; s++) {
+        const t = 0.15 + (0.7 * s) / (BRIDGE_BG_SAMPLES - 1);
+        if (isBlankPx(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t)) {
+            blank++;
+        }
+    }
+    return blank / BRIDGE_BG_SAMPLES >= BRIDGE_BG_FRACTION;
+}
+
+/**
+ * Splits oneline's single path wherever `connectColors` jumped across blank space to join
+ * disconnected regions or stray specks, and drops tiny isolated speck islands.
+ */
+export function splitBridgeJumps(
+    segments: PathSegment[],
+    isBlankPx: (x: number, y: number) => boolean,
+): Point[][] {
+    if (segments.length === 0) return [];
+
+    const lengths = new Float64Array(segments.length);
+    for (let i = 0; i < segments.length; i++) {
+        const s = segments[i];
+        lengths[i] = Math.hypot(s.to.x - s.from.x, s.to.y - s.from.y);
+    }
+    const sorted = lengths.slice().sort();
+    const baseline = sorted.length < 20
+        ? sorted[Math.floor(sorted.length / 2)]
+        : sorted[Math.floor((sorted.length - 1) * 0.99)];
+
+    const backgroundBridgePx = Math.max(BRIDGE_MIN_PX, baseline * BRIDGE_P99_MULTIPLIER);
+    const extremeBridgePx = Math.max(EXTREME_BRIDGE_MIN_PX, baseline * EXTREME_BRIDGE_P99_MULTIPLIER);
+
+    const runs: PathSegment[][] = [];
+    let currentRun: PathSegment[] = [];
+
+    for (let i = 0; i < segments.length; i++) {
+        const seg = segments[i];
+        const d = lengths[i];
+        const isBridge = d > extremeBridgePx
+            || (d > backgroundBridgePx && crossesBlankBackground(seg.from, seg.to, isBlankPx));
+
+        if (isBridge) {
+            if (currentRun.length > 0) {
+                runs.push(currentRun);
+                currentRun = [];
+            }
+            continue;
+        }
+
+        if (currentRun.length > 0) {
+            const prev = currentRun[currentRun.length - 1].to;
+            if (prev.x !== seg.from.x || prev.y !== seg.from.y) {
+                runs.push(currentRun);
+                currentRun = [];
+            }
+        }
+        currentRun.push(seg);
+    }
+    if (currentRun.length > 0) {
+        runs.push(currentRun);
+    }
+
+    if (runs.length === 0) return [];
+
+    const hasSubstantialRun = runs.some(r => r.length >= MIN_ISLAND_SEGMENTS);
+    let keptRuns: PathSegment[][];
+    if (hasSubstantialRun) {
+        keptRuns = runs.filter(r => r.length >= MIN_ISLAND_SEGMENTS);
+    } else {
+        // Tiny synthetic/minimal input: keep the longest run rather than returning empty.
+        let longest = runs[0];
+        for (let i = 1; i < runs.length; i++) {
+            if (runs[i].length > longest.length) longest = runs[i];
+        }
+        keptRuns = [longest];
+    }
+
+    return keptRuns.map(run => {
+        const pts: Point[] = [run[0].from];
+        for (let i = 0; i < run.length; i++) {
+            const segPts = run[i].points;
+            for (let j = 0; j < segPts.length; j++) {
+                pts.push(segPts[j]);
+            }
+        }
+        return pts;
+    });
+}
+
+export function strokesToFiniteCurveCommands(
+    strokesMm: Point[][],
+    homeX: number,
+    homeY: number,
+): Command[] {
+    const rawCommands: Command[] = ['p0', { x: homeX, y: homeY }];
+    let lastEnd: Point | null = null;
+
+    for (const stroke of strokesMm) {
+        if (stroke.length < 2) continue;
+        // Travel to each stroke start while the pen is up, then lower it —
+        // a coordinate command draws using the pen state in effect when it runs,
+        // so 'p1' must come after arriving, not before.
+        if (lastEnd !== null && Math.hypot(stroke[0].x - lastEnd.x, stroke[0].y - lastEnd.y) <= BRIDGE_JOIN_MM) {
+            rawCommands.push(stroke[0]);
+        } else {
+            if (lastEnd !== null) rawCommands.push('p0');
+            rawCommands.push(stroke[0], 'p1');
+        }
+        for (let i = 1; i < stroke.length; i++) {
+            rawCommands.push(stroke[i]);
+        }
+        lastEnd = stroke[stroke.length - 1];
+    }
+
+    if (lastEnd !== null) {
+        rawCommands.push('p0');
+    }
+    return rawCommands;
 }
 
 /** The engine phases (see vendor/finitecurve/progress.patch) and the step that shows each one. */
@@ -178,25 +362,17 @@ export async function renderFiniteCurve(
         const svg = oneLine.getResult();
         const pxW = oneLine.getWidth();
         const pxH = oneLine.getHeight();
-        const pxPoints = parseSvgPath(svg);
+        const segments = parseSvgSegments(svg);
+        const isBlankPx = createBlankPixelChecker(imageData, pxW, pxH, whiteCutoff, invert);
+        const pxStrokes = splitBridgeJumps(segments, isBlankPx);
 
-        const toMm = (p: { x: number; y: number }) => ({
+        const toMm = (p: Point): Point => ({
             x: (p.x / pxW) * widthMm,
             y: (p.y / pxH) * heightMm,
         });
 
-        const rawCommands: Command[] = ['p0', { x: homeX, y: homeY }];
-        if (pxPoints.length > 0) {
-            // Travel to the first point while the pen is still up, then lower it —
-            // a coordinate command draws using the pen state in effect when it runs,
-            // so 'p1' must come after arriving, not before.
-            rawCommands.push(toMm(pxPoints[0]));
-            rawCommands.push('p1');
-            for (let i = 1; i < pxPoints.length; i++) {
-                rawCommands.push(toMm(pxPoints[i]));
-            }
-            rawCommands.push('p0');
-        }
+        const strokesMm = pxStrokes.map(stroke => stroke.map(toMm));
+        const rawCommands = strokesToFiniteCurveCommands(strokesMm, homeX, homeY);
 
         return finishCommands(rawCommands, widthMm, heightMm, updateStatus);
     } finally {
