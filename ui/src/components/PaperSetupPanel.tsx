@@ -31,6 +31,7 @@ function DimBadge({
   fontSize,
   width,
   height,
+  borderColor = '#818cf8',
 }: {
   cx: number
   cy: number
@@ -39,6 +40,7 @@ function DimBadge({
   fontSize: number
   width: number
   height: number
+  borderColor?: string
 }) {
   return (
     <g>
@@ -49,7 +51,7 @@ function DimBadge({
         height={height}
         rx={height * 0.22}
         fill="#1e222a"
-        stroke="#818cf8"
+        stroke={borderColor}
         strokeWidth={fontSize * 0.06}
       />
       <text
@@ -89,6 +91,7 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
     wallLeftFromLeftNailMm,
     wallRightFromRightNailMm,
     wallTopBelowNailsMm,
+    wallDiagonalToTopCornerMm,
     paper,
   } = layout
   const padX = Math.max(150, topDistance * 0.16)
@@ -117,13 +120,43 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
   const fmtIn = (mm: number) => `${(mm / MM_PER_INCH).toFixed(1)}"`
   const fmtMm = (mm: number) => `${Math.round(mm)} mm`
 
-  const sideDimY = paperY + paperHeight * 0.36
+  const sideDimY = paperY + paperHeight * 0.58
   const showSideDims = wallLeftFromLeftNailMm > 10
   // Keep side badges clear of the paper edges even on wide sheets.
   const leftBadgeX = Math.min((nailL + paperX) / 2, paperX - badgeW / 2 - unit * 0.015)
   const rightBadgeX = Math.max((paperRight + nailR) / 2, paperRight + badgeW / 2 + unit * 0.015)
   const topDropMidY = (padTop + paperY) / 2
-  const topBadgeX = centerX + badgeW / 2 + unit * 0.022
+  const leftDiagMidX = (nailL + paperX) / 2
+  const rightDiagMidX = (nailR + paperRight) / 2
+
+  // Helper to draw a line with arrowheads at both ends along any angle.
+  const diagonalArrow = (x1: number, y1: number, x2: number, y2: number) => {
+    const dx = x2 - x1
+    const dy = y2 - y1
+    const len = Math.hypot(dx, dy)
+    if (len < 1) return null
+    const ux = dx / len
+    const uy = dy / len
+    const px = -uy
+    const py = ux
+    const sx = x1 + ux * stroke * 3
+    const sy = y1 + uy * stroke * 3
+    const ex = x2 - ux * stroke * 3
+    const ey = y2 - uy * stroke * 3
+    const aLen = arrow
+    const aWid = arrow * 0.65
+    return (
+      <g stroke="#34d399" strokeWidth={stroke * 1.4} fill="none">
+        <line x1={sx} y1={sy} x2={ex} y2={ey} />
+        <polyline
+          points={`${sx + ux * aLen + px * aWid},${sy + uy * aLen + py * aWid} ${sx},${sy} ${sx + ux * aLen - px * aWid},${sy + uy * aLen - py * aWid}`}
+        />
+        <polyline
+          points={`${ex - ux * aLen + px * aWid},${ey - uy * aLen + py * aWid} ${ex},${ey} ${ex - ux * aLen - px * aWid},${ey - uy * aLen - py * aWid}`}
+        />
+      </g>
+    )
+  }
 
   return (
     <svg
@@ -256,7 +289,7 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
         <polyline points={`${centerX - arrow * 0.7},${paperY - arrow} ${centerX},${paperY - stroke * 2} ${centerX + arrow * 0.7},${paperY - arrow}`} />
       </g>
       <DimBadge
-        cx={topBadgeX}
+        cx={centerX}
         cy={topDropMidY}
         primary={fmtIn(wallTopBelowNailsMm)}
         secondary={fmtMm(wallTopBelowNailsMm)}
@@ -264,6 +297,34 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
         width={badgeW}
         height={badgeH}
       />
+
+      {/* Diagonal dimensions (left nail -> top-left corner, right nail -> top-right corner) */}
+      {showSideDims && (
+        <>
+          {diagonalArrow(nailL, padTop, paperX, paperY)}
+          {diagonalArrow(nailR, padTop, paperRight, paperY)}
+          <DimBadge
+            cx={leftDiagMidX}
+            cy={topDropMidY}
+            primary={fmtIn(wallDiagonalToTopCornerMm)}
+            secondary={fmtMm(wallDiagonalToTopCornerMm)}
+            fontSize={fs}
+            width={badgeW}
+            height={badgeH}
+            borderColor="#34d399"
+          />
+          <DimBadge
+            cx={rightDiagMidX}
+            cy={topDropMidY}
+            primary={fmtIn(wallDiagonalToTopCornerMm)}
+            secondary={fmtMm(wallDiagonalToTopCornerMm)}
+            fontSize={fs}
+            width={badgeW}
+            height={badgeH}
+            borderColor="#34d399"
+          />
+        </>
+      )}
 
       {/* Left & right horizontal distance dimensions (nail plumb lines -> paper edges) */}
       {showSideDims && (
@@ -322,6 +383,12 @@ export function PaperPlacementInstructions({ layout }: { layout: PaperLayout }) 
             <>centered between the nails (paper extends past the nails)</>
           )}
         </li>
+        {layout.wallLeftFromLeftNailMm >= 0 && (
+          <li>
+            <span className="text-ink font-medium">Nail to top corner (diagonal):</span>{' '}
+            <span className="tabular-nums text-ink">{formatDual(layout.wallDiagonalToTopCornerMm)}</span> from each nail
+          </li>
+        )}
         <li>
           <span className="text-ink font-medium">Printable canvas:</span>{' '}
           <span className="tabular-nums text-ink">

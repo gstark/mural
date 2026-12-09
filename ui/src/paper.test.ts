@@ -15,6 +15,7 @@ describe('computePaperLayout', () => {
     // Centered between nails: (1219 - 558.8) / 2 = 330.1 mm from each nail
     expect(layout.wallLeftFromLeftNailMm).toBeCloseTo(330.1, 1)
     expect(layout.wallTopBelowNailsMm).toBeCloseTo(304.75, 1)
+    expect(layout.wallDiagonalToTopCornerMm).toBeCloseTo(Math.hypot(330.1, 304.75), 1)
     // Safe-zone paper left: (731.4 - 558.8) / 2 = 86.3 mm
     expect(layout.paperLeft).toBeCloseTo(86.3, 1)
     // Printable canvas inset by 15 mm on all sides

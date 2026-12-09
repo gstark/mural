@@ -69,6 +69,8 @@ export interface PaperLayout {
   wallLeftFromLeftNailMm: number
   wallRightFromRightNailMm: number
   wallTopBelowNailsMm: number
+  /** Diagonal distance from each nail straight to the corresponding top corner of the paper [mm] */
+  wallDiagonalToTopCornerMm: number
   /** True when the entire paper width sits within Mural's safe drawing width */
   fitsSafeWidth: boolean
   /** Paper outer corners (clamped to safe width so the bot can safely visit them) */
@@ -142,6 +144,7 @@ export function computePaperLayout(
   const wallLeftFromLeftNailMm = (topDistance - paper.widthMm) / 2
   const wallRightFromRightNailMm = wallLeftFromLeftNailMm
   const wallTopBelowNailsMm = minSafeY + paperTop
+  const wallDiagonalToTopCornerMm = Math.hypot(wallLeftFromLeftNailMm, wallTopBelowNailsMm)
 
   return {
     paper,
@@ -160,6 +163,7 @@ export function computePaperLayout(
     wallLeftFromLeftNailMm,
     wallRightFromRightNailMm,
     wallTopBelowNailsMm,
+    wallDiagonalToTopCornerMm,
     fitsSafeWidth: paper.widthMm <= safeWidth + 0.5,
     paperCorners: {
       tl: { x: clampedPaperLeft, y: paperTop },
