@@ -3,6 +3,7 @@ import {
   computePaperLayout,
   DEFAULT_PAPER,
   formatDual,
+  formatPaperSize,
   MM_PER_INCH,
   PAPER_PRESETS,
   type PaperConfig,
@@ -22,36 +23,182 @@ function round1(v: number): number {
   return Math.round(v * 10) / 10
 }
 
+function DimBadge({
+  cx,
+  cy,
+  primary,
+  secondary,
+  fontSize,
+  width,
+  height,
+}: {
+  cx: number
+  cy: number
+  primary: string
+  secondary: string
+  fontSize: number
+  width: number
+  height: number
+}) {
+  return (
+    <g>
+      <rect
+        x={cx - width / 2}
+        y={cy - height / 2}
+        width={width}
+        height={height}
+        rx={height * 0.22}
+        fill="#1e222a"
+        stroke="#818cf8"
+        strokeWidth={fontSize * 0.06}
+      />
+      <text
+        x={cx}
+        y={cy - fontSize * 0.45}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#f8fafc"
+        fontSize={fontSize}
+        fontWeight="700"
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      >
+        {primary}
+      </text>
+      <text
+        x={cx}
+        y={cy + fontSize * 0.55}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#cbd5e1"
+        fontSize={fontSize * 0.78}
+        fontWeight="500"
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      >
+        {secondary}
+      </text>
+    </g>
+  )
+}
+
 export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
-  const { topDistance, minSafeY, paperWidth, paperHeight, wallLeftFromLeftNailMm, wallTopBelowNailsMm, paper } = layout
-  const padX = Math.max(40, topDistance * 0.08)
-  const padTop = 36
+  const {
+    topDistance,
+    minSafeY,
+    paperWidth,
+    paperHeight,
+    wallLeftFromLeftNailMm,
+    wallRightFromRightNailMm,
+    wallTopBelowNailsMm,
+    paper,
+  } = layout
+  const padX = Math.max(150, topDistance * 0.16)
+  const padTop = Math.max(105, topDistance * 0.095)
+  const padBottom = Math.max(70, topDistance * 0.06)
   const totalW = topDistance + padX * 2
-  const totalH = wallTopBelowNailsMm + paperHeight + 70
+  const totalH = padTop + wallTopBelowNailsMm + paperHeight + padBottom
+
   const nailL = padX
   const nailR = padX + topDistance
+  const centerX = padX + topDistance / 2
   const paperX = padX + wallLeftFromLeftNailMm
   const paperY = padTop + wallTopBelowNailsMm
-  const safeLeftX = padX + layout.minSafeX
-  const safeRightX = padX + layout.minSafeX + layout.safeWidth
+  const paperRight = paperX + paperWidth
   const canvasX = padX + layout.minSafeX + layout.canvasLeft
   const canvasY = padTop + minSafeY + layout.canvasTop
+
+  // Scale strokes and typography relative to viewBox so labels stay large and legible on any wall size.
+  const unit = Math.max(totalW, totalH)
+  const stroke = unit * 0.0028
+  const arrow = unit * 0.012
+  const fs = unit * 0.032
+  const badgeW = fs * 5.1
+  const badgeH = fs * 2.55
+
+  const fmtIn = (mm: number) => `${(mm / MM_PER_INCH).toFixed(1)}"`
+  const fmtMm = (mm: number) => `${Math.round(mm)} mm`
+
+  const sideDimY = paperY + paperHeight * 0.36
+  const showSideDims = wallLeftFromLeftNailMm > 10
+  // Keep side badges clear of the paper edges even on wide sheets.
+  const leftBadgeX = Math.min((nailL + paperX) / 2, paperX - badgeW / 2 - unit * 0.015)
+  const rightBadgeX = Math.max((paperRight + nailR) / 2, paperRight + badgeW / 2 + unit * 0.015)
+  const topDropMidY = (padTop + paperY) / 2
+  const topBadgeX = centerX + badgeW / 2 + unit * 0.022
 
   return (
     <svg
       viewBox={`0 0 ${totalW} ${totalH}`}
-      className="w-full max-h-48 rounded-control border border-line bg-well/60"
+      className="w-full max-h-72 rounded-control border border-line bg-well/60"
       role="img"
-      aria-label="Paper placement diagram relative to the two wall nails"
+      aria-label="Paper placement diagram with measurements from the two wall nails"
     >
-      {/* Nail line */}
-      <line x1={nailL} y1={padTop} x2={nailR} y2={padTop} stroke="currentColor" strokeOpacity="0.25" strokeWidth={3} strokeDasharray="8 8" />
-      {/* Safe width guides */}
-      <line x1={safeLeftX} y1={padTop} x2={safeLeftX} y2={totalH - 16} stroke="currentColor" strokeOpacity="0.12" strokeWidth={2} />
-      <line x1={safeRightX} y1={padTop} x2={safeRightX} y2={totalH - 16} stroke="currentColor" strokeOpacity="0.12" strokeWidth={2} />
-      {/* Nails */}
-      <circle cx={nailL} cy={padTop} r={10} fill="currentColor" fillOpacity="0.7" />
-      <circle cx={nailR} cy={padTop} r={10} fill="currentColor" fillOpacity="0.7" />
+      {/* Top nail-to-nail dashed line */}
+      <line
+        x1={nailL}
+        y1={padTop}
+        x2={nailR}
+        y2={padTop}
+        stroke="#94a3b8"
+        strokeOpacity="0.55"
+        strokeWidth={stroke}
+        strokeDasharray={`${stroke * 3} ${stroke * 3}`}
+      />
+      {/* Vertical plumb lines straight down from each nail */}
+      <line
+        x1={nailL}
+        y1={padTop}
+        x2={nailL}
+        y2={paperY + paperHeight}
+        stroke="#94a3b8"
+        strokeOpacity="0.32"
+        strokeWidth={stroke * 0.8}
+        strokeDasharray={`${stroke * 2.5} ${stroke * 2.5}`}
+      />
+      <line
+        x1={nailR}
+        y1={padTop}
+        x2={nailR}
+        y2={paperY + paperHeight}
+        stroke="#94a3b8"
+        strokeOpacity="0.32"
+        strokeWidth={stroke * 0.8}
+        strokeDasharray={`${stroke * 2.5} ${stroke * 2.5}`}
+      />
+
+      {/* Nails + labels */}
+      <circle cx={nailL} cy={padTop} r={stroke * 3.2} fill="#e2e8f0" />
+      <circle cx={nailR} cy={padTop} r={stroke * 3.2} fill="#e2e8f0" />
+      <text
+        x={nailL}
+        y={padTop - fs * 0.85}
+        textAnchor="middle"
+        fill="#cbd5e1"
+        fontSize={fs * 0.78}
+        fontWeight="600"
+      >
+        Left nail
+      </text>
+      <text
+        x={nailR}
+        y={padTop - fs * 0.85}
+        textAnchor="middle"
+        fill="#cbd5e1"
+        fontSize={fs * 0.78}
+        fontWeight="600"
+      >
+        Right nail
+      </text>
+      <text
+        x={centerX}
+        y={padTop - fs * 0.85}
+        textAnchor="middle"
+        fill="#94a3b8"
+        fontSize={fs * 0.76}
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      >
+        {fmtIn(topDistance)} ({fmtMm(topDistance)})
+      </text>
+
       {/* Paper sheet */}
       <rect
         x={paperX}
@@ -59,9 +206,9 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
         width={paperWidth}
         height={paperHeight}
         fill="#ffffff"
-        fillOpacity="0.92"
-        stroke="#6366f1"
-        strokeWidth={4}
+        fillOpacity="0.95"
+        stroke="#818cf8"
+        strokeWidth={stroke * 1.4}
       />
       {/* Printable canvas inside margin */}
       {paper.marginMm > 0 && (
@@ -72,20 +219,85 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
           height={layout.canvasHeight}
           fill="none"
           stroke="#6366f1"
-          strokeOpacity="0.55"
-          strokeWidth={3}
-          strokeDasharray="10 8"
+          strokeOpacity="0.6"
+          strokeWidth={stroke}
+          strokeDasharray={`${stroke * 3} ${stroke * 2.5}`}
         />
       )}
-      {/* Vertical drop indicator */}
-      <line
-        x1={padX + topDistance / 2}
-        y1={padTop}
-        x2={padX + topDistance / 2}
-        y2={paperY}
-        stroke="#6366f1"
-        strokeWidth={3}
+
+      {/* Paper size label inside the sheet */}
+      <text
+        x={centerX}
+        y={paperY + paperHeight * 0.48}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#1e293b"
+        fontSize={fs * 0.95}
+        fontWeight="700"
+        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+      >
+        {formatPaperSize(paper)}
+      </text>
+      <text
+        x={centerX}
+        y={paperY + paperHeight * 0.48 + fs * 1.15}
+        textAnchor="middle"
+        dominantBaseline="central"
+        fill="#475569"
+        fontSize={fs * 0.72}
+      >
+        Paper
+      </text>
+
+      {/* Top vertical drop dimension (nail line -> top edge of paper) */}
+      <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">
+        <line x1={centerX} y1={padTop + stroke * 2} x2={centerX} y2={paperY - stroke * 2} />
+        <polyline points={`${centerX - arrow * 0.7},${padTop + arrow} ${centerX},${padTop + stroke * 2} ${centerX + arrow * 0.7},${padTop + arrow}`} />
+        <polyline points={`${centerX - arrow * 0.7},${paperY - arrow} ${centerX},${paperY - stroke * 2} ${centerX + arrow * 0.7},${paperY - arrow}`} />
+      </g>
+      <DimBadge
+        cx={topBadgeX}
+        cy={topDropMidY}
+        primary={fmtIn(wallTopBelowNailsMm)}
+        secondary={fmtMm(wallTopBelowNailsMm)}
+        fontSize={fs}
+        width={badgeW}
+        height={badgeH}
       />
+
+      {/* Left & right horizontal distance dimensions (nail plumb lines -> paper edges) */}
+      {showSideDims && (
+        <>
+          <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">
+            {/* Left arrow */}
+            <line x1={nailL + stroke * 2} y1={sideDimY} x2={paperX - stroke * 2} y2={sideDimY} />
+            <polyline points={`${nailL + arrow},${sideDimY - arrow * 0.7} ${nailL + stroke * 2},${sideDimY} ${nailL + arrow},${sideDimY + arrow * 0.7}`} />
+            <polyline points={`${paperX - arrow},${sideDimY - arrow * 0.7} ${paperX - stroke * 2},${sideDimY} ${paperX - arrow},${sideDimY + arrow * 0.7}`} />
+            {/* Right arrow */}
+            <line x1={paperRight + stroke * 2} y1={sideDimY} x2={nailR - stroke * 2} y2={sideDimY} />
+            <polyline points={`${paperRight + arrow},${sideDimY - arrow * 0.7} ${paperRight + stroke * 2},${sideDimY} ${paperRight + arrow},${sideDimY + arrow * 0.7}`} />
+            <polyline points={`${nailR - arrow},${sideDimY - arrow * 0.7} ${nailR - stroke * 2},${sideDimY} ${nailR - arrow},${sideDimY + arrow * 0.7}`} />
+          </g>
+          <DimBadge
+            cx={leftBadgeX}
+            cy={sideDimY - badgeH * 0.72}
+            primary={fmtIn(wallLeftFromLeftNailMm)}
+            secondary={fmtMm(wallLeftFromLeftNailMm)}
+            fontSize={fs}
+            width={badgeW}
+            height={badgeH}
+          />
+          <DimBadge
+            cx={rightBadgeX}
+            cy={sideDimY - badgeH * 0.72}
+            primary={fmtIn(wallRightFromRightNailMm)}
+            secondary={fmtMm(wallRightFromRightNailMm)}
+            fontSize={fs}
+            width={badgeW}
+            height={badgeH}
+          />
+        </>
+      )}
     </svg>
   )
 }
