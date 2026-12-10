@@ -62,6 +62,7 @@ export type DrawingCorner = 'tl' | 'tr' | 'bl' | 'br'
 export type UiPhase =
   | 'loading'
   | Phase
+  | 'DrawingSurface'
   | 'InputSelect'
   | 'PaperValidate'
   | 'LibraryEntry'

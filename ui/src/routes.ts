@@ -3,6 +3,7 @@ import type { Phase, UiPhase } from './types'
 // One route per screen. The board's phase decides which step the UI may show.
 export const ROUTES: Record<Exclude<UiPhase, 'loading'>, string> = {
   SetTopDistance: '/distance',
+  DrawingSurface: '/surface',
   RetractBelts: '/belts',
   ExtendToHome: '/home',
   InputSelect: '/drawing',
@@ -18,10 +19,11 @@ export const ROUTES: Record<Exclude<UiPhase, 'loading'>, string> = {
   DrawingBegan: '/draw/started',
 }
 
-export type StepKey = 'distance' | 'belts' | 'home' | 'drawing' | 'pen' | 'draw'
+export type StepKey = 'distance' | 'surface' | 'belts' | 'home' | 'drawing' | 'pen' | 'draw'
 
 export const STEPS: { key: StepKey; name: string }[] = [
   { key: 'distance', name: 'Distance' },
+  { key: 'surface', name: 'Surface' },
   { key: 'belts', name: 'Belts' },
   { key: 'home', name: 'Home' },
   { key: 'drawing', name: 'Drawing' },
@@ -33,6 +35,8 @@ export function stepOf(phase: UiPhase): StepKey | null {
   switch (phase) {
     case 'SetTopDistance':
       return 'distance'
+    case 'DrawingSurface':
+      return 'surface'
     case 'RetractBelts':
       return 'belts'
     case 'ExtendToHome':

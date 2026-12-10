@@ -34,6 +34,7 @@ import {
 import { LoadingScreen } from './screens/LoadingScreen'
 import { RetractBeltsScreen } from './screens/RetractBeltsScreen'
 import { SetTopDistanceScreen } from './screens/SetTopDistanceScreen'
+import { DrawingSurfaceScreen } from './screens/DrawingSurfaceScreen'
 import { ExtendToHomeScreen } from './screens/ExtendToHomeScreen'
 import { PenCalibrationScreen } from './screens/PenCalibrationScreen'
 import { PenInsertScreen } from './screens/PenInsertScreen'
@@ -118,6 +119,8 @@ export default function App() {
     const entry = entryPhase(flowPhase(backendState), backendState.drawing)
     // While Mural draws, no other screen of the step can do anything.
     if (backendState.drawing) return entry
+    // The surface step is a page-only screen: the board is already at the belts step.
+    if (requested === 'DrawingSurface' && entry === 'RetractBelts') return requested
     if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
     return requested
   }
@@ -182,9 +185,7 @@ export default function App() {
       .then((places) => {
         if (cancelled) return
         const match = currentPlace(places, activeTopDistance)
-        if (match && match.paper !== undefined) {
-          setPaper(match.paper ?? null)
-        }
+        if (match) setPaper(match.paper ?? null)
       })
       .catch(() => {})
     return () => {
@@ -372,8 +373,19 @@ export default function App() {
     setQuickDrawEntry(null)
   }
 
+  // The distance is set, and the board goes to the belts step. The page shows the surface step first.
+  function handleDistanceSet(s: BackendState) {
+    handleStateUpdate(s)
+    if (flowPhase(s) === 'RetractBelts') setUiPhase('DrawingSurface')
+  }
+
   // Going back to Distance or Belts makes the board forget its homing, so ask first.
   async function handleGoBack(target: StepKey) {
+    // Only the belts step goes back to the surface step, and the board stays where it is.
+    if (target === 'surface') {
+      setUiPhase('DrawingSurface')
+      return
+    }
     if ((target === 'distance' || target === 'belts') && backendState?.homed) {
       const what = target === 'distance' ? 'Go back to Distance?' : 'Go back to Belts?'
       if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
@@ -595,8 +607,19 @@ export default function App() {
         <SetTopDistanceScreen
           savedTopDistance={backendState?.savedTopDistance}
           onDistanceChange={setDraftDistance}
-          onPaperChange={setPaper}
-          onDone={handleStateUpdate}
+          onDone={handleDistanceSet}
+        />
+      )
+      break
+    case 'DrawingSurface':
+      currentScreen = (
+        <DrawingSurfaceScreen
+          paper={paper}
+          onPaperChange={handlePaperChange}
+          topDistance={activeTopDistance}
+          safeXFraction={backendState?.safeXFraction}
+          safeYFraction={backendState?.safeYFraction}
+          onDone={() => setUiPhase('RetractBelts')}
         />
       )
       break

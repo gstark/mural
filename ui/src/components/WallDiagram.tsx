@@ -25,7 +25,7 @@ function nailSpread(distance: number | null) {
 }
 
 function muralY(step: StepKey) {
-  return step === 'distance' || step === 'belts' ? MURAL_HIGH : MURAL_HOME
+  return step === 'distance' || step === 'surface' || step === 'belts' ? MURAL_HIGH : MURAL_HOME
 }
 
 const prefersReducedMotion = () =>

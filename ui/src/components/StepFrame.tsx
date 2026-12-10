@@ -10,10 +10,12 @@ interface Props {
   children: ReactNode
 }
 
-/** Earlier steps the board can return to. Homing always follows the belts step, so Home is not one. */
+/** Earlier steps the board can return to. Homing always follows the belts step, so Home is not one.
+ *  Surface is a page-only step: only Belts goes back to it. Later, the Drawing step changes the surface. */
 export function canGoBack(target: StepKey, current: StepKey): boolean {
   const t = STEPS.findIndex((s) => s.key === target)
   const c = STEPS.findIndex((s) => s.key === current)
+  if (target === 'surface') return current === 'belts'
   return t < c && target !== 'home'
 }
 
@@ -27,7 +29,7 @@ export function StepFrame({ step, distance, onGoBack, children }: Props) {
       </div>
 
       <nav aria-label="Setup steps" className="space-y-1">
-        <ol className="grid grid-cols-6 gap-1.5">
+        <ol className="grid grid-cols-7 gap-1.5">
           {STEPS.map((s, i) => {
             const back = onGoBack && canGoBack(s.key, step)
             const hint =
@@ -36,7 +38,9 @@ export function StepFrame({ step, distance, onGoBack, children }: Props) {
                 : back
                   ? `Back to ${s.name}`
                   : i < index
-                    ? `${s.name}: done. To home again, go back to Belts`
+                    ? s.key === 'surface'
+                      ? `${s.name}: done. Change it on the Drawing step`
+                      : `${s.name}: done. To home again, go back to Belts`
                     : s.name
             const bar = (
               <span
