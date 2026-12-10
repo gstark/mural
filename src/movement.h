@@ -28,7 +28,10 @@ constexpr double midPulleyToWall = 49.0;    // (Height) distance from mid of pul
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
 #endif
 constexpr float beltPulseMM = 5.0;          // One "pulse" on the Retract Belts screen.
-constexpr float homedStepOffsetMM = 40.0;   // Length of fully retracted belt hitting stop screw. [mm]
+// Length of fully retracted belt hitting stop screw. [mm] Measured 2026-12-10 on the moved homing
+// ears: 49 mm from where the belt leaves the pulley to the far inner edge of the loop on the thumb
+// screw head (upstream: 40). Minus 0.7 mm, the nail radius: on the wall the nail centre is the anchor.
+constexpr float homedStepOffsetMM = 48.3;
 const int HOME_Y_OFFSET_MM = MuralKinematics::HOME_Y_OFFSET_MM; // Y coordinate of mural home position in image coordinate system [mm].
 constexpr double safeYFraction = MuralKinematics::safeYFraction;
 constexpr double safeXFraction = MuralKinematics::safeXFraction;
