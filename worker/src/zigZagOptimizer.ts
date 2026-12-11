@@ -72,8 +72,8 @@ export interface OptimizeZigZagOptions {
     penSpec?: Partial<PenSpec> | null;
     penWidthMm: number;
     machine: MachineTimingConfig;
-    /** Drawing time limit in seconds */
-    timeLimitSec: number;
+    /** Drawing time limit in seconds, or null for unlimited time. */
+    timeLimitSec: number | null;
     /** Maximum command payload in bytes (default ~2.45 MB for ESP32) */
     maxBytes: number;
     /** Viewing distance in meters (defaults to canvas-diagonal-scaled distance) */
@@ -227,8 +227,11 @@ export function optimizeRasterZigZag(
     // via paperOffsetX/paperOffsetY so optimizer and renderer enforce the exact same byte budget.
     const effectiveMaxBytes = maxBytes;
 
+    const hasTimeLimit = timeLimitSec !== null && timeLimitSec !== undefined && Number.isFinite(timeLimitSec) && timeLimitSec > 0;
+    const effectiveTimeLimitSec = hasTimeLimit ? timeLimitSec : Infinity;
+
     const fitsBudget = (ev: OptimizeCandidateEval, margin = 1.0) =>
-        ev.seconds <= timeLimitSec * margin && ev.commandBytes <= effectiveMaxBytes;
+        (!hasTimeLimit || ev.seconds <= effectiveTimeLimitSec * margin) && ev.commandBytes <= effectiveMaxBytes;
 
     const bestFeasible = (): OptimizeCandidateEval | null => {
         let best: OptimizeCandidateEval | null = null;
@@ -369,8 +372,8 @@ export function optimizeRasterZigZag(
 
     // Pick best spacing that fits (or is close to fitting) budget, then test neighbor spacings.
     const rankCandidate = (ev: OptimizeCandidateEval) => {
-        const timePenalty = ev.seconds > timeLimitSec
-            ? 0.4 * ((ev.seconds - timeLimitSec) / Math.max(1, timeLimitSec))
+        const timePenalty = hasTimeLimit && ev.seconds > effectiveTimeLimitSec
+            ? 0.4 * ((ev.seconds - effectiveTimeLimitSec) / Math.max(1, effectiveTimeLimitSec))
             : 0;
         const bytePenalty = ev.commandBytes > effectiveMaxBytes
             ? 0.5 * ((ev.commandBytes - effectiveMaxBytes) / Math.max(1, effectiveMaxBytes))
@@ -493,8 +496,8 @@ export function optimizeRasterZigZag(
         let curBytes = anchor.commandBytes;
 
         for (let attempt = 0; attempt < 5; attempt++) {
-            if (curSec <= timeLimitSec && curBytes <= effectiveMaxBytes) break;
-            const timeRatio = curSec / Math.max(1, timeLimitSec);
+            if ((!hasTimeLimit || curSec <= effectiveTimeLimitSec) && curBytes <= effectiveMaxBytes) break;
+            const timeRatio = hasTimeLimit ? curSec / Math.max(1, effectiveTimeLimitSec) : 0;
             const byteRatio = curBytes / Math.max(1, effectiveMaxBytes);
             const neededFactor = Math.max(timeRatio, byteRatio, 1.15);
 
@@ -591,6 +594,9 @@ export function optimizeRasterZigZag(
             });
         }
         const midTime = (fastest.seconds + highestQ.seconds) * 0.5;
+        const midScale = hasTimeLimit
+            ? Math.max(1, effectiveTimeLimitSec)
+            : Math.max(1, highestQ.seconds - fastest.seconds);
         const balanced = verifiedFeasible
             .filter((ev) =>
                 paramKey(ev.params) !== paramKey(fastest.params) &&
@@ -599,8 +605,8 @@ export function optimizeRasterZigZag(
                 ev.seconds > fastest.seconds * 1.05,
             )
             .sort((a, b) =>
-                (a.score.total + 0.05 * Math.abs(a.seconds - midTime) / Math.max(1, timeLimitSec)) -
-                (b.score.total + 0.05 * Math.abs(b.seconds - midTime) / Math.max(1, timeLimitSec)),
+                (a.score.total + 0.05 * Math.abs(a.seconds - midTime) / midScale) -
+                (b.score.total + 0.05 * Math.abs(b.seconds - midTime) / midScale),
             )[0];
         if (balanced) {
             alternatives.push({
@@ -625,7 +631,7 @@ export function optimizeRasterZigZag(
         generated: winner.generated!,
         score: winner.score,
         seconds: winner.seconds,
-        withinTimeLimit: winner.seconds <= timeLimitSec,
+        withinTimeLimit: !hasTimeLimit || winner.seconds <= effectiveTimeLimitSec,
         withinByteLimit: winner.commandBytes <= effectiveMaxBytes,
         limitedByBudget,
         evaluations: allEvals.length,

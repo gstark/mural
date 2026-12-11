@@ -116,7 +116,8 @@ export namespace RequestTypes {
         penWidthMm: number,
         penSpec?: Partial<PenSpec>,
         machine: MachineTimingConfig,
-        timeLimitSec: number,
+        /** Drawing time limit in seconds, or null for unlimited time. */
+        timeLimitSec: number | null,
         maxBytes: number,
         viewingDistanceM?: number,
         lockedParams?: Partial<OptimizedZigZagParams>,
@@ -169,5 +170,33 @@ export namespace RequestTypes {
         /** 0..255, matches the engine's internal raw scale */
         whiteCutoff: number,
         invert: boolean,
+    }
+
+    export type RenderCopperplateFlowRequest = {
+        type: 'renderCopperplateFlow',
+        imageData: ImageData,
+        widthMm: number,
+        heightMm: number,
+        homeX: number,
+        homeY: number,
+        brightness: number,
+        contrast: number,
+        blackPoint: number,
+        whitePoint: number,
+        gamma: number,
+        detailBoost: number,
+        densityScale: number,
+        flowSmoothness: number,
+        backgroundAngleDeg: number,
+        protectHighlights: boolean,
+        plateBorder: boolean,
+        penWidthMm: number,
+        penSpec?: Partial<PenSpec>,
+        maxBytes?: number,
+        skipSvgJson?: boolean,
+        imageLeft: number,
+        imageTop: number,
+        imageRight: number,
+        imageBottom: number,
     }
 }

@@ -128,6 +128,7 @@ export function listenForRendererResult(
 import { pathTracingRenderer } from './pathTracing'
 import { outlineTraceRenderer } from './outlineTrace'
 import { rasterZigZagRenderer } from './rasterZigZag'
+import { copperplateFlowRenderer } from './copperplateFlow'
 import { finiteCurveRenderer } from './finiteCurve'
 import { spiralRenderer, hatchRenderer, edgesRenderer, contoursRenderer } from './rasterStyles'
 
@@ -135,6 +136,7 @@ export const RENDERERS: RendererDefinition[] = [
   pathTracingRenderer,
   outlineTraceRenderer,
   rasterZigZagRenderer,
+  copperplateFlowRenderer,
   finiteCurveRenderer,
   spiralRenderer,
   hatchRenderer,

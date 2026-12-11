@@ -240,6 +240,20 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
+  const [timeLimitMin, setTimeLimitMin] = useState<number>(() => {
+    const raw = localStorage.getItem('muralTimeLimitMin')
+    const parsed = raw ? parseInt(raw, 10) : 60
+    return Number.isFinite(parsed) && parsed >= 10 && parsed <= 240 ? parsed : 60
+  })
+  const [unlimitedTime, setUnlimitedTime] = useState<boolean>(
+    () => localStorage.getItem('muralTimeLimitUnlimited') === 'true',
+  )
+  useEffect(() => {
+    localStorage.setItem('muralTimeLimitMin', String(timeLimitMin))
+  }, [timeLimitMin])
+  useEffect(() => {
+    localStorage.setItem('muralTimeLimitUnlimited', String(unlimitedTime))
+  }, [unlimitedTime])
   const [lockedIds, setLockedIds] = useState<Set<string>>(() => {
     if (renderer.id !== 'rasterZigZag') return new Set()
     try {
@@ -738,6 +752,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           topDistance={topDist}
           paperLayout={paperLayout}
           drawSpeed={drawSpeed}
+          timeLimitMin={unlimitedTime ? null : timeLimitMin}
           lockedIds={lockedIds}
           disabled={busy}
           onRunning={setOptimizing}
@@ -780,6 +795,43 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         </div>
 
         <div className="space-y-4">
+          {renderer.id === 'rasterZigZag' && imageState && topDist && (
+            <div className="space-y-1">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="optimizerTimeLimit" className="text-sm text-muted">
+                  Optimizer time limit (min)
+                </label>
+                <div className="flex items-center gap-3">
+                  <label className="flex items-center gap-1.5 text-xs text-muted hover:text-ink cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={unlimitedTime}
+                      onChange={(e) => setUnlimitedTime(e.target.checked)}
+                      className="w-3.5 h-3.5 rounded accent-marker shrink-0"
+                    />
+                    <span>Unlimited</span>
+                  </label>
+                  <span className="text-sm font-semibold text-ink min-w-[4.5rem] text-right">
+                    {unlimitedTime ? 'Unlimited' : `${timeLimitMin} min`}
+                  </span>
+                </div>
+              </div>
+              <input
+                id="optimizerTimeLimit"
+                type="range"
+                min={10}
+                max={240}
+                step={10}
+                value={timeLimitMin}
+                disabled={unlimitedTime}
+                onChange={(e) => setTimeLimitMin(Number(e.target.value))}
+                className={`w-full h-2 sm:h-3 2xl:h-4 rounded-full accent-marker ${
+                  unlimitedTime ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                }`}
+              />
+            </div>
+          )}
+
           {renderer.params.map((param, idx) => {
             const lockOptions = renderer.id === 'rasterZigZag'
               ? { lockedIds, onToggleLock: handleToggleLock }

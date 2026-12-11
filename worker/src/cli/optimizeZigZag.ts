@@ -146,7 +146,11 @@ export function runCli(argv: string[] = process.argv.slice(2)) {
     const drawSpeed = parsePosNumber(args.speed, 2000, 'speed');
     const homeX = parseFiniteNumber(args['home-x'], widthMm / 2, 'home-x');
     const homeY = parseFiniteNumber(args['home-y'], 350, 'home-y');
-    const timeLimitSec = parsePosNumber(args['time-limit-min'], 60, 'time-limit-min') * 60;
+    const rawTimeLimit = args['time-limit-min'];
+    const timeLimitSec =
+        rawTimeLimit !== undefined && (rawTimeLimit.toLowerCase() === 'unlimited' || rawTimeLimit === '0')
+            ? null
+            : parsePosNumber(rawTimeLimit, 60, 'time-limit-min') * 60;
     const maxBytes = parsePosNumber(args['max-kb'], 2400, 'max-kb') * 1024;
     const viewingDistanceM = args['distance-m'] !== undefined
         ? parsePosNumber(args['distance-m'], defaultViewingDistanceM(widthMm, heightMm), 'distance-m')

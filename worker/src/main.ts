@@ -6,6 +6,7 @@ import { optimizeRasterZigZag } from './zigZagOptimizer';
 import { ParsedCommandStrokes, parseCommandStrokes, renderCommandPreview } from './commandRasterizer';
 import { resolvePenPhysics } from './penModel';
 import { renderFiniteCurve, FINITE_CURVE_STEPS } from './finiteCurve';
+import { renderCopperplateFlow, COPPERPLATE_STEPS } from './copperplateFlow';
 import { RASTER_STYLE_STEPS, renderRasterStyle } from './rasterStyles';
 import { svgSteps } from "./toCommands";
 import { RESULT_STEP } from "./toSvgJson";
@@ -50,6 +51,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
         runCommandPreview(e.data);
     } else if (isRenderFiniteCurveRequest(e.data)) {
         await renderFiniteCurveRequest(e.data);
+    } else if (isRenderCopperplateFlowRequest(e.data)) {
+        renderCopperplateFlowRequest(e.data);
     } else if (isRenderRasterStyleRequest(e.data)) {
         postResult(renderRasterStyle(e.data, progressReporter(RASTER_STYLE_STEPS)));
     } else {
@@ -230,6 +233,10 @@ async function renderFiniteCurveRequest(request: RequestTypes.RenderFiniteCurveR
     postResult(await renderFiniteCurve(request, progressReporter(FINITE_CURVE_STEPS)));
 }
 
+function renderCopperplateFlowRequest(request: RequestTypes.RenderCopperplateFlowRequest) {
+    postResult(renderCopperplateFlow(request, progressReporter(COPPERPLATE_STEPS)));
+}
+
 function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
     return typeof obj === 'object' && obj !== null
         && obj.type === 'vectorize'
@@ -269,7 +276,7 @@ function isOptimizeRasterZigZagRequest(obj: any): obj is RequestTypes.OptimizeRa
         && typeof obj.homeX === 'number' && Number.isFinite(obj.homeX)
         && typeof obj.homeY === 'number' && Number.isFinite(obj.homeY)
         && typeof obj.penWidthMm === 'number' && Number.isFinite(obj.penWidthMm) && obj.penWidthMm > 0
-        && typeof obj.timeLimitSec === 'number' && Number.isFinite(obj.timeLimitSec) && obj.timeLimitSec > 0
+        && (obj.timeLimitSec === null || (typeof obj.timeLimitSec === 'number' && Number.isFinite(obj.timeLimitSec) && obj.timeLimitSec > 0))
         && typeof obj.maxBytes === 'number' && Number.isFinite(obj.maxBytes) && obj.maxBytes > 0
         && typeof obj.imageLeft === 'number' && Number.isFinite(obj.imageLeft)
         && typeof obj.imageTop === 'number' && Number.isFinite(obj.imageTop)
@@ -301,6 +308,30 @@ function isRenderFiniteCurveRequest(obj: any): obj is RequestTypes.RenderFiniteC
         && typeof obj.contrast === 'number'
         && typeof obj.whiteCutoff === 'number'
         && typeof obj.invert === 'boolean';
+}
+
+function isRenderCopperplateFlowRequest(obj: any): obj is RequestTypes.RenderCopperplateFlowRequest {
+    return typeof obj === 'object' && obj !== null && obj.type === 'renderCopperplateFlow'
+        && typeof obj.widthMm === 'number' && obj.widthMm > 0
+        && typeof obj.heightMm === 'number' && obj.heightMm > 0
+        && typeof obj.homeX === 'number'
+        && typeof obj.homeY === 'number'
+        && typeof obj.brightness === 'number'
+        && typeof obj.contrast === 'number'
+        && typeof obj.blackPoint === 'number'
+        && typeof obj.whitePoint === 'number'
+        && typeof obj.gamma === 'number'
+        && typeof obj.detailBoost === 'number'
+        && typeof obj.densityScale === 'number'
+        && typeof obj.flowSmoothness === 'number'
+        && typeof obj.backgroundAngleDeg === 'number'
+        && typeof obj.protectHighlights === 'boolean'
+        && typeof obj.plateBorder === 'boolean'
+        && typeof obj.penWidthMm === 'number' && obj.penWidthMm > 0
+        && typeof obj.imageLeft === 'number'
+        && typeof obj.imageTop === 'number'
+        && typeof obj.imageRight === 'number'
+        && typeof obj.imageBottom === 'number';
 }
 
 const RASTER_STYLES = ['spiral', 'hatch', 'edges', 'contours'];

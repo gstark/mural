@@ -1042,6 +1042,27 @@ describe('optimizeRasterZigZag & timing', () => {
       }
     }
   })
+
+  it('supports unlimited time (timeLimitSec: null) while still enforcing byte budget', () => {
+    const img = makeImage(120, 120, (x, y) => Math.round(30 + ((x + y) / 240) * 180))
+    const res = optimizeRasterZigZag({
+      imageData: img,
+      widthMm: 220,
+      heightMm: 220,
+      homeX: 110,
+      homeY: 350,
+      bounds: { left: 0, top: 0, right: 220, bottom: 220 },
+      penSpec: { style: 'fine', tipWidthMm: 0.5, surface: 'paper' },
+      penWidthMm: 0.5,
+      machine: { topDistance: 1000, drawSpeed: 2000, pusherPen: true },
+      timeLimitSec: null,
+      maxBytes: 2_000_000,
+    })
+    expect(res.withinTimeLimit).toBe(true)
+    expect(res.withinByteLimit).toBe(true)
+    expect(res.seconds).toBeGreaterThan(0)
+    expect(res.score.total).toBeLessThan(0.25)
+  })
 })
 
 describe('pngCodec', () => {

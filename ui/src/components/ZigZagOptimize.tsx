@@ -9,7 +9,6 @@ import { formatPenSpec } from '../penWidth'
 import type { PaperLayout } from '../paper'
 import { showAlert } from './AlertModal'
 import { Button } from './Button'
-import { Slider } from './Slider'
 
 interface OptimizeProgressPayload {
   stage: string
@@ -55,6 +54,8 @@ interface Props {
   paperLayout?: PaperLayout | null
   /** Steps/s of the Draw step. */
   drawSpeed: number
+  /** Time limit in minutes, or null for unlimited time. */
+  timeLimitMin: number | null
   /** Parameter IDs locked by the user so the optimizer keeps their current values. */
   lockedIds?: ReadonlySet<string>
   disabled: boolean
@@ -103,8 +104,7 @@ export function buildLockedZigZagParams(
 }
 
 /** In-worker full-parameter perceptual optimizer for Raster Zig-Zag. */
-export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, lockedIds, disabled, onRunning, onFound }: Props) {
-  const [limitMin, setLimitMin] = useState(() => parseInt(localStorage.getItem('muralTimeLimitMin') ?? '60', 10) || 60)
+export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, timeLimitMin, lockedIds, disabled, onRunning, onFound }: Props) {
   const [progress, setProgress] = useState<OptimizeProgressPayload | null>(null)
   const [note, setNote] = useState<string | null>(null)
   const [lastScore, setLastScore] = useState<PrintScoreBreakdown | null>(null)
@@ -112,10 +112,6 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
   const workerRef = useRef<Worker | null>(null)
   const runIdRef = useRef(0)
   const cancelRejectRef = useRef<(() => void) | null>(null)
-
-  useEffect(() => {
-    localStorage.setItem('muralTimeLimitMin', String(limitMin))
-  }, [limitMin])
 
   const penSpecKey = `${penSpec.style}|${penSpec.tipWidthMm}|${penSpec.minorWidthMm ?? ''}|${penSpec.nibAngleDeg ?? ''}|${penSpec.surface}`
 
@@ -221,7 +217,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
                   }
                 : {}),
             },
-            timeLimitSec: limitMin * 60,
+            timeLimitSec: timeLimitMin === null ? null : timeLimitMin * 60,
             maxBytes,
             lockedParams: buildLockedZigZagParams(params, lockedIds),
             imageLeft,
@@ -250,7 +246,11 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
       setNote(
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${formatPenSpec(penSpec)} (${payload.evaluations} tries): spacing ${p.lineSpacing} mm, ${p.modulation}, angle ${p.angle}°, ~${formatDuration(payload.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(payload.score.total)}.` +
-              (payload.limitedByBudget ? ' Longer time limit would allow finer detail.' : '')
+              (payload.limitedByBudget
+                ? timeLimitMin === null
+                  ? ' Device storage limit prevented finer detail.'
+                  : ' Longer time limit would allow finer detail.'
+                : '')
           : `Closest fit for ${formatPenSpec(penSpec)}: ~${formatDuration(payload.seconds)}, ${kb} KB (estimated minimum for this pen & canvas is ~${formatDuration(payload.estimatedMinPossibleSec)}).`,
       )
 
@@ -289,15 +289,6 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
 
   return (
     <div className="space-y-3 border-t border-line pt-3">
-      <Slider
-        label="Time limit (min)"
-        min={10}
-        max={240}
-        step={10}
-        value={limitMin}
-        onChange={setLimitMin}
-        disabled={progress !== null}
-      />
       <div className="flex items-center gap-2">
         {progress === null ? (
           <Button variant="secondary" onClick={() => void optimize()} disabled={disabled}>
@@ -319,7 +310,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
               ? ` — best so far: ~${formatDuration(progress.best.seconds)}, spacing ${progress.best.lineSpacing} mm, error ${pct(progress.best.toneError)}.`
               : '…')
           : note ??
-            `Automatically tunes spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts for your ${formatPenSpec(penSpec)} within ${limitMin} min and device storage.`}
+            `Automatically tunes spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts for your ${formatPenSpec(penSpec)} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${timeLimitMin} min and device storage`}.`}
       </p>
 
       {lastScore && progress === null && (

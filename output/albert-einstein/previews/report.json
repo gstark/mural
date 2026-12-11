@@ -1,0 +1,31 @@
+{
+  "penSpec": {
+    "style": "marker",
+    "tipWidthMm": 1.5,
+    "surface": "paper"
+  },
+  "effectiveWidthMm": 1.93,
+  "widthMm": 528.8,
+  "heightMm": 675.3,
+  "viewingDistanceM": 1,
+  "seconds": 10545.9,
+  "minutes": 175.8,
+  "totalDistanceMm": 203833.2,
+  "drawDistanceMm": 190490.1,
+  "travelRatio": 0.935,
+  "penLifts": 1798,
+  "segments": 14548,
+  "commandLines": 19946,
+  "commandKb": 191.5,
+  "score": {
+    "total": 0.21118206194479605,
+    "toneFar": 0.0919728221962297,
+    "toneNear": 0.1222397403624251,
+    "ssim": 0.47474864814516127,
+    "stripe": 0.19131180373496245,
+    "highlight": 0,
+    "soak": 0.0024786491623606565,
+    "maxDose": 3.297253131866455,
+    "soakFraction": 0.00022874370954798742
+  }
+}
