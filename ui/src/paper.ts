@@ -7,6 +7,72 @@ import type { DrawingCorner } from './types'
 
 export const MM_PER_INCH = 25.4
 
+export type PaperUnit = 'in' | 'mm' | 'cm'
+
+export const PAPER_UNITS: readonly PaperUnit[] = ['in', 'mm', 'cm']
+
+const PAPER_UNIT_STORAGE_KEY = 'muralPaperUnit'
+
+export function isPaperUnit(value: unknown): value is PaperUnit {
+  return value === 'in' || value === 'mm' || value === 'cm'
+}
+
+export function loadSavedPaperUnit(): PaperUnit {
+  try {
+    const raw = localStorage.getItem(PAPER_UNIT_STORAGE_KEY)
+    return isPaperUnit(raw) ? raw : 'in'
+  } catch {
+    return 'in'
+  }
+}
+
+export function savePaperUnit(unit: PaperUnit): void {
+  try {
+    localStorage.setItem(PAPER_UNIT_STORAGE_KEY, unit)
+  } catch {
+    // Ignore storage errors (private browsing / full storage)
+  }
+}
+
+export function mmToUnit(mm: number, unit: PaperUnit): number {
+  if (unit === 'in') return mm / MM_PER_INCH
+  if (unit === 'cm') return mm / 10
+  return mm
+}
+
+export function unitToMm(value: number, unit: PaperUnit): number {
+  if (unit === 'in') return value * MM_PER_INCH
+  if (unit === 'cm') return value * 10
+  return value
+}
+
+export function secondaryUnitFor(unit: PaperUnit): PaperUnit {
+  return unit === 'in' ? 'mm' : 'in'
+}
+
+/** Strips IEEE-754 floating-point noise while preserving full decimal precision. */
+export function cleanDecimal(value: number, maxDecimals = 6): number {
+  const factor = 10 ** maxDecimals
+  const rounded = Math.round(value * factor) / factor
+  return Object.is(rounded, -0) ? 0 : rounded
+}
+
+function fmtTrimmed(value: number, maxDecimals: number): string {
+  return String(cleanDecimal(value, maxDecimals))
+}
+
+/** Formats a mm value for a numeric input in the given unit, preserving decimals and trimming trailing zeros. */
+export function formatUnitValue(mm: number, unit: PaperUnit): string {
+  return fmtTrimmed(mmToUnit(mm, unit), 4)
+}
+
+/** Formats a single measurement in the requested unit with decimal precision, e.g. `12"`, `304.8 mm`, or `30.48 cm`. */
+export function formatMeasurement(mm: number, unit: PaperUnit): string {
+  const val = fmtTrimmed(mmToUnit(mm, unit), 2)
+  if (unit === 'in') return `${val}"`
+  return `${val} ${unit}`
+}
+
 export interface PaperConfig {
   /** Sheet width [mm] */
   widthMm: number
@@ -184,23 +250,33 @@ export function computePaperLayout(
   }
 }
 
-/** Formats a measurement in both inches and mm, e.g. `12.0" (305 mm)`. */
-export function formatDual(mm: number): string {
-  const inches = mm / MM_PER_INCH
-  return `${inches.toFixed(1)}" (${Math.round(mm)} mm)`
+/**
+ * Formats a measurement in both imperial and metric, leading with `unit`,
+ * e.g. `12" (304.8 mm)`, `304.8 mm (12")`, or `30.48 cm (12")`.
+ */
+export function formatDual(mm: number, unit: PaperUnit = 'in'): string {
+  return `${formatMeasurement(mm, unit)} (${formatMeasurement(mm, secondaryUnitFor(unit))})`
 }
 
-/** Short label for a paper config, e.g. `22" × 28"` or `420 × 594 mm`. */
-export function formatPaperSize(paper: PaperConfig): string {
+/** Short label for a paper config, e.g. `22" × 28"`, `558.8 × 711.2 mm`, or `55.88 × 71.12 cm`. */
+export function formatPaperSize(paper: PaperConfig, unit?: PaperUnit): string {
+  if (unit === 'in') {
+    return `${fmtTrimmed(paper.widthMm / MM_PER_INCH, 2)}" × ${fmtTrimmed(paper.heightMm / MM_PER_INCH, 2)}"`
+  }
+  if (unit === 'cm') {
+    return `${fmtTrimmed(paper.widthMm / 10, 2)} × ${fmtTrimmed(paper.heightMm / 10, 2)} cm`
+  }
+  if (unit === 'mm') {
+    return `${fmtTrimmed(paper.widthMm, 2)} × ${fmtTrimmed(paper.heightMm, 2)} mm`
+  }
   const inW = paper.widthMm / MM_PER_INCH
   const inH = paper.heightMm / MM_PER_INCH
   const looksImperial =
     Math.abs(inW - Math.round(inW * 2) / 2) < 0.05 && Math.abs(inH - Math.round(inH * 2) / 2) < 0.05
   if (looksImperial) {
-    const fmt = (v: number) => (Number.isInteger(Math.round(v * 10) / 10) ? String(Math.round(v)) : v.toFixed(1))
-    return `${fmt(inW)}" × ${fmt(inH)}"`
+    return `${fmtTrimmed(inW, 2)}" × ${fmtTrimmed(inH, 2)}"`
   }
-  return `${Math.round(paper.widthMm)} × ${Math.round(paper.heightMm)} mm`
+  return `${fmtTrimmed(paper.widthMm, 2)} × ${fmtTrimmed(paper.heightMm, 2)} mm`
 }
 
 /**

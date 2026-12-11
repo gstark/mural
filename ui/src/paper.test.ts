@@ -1,13 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   applyPaperCanvasToCommands,
+  cleanDecimal,
   computePaperLayout,
   DEFAULT_PAPER,
   DEFAULT_REGISTRATION_MARK_MM,
   fitTransformToCanvas,
+  formatDual,
+  formatMeasurement,
   formatPaperSize,
+  formatUnitValue,
   generateRegistrationMarksCommands,
+  loadSavedPaperUnit,
   MM_PER_INCH,
+  mmToUnit,
+  savePaperUnit,
+  secondaryUnitFor,
+  unitToMm,
 } from './paper'
 
 describe('computePaperLayout', () => {
@@ -105,11 +114,84 @@ describe('applyPaperCanvasToCommands', () => {
 })
 
 describe('formatPaperSize', () => {
-  it('formats imperial and metric sizes cleanly', () => {
+  it('formats imperial and metric sizes cleanly when unit is omitted', () => {
     expect(formatPaperSize({ widthMm: 22 * MM_PER_INCH, heightMm: 28 * MM_PER_INCH, marginMm: 15, topOffsetMm: 0 })).toBe(
       '22" × 28"',
     )
     expect(formatPaperSize({ widthMm: 420, heightMm: 594, marginMm: 15, topOffsetMm: 0 })).toBe('420 × 594 mm')
+  })
+
+  it('formats in the explicitly requested unit (in, mm, cm) with decimals', () => {
+    const poster = { widthMm: 22 * MM_PER_INCH, heightMm: 28 * MM_PER_INCH, marginMm: 15, topOffsetMm: 0 }
+    expect(formatPaperSize(poster, 'in')).toBe('22" × 28"')
+    expect(formatPaperSize(poster, 'mm')).toBe('558.8 × 711.2 mm')
+    expect(formatPaperSize(poster, 'cm')).toBe('55.88 × 71.12 cm')
+
+    const a2 = { widthMm: 420, heightMm: 594, marginMm: 15, topOffsetMm: 0 }
+    expect(formatPaperSize(a2, 'in')).toBe('16.54" × 23.39"')
+    expect(formatPaperSize(a2, 'mm')).toBe('420 × 594 mm')
+    expect(formatPaperSize(a2, 'cm')).toBe('42 × 59.4 cm')
+  })
+})
+
+describe('unit conversion and formatting (in, mm, cm)', () => {
+  it('converts accurately between mm, cm, and inches', () => {
+    expect(mmToUnit(254, 'in')).toBeCloseTo(10, 6)
+    expect(mmToUnit(254, 'cm')).toBeCloseTo(25.4, 6)
+    expect(mmToUnit(254, 'mm')).toBe(254)
+
+    expect(unitToMm(10, 'in')).toBeCloseTo(254, 6)
+    expect(unitToMm(25.4, 'cm')).toBeCloseTo(254, 6)
+    expect(unitToMm(254, 'mm')).toBe(254)
+  })
+
+  it('preserves full decimal numbers across in, mm, and cm without integer rounding', () => {
+    expect(formatUnitValue(22 * MM_PER_INCH, 'in')).toBe('22')
+    expect(formatUnitValue(cleanDecimal(unitToMm(0.125, 'in')), 'in')).toBe('0.125')
+    expect(formatUnitValue(cleanDecimal(unitToMm(0.0625, 'in')), 'in')).toBe('0.0625')
+    expect(formatUnitValue(cleanDecimal(unitToMm(10.375, 'in')), 'in')).toBe('10.375')
+    expect(formatUnitValue(cleanDecimal(unitToMm(1.25, 'cm')), 'cm')).toBe('1.25')
+    expect(formatUnitValue(cleanDecimal(unitToMm(55.88, 'cm')), 'cm')).toBe('55.88')
+    expect(formatUnitValue(cleanDecimal(unitToMm(12.345, 'mm')), 'mm')).toBe('12.345')
+    expect(formatUnitValue(558.8, 'mm')).toBe('558.8')
+    expect(formatUnitValue(558.8, 'cm')).toBe('55.88')
+  })
+
+  it('formats single and dual imperial/metric measurements with decimals leading with the active unit', () => {
+    expect(formatMeasurement(304.8, 'in')).toBe('12"')
+    expect(formatMeasurement(304.8, 'mm')).toBe('304.8 mm')
+    expect(formatMeasurement(304.8, 'cm')).toBe('30.48 cm')
+    expect(formatMeasurement(304.75, 'mm')).toBe('304.75 mm')
+    expect(formatMeasurement(6.35, 'in')).toBe('0.25"')
+
+    expect(secondaryUnitFor('in')).toBe('mm')
+    expect(secondaryUnitFor('mm')).toBe('in')
+    expect(secondaryUnitFor('cm')).toBe('in')
+
+    expect(formatDual(304.8)).toBe('12" (304.8 mm)')
+    expect(formatDual(304.8, 'in')).toBe('12" (304.8 mm)')
+    expect(formatDual(304.8, 'mm')).toBe('304.8 mm (12")')
+    expect(formatDual(304.8, 'cm')).toBe('30.48 cm (12")')
+  })
+
+  it('persists and loads the preferred paper unit via localStorage', () => {
+    const store = new Map<string, string>()
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => store.set(k, v),
+      removeItem: (k: string) => store.delete(k),
+    })
+    try {
+      expect(loadSavedPaperUnit()).toBe('in')
+      savePaperUnit('cm')
+      expect(loadSavedPaperUnit()).toBe('cm')
+      savePaperUnit('mm')
+      expect(loadSavedPaperUnit()).toBe('mm')
+      store.set('muralPaperUnit', 'yards')
+      expect(loadSavedPaperUnit()).toBe('in')
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })
 

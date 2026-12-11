@@ -1,13 +1,22 @@
 import { useState } from 'react'
 import {
+  cleanDecimal,
   computePaperLayout,
   DEFAULT_PAPER,
   formatDual,
+  formatMeasurement,
   formatPaperSize,
-  MM_PER_INCH,
+  formatUnitValue,
+  loadSavedPaperUnit,
+  mmToUnit,
   PAPER_PRESETS,
+  PAPER_UNITS,
+  savePaperUnit,
+  secondaryUnitFor,
+  unitToMm,
   type PaperConfig,
   type PaperLayout,
+  type PaperUnit,
 } from '../paper'
 
 interface Props {
@@ -17,10 +26,6 @@ interface Props {
   topDistance: number | null
   safeXFraction?: number
   safeYFraction?: number
-}
-
-function round1(v: number): number {
-  return Math.round(v * 10) / 10
 }
 
 function DimBadge({
@@ -82,7 +87,7 @@ function DimBadge({
   )
 }
 
-export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
+export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLayout; unit?: PaperUnit }) {
   const {
     topDistance,
     minSafeY,
@@ -110,21 +115,22 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
   const canvasY = padTop + minSafeY + layout.canvasTop
 
   // Scale strokes and typography relative to viewBox so labels stay large and legible on any wall size.
-  const unit = Math.max(totalW, totalH)
-  const stroke = unit * 0.0028
-  const arrow = unit * 0.012
-  const fs = unit * 0.032
-  const badgeW = fs * 5.1
+  const scaleUnit = Math.max(totalW, totalH)
+  const stroke = scaleUnit * 0.0028
+  const arrow = scaleUnit * 0.012
+  const fs = scaleUnit * 0.032
+  const badgeW = fs * 6.4
   const badgeH = fs * 2.55
 
-  const fmtIn = (mm: number) => `${(mm / MM_PER_INCH).toFixed(1)}"`
-  const fmtMm = (mm: number) => `${Math.round(mm)} mm`
+  const secondaryUnit = secondaryUnitFor(unit)
+  const fmtPrimary = (mm: number) => formatMeasurement(mm, unit)
+  const fmtSecondary = (mm: number) => formatMeasurement(mm, secondaryUnit)
 
   const sideDimY = paperY + paperHeight * 0.58
   const showSideDims = wallLeftFromLeftNailMm > 10
   // Keep side badges clear of the paper edges even on wide sheets.
-  const leftBadgeX = Math.min((nailL + paperX) / 2, paperX - badgeW / 2 - unit * 0.015)
-  const rightBadgeX = Math.max((paperRight + nailR) / 2, paperRight + badgeW / 2 + unit * 0.015)
+  const leftBadgeX = Math.min((nailL + paperX) / 2, paperX - badgeW / 2 - scaleUnit * 0.015)
+  const rightBadgeX = Math.max((paperRight + nailR) / 2, paperRight + badgeW / 2 + scaleUnit * 0.015)
   const topDropMidY = (padTop + paperY) / 2
   const leftDiagMidX = (nailL + paperX) / 2
   const rightDiagMidX = (nailR + paperRight) / 2
@@ -229,7 +235,7 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
         fontSize={fs * 0.76}
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
       >
-        {fmtIn(topDistance)} ({fmtMm(topDistance)})
+        {formatDual(topDistance, unit)}
       </text>
 
       {/* Paper sheet */}
@@ -269,7 +275,7 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
         fontWeight="700"
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
       >
-        {formatPaperSize(paper)}
+        {formatPaperSize(paper, unit)}
       </text>
       <text
         x={centerX}
@@ -291,8 +297,8 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
       <DimBadge
         cx={centerX}
         cy={topDropMidY}
-        primary={fmtIn(wallTopBelowNailsMm)}
-        secondary={fmtMm(wallTopBelowNailsMm)}
+        primary={fmtPrimary(wallTopBelowNailsMm)}
+        secondary={fmtSecondary(wallTopBelowNailsMm)}
         fontSize={fs}
         width={badgeW}
         height={badgeH}
@@ -306,8 +312,8 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
           <DimBadge
             cx={leftDiagMidX}
             cy={topDropMidY}
-            primary={fmtIn(wallDiagonalToTopCornerMm)}
-            secondary={fmtMm(wallDiagonalToTopCornerMm)}
+            primary={fmtPrimary(wallDiagonalToTopCornerMm)}
+            secondary={fmtSecondary(wallDiagonalToTopCornerMm)}
             fontSize={fs}
             width={badgeW}
             height={badgeH}
@@ -316,8 +322,8 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
           <DimBadge
             cx={rightDiagMidX}
             cy={topDropMidY}
-            primary={fmtIn(wallDiagonalToTopCornerMm)}
-            secondary={fmtMm(wallDiagonalToTopCornerMm)}
+            primary={fmtPrimary(wallDiagonalToTopCornerMm)}
+            secondary={fmtSecondary(wallDiagonalToTopCornerMm)}
             fontSize={fs}
             width={badgeW}
             height={badgeH}
@@ -342,8 +348,8 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
           <DimBadge
             cx={leftBadgeX}
             cy={sideDimY - badgeH * 0.72}
-            primary={fmtIn(wallLeftFromLeftNailMm)}
-            secondary={fmtMm(wallLeftFromLeftNailMm)}
+            primary={fmtPrimary(wallLeftFromLeftNailMm)}
+            secondary={fmtSecondary(wallLeftFromLeftNailMm)}
             fontSize={fs}
             width={badgeW}
             height={badgeH}
@@ -351,8 +357,8 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
           <DimBadge
             cx={rightBadgeX}
             cy={sideDimY - badgeH * 0.72}
-            primary={fmtIn(wallRightFromRightNailMm)}
-            secondary={fmtMm(wallRightFromRightNailMm)}
+            primary={fmtPrimary(wallRightFromRightNailMm)}
+            secondary={fmtSecondary(wallRightFromRightNailMm)}
             fontSize={fs}
             width={badgeW}
             height={badgeH}
@@ -363,21 +369,21 @@ export function PaperPlacementDiagram({ layout }: { layout: PaperLayout }) {
   )
 }
 
-export function PaperPlacementInstructions({ layout }: { layout: PaperLayout }) {
+export function PaperPlacementInstructions({ layout, unit = 'in' }: { layout: PaperLayout; unit?: PaperUnit }) {
   return (
     <div className="space-y-2.5 rounded-control border border-line bg-well/40 p-3 text-sm">
-      <PaperPlacementDiagram layout={layout} />
+      <PaperPlacementDiagram layout={layout} unit={unit} />
       <p className="font-medium text-ink">Where to hang your paper</p>
       <ul className="space-y-1 text-muted list-disc pl-5">
         <li>
           <span className="text-ink font-medium">Top edge:</span>{' '}
-          <span className="tabular-nums text-ink">{formatDual(layout.wallTopBelowNailsMm)}</span> below the nail line
+          <span className="tabular-nums text-ink">{formatDual(layout.wallTopBelowNailsMm, unit)}</span> below the nail line
         </li>
         <li>
           <span className="text-ink font-medium">Centered horizontally:</span>{' '}
           {layout.wallLeftFromLeftNailMm >= 0 ? (
             <>
-              <span className="tabular-nums text-ink">{formatDual(layout.wallLeftFromLeftNailMm)}</span> inward from each nail
+              <span className="tabular-nums text-ink">{formatDual(layout.wallLeftFromLeftNailMm, unit)}</span> inward from each nail
             </>
           ) : (
             <>centered between the nails (paper extends past the nails)</>
@@ -386,24 +392,75 @@ export function PaperPlacementInstructions({ layout }: { layout: PaperLayout }) 
         {layout.wallLeftFromLeftNailMm >= 0 && (
           <li>
             <span className="text-ink font-medium">Nail to top corner (diagonal):</span>{' '}
-            <span className="tabular-nums text-ink">{formatDual(layout.wallDiagonalToTopCornerMm)}</span> from each nail
+            <span className="tabular-nums text-ink">{formatDual(layout.wallDiagonalToTopCornerMm, unit)}</span> from each nail
           </li>
         )}
         <li>
           <span className="text-ink font-medium">Printable canvas:</span>{' '}
           <span className="tabular-nums text-ink">
-            {formatDual(layout.canvasWidth)} × {formatDual(layout.canvasHeight)}
+            {formatDual(layout.canvasWidth, unit)} × {formatDual(layout.canvasHeight, unit)}
           </span>
-          {layout.paper.marginMm > 0 ? ` (${Math.round(layout.paper.marginMm)} mm border)` : ' (no border)'}
+          {layout.paper.marginMm > 0 ? ` (${formatDual(layout.paper.marginMm, unit)} border)` : ' (no border)'}
         </li>
       </ul>
       {!layout.fitsSafeWidth && (
         <p className="text-caution text-xs">
-          This sheet is wider than Mural&apos;s safe width ({formatDual(layout.safeWidth)}). Drawings will stay inside the
+          This sheet is wider than Mural&apos;s safe width ({formatDual(layout.safeWidth, unit)}). Drawings will stay inside the
           centered safe zone.
         </p>
       )}
     </div>
+  )
+}
+
+function DimensionInput({
+  label,
+  valueMm,
+  unit,
+  minMm,
+  maxMm,
+  onChangeMm,
+}: {
+  label: string
+  valueMm: number
+  unit: PaperUnit
+  minMm: number
+  maxMm: number
+  onChangeMm: (mm: number) => void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const displayed = draft !== null ? draft : formatUnitValue(valueMm, unit)
+
+  const minVal = minMm === 0 ? 0 : Math.floor(mmToUnit(minMm, unit) * 10000) / 10000
+  const maxVal = Math.ceil(mmToUnit(maxMm, unit) * 10000) / 10000
+
+  return (
+    <label className="space-y-1">
+      <span className="text-xs text-muted">
+        {label} ({unit})
+      </span>
+      <input
+        type="number"
+        inputMode="decimal"
+        step="any"
+        min={minVal}
+        max={maxVal}
+        value={displayed}
+        onFocus={() => setDraft(formatUnitValue(valueMm, unit))}
+        onBlur={() => setDraft(null)}
+        onChange={(e) => {
+          const raw = e.target.value
+          setDraft(raw)
+          const parsed = parseFloat(raw)
+          if (!Number.isFinite(parsed)) return
+          const mm = cleanDecimal(unitToMm(parsed, unit))
+          if (mm >= minMm && mm <= maxMm) {
+            onChangeMm(mm)
+          }
+        }}
+        className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
+      />
+    </label>
   )
 }
 
@@ -414,7 +471,12 @@ export function PaperSetupPanel({
   safeXFraction = 0.2,
   safeYFraction = 0.25,
 }: Props) {
-  const [unit, setUnit] = useState<'in' | 'mm'>('in')
+  const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
+
+  function handleUnitChange(next: PaperUnit) {
+    setUnit(next)
+    savePaperUnit(next)
+  }
 
   const safeWidth = topDistance && topDistance > 0 ? topDistance * (1 - 2 * safeXFraction) : null
   const layout =
@@ -431,12 +493,11 @@ export function PaperSetupPanel({
     }
     const preset = PAPER_PRESETS.find((p) => p.id === presetId)
     if (!preset) return
-    setUnit(preset.unit)
     const w = isLandscape ? Math.max(preset.widthMm, preset.heightMm) : Math.min(preset.widthMm, preset.heightMm)
     const h = isLandscape ? Math.min(preset.widthMm, preset.heightMm) : Math.max(preset.widthMm, preset.heightMm)
     onChange({
-      widthMm: round1(w),
-      heightMm: round1(h),
+      widthMm: cleanDecimal(w),
+      heightMm: cleanDecimal(h),
       marginMm: paper?.marginMm ?? DEFAULT_PAPER.marginMm,
       topOffsetMm: paper?.topOffsetMm ?? 0,
       presetId: preset.id,
@@ -454,16 +515,9 @@ export function PaperSetupPanel({
     })
   }
 
-  function updateDim(field: 'widthMm' | 'heightMm', raw: string) {
-    if (!paper) return
-    const val = parseFloat(raw)
-    if (!Number.isFinite(val) || val <= 0) return
-    const mm = unit === 'in' ? val * MM_PER_INCH : val
-    if (mm < 50 || mm > 5000) return
-    onChange({ ...paper, [field]: round1(mm), presetId: 'custom' })
-  }
-
-  const displayDim = (mm: number) => (unit === 'in' ? String(round1(mm / MM_PER_INCH)) : String(Math.round(mm)))
+  const maxMarginMm = paper
+    ? Math.max(0, Math.min(150, (Math.min(paper.widthMm, paper.heightMm) - 10) / 2))
+    : 150
 
   return (
     <div className="space-y-3 pt-2 border-t border-line">
@@ -493,6 +547,29 @@ export function PaperSetupPanel({
 
       {paper !== null && (
         <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-muted">Units</span>
+            <div
+              role="group"
+              aria-label="Measurement units"
+              className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
+            >
+              {PAPER_UNITS.map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  aria-pressed={unit === u}
+                  onClick={() => handleUnitChange(u)}
+                  className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                    unit === u ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
             <label className="space-y-1">
               <span className="text-xs text-muted">Paper size</span>
@@ -531,91 +608,45 @@ export function PaperSetupPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-end">
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Width ({unit})</span>
-              <input
-                type="number"
-                step="any"
-                min={unit === 'in' ? 2 : 50}
-                max={unit === 'in' ? 120 : 3000}
-                value={displayDim(paper.widthMm)}
-                onChange={(e) => updateDim('widthMm', e.target.value)}
-                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Height ({unit})</span>
-              <input
-                type="number"
-                step="any"
-                min={unit === 'in' ? 2 : 50}
-                max={unit === 'in' ? 120 : 3000}
-                value={displayDim(paper.heightMm)}
-                onChange={(e) => updateDim('heightMm', e.target.value)}
-                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
-              />
-            </label>
-            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs h-[38px] items-center">
-              <button
-                type="button"
-                onClick={() => setUnit('in')}
-                className={`px-2 py-1.5 rounded-control font-medium ${
-                  unit === 'in' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                }`}
-              >
-                in
-              </button>
-              <button
-                type="button"
-                onClick={() => setUnit('mm')}
-                className={`px-2 py-1.5 rounded-control font-medium ${
-                  unit === 'mm' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                }`}
-              >
-                mm
-              </button>
-            </div>
+          <div className="grid grid-cols-2 gap-2">
+            <DimensionInput
+              label="Width"
+              valueMm={paper.widthMm}
+              unit={unit}
+              minMm={50}
+              maxMm={5000}
+              onChangeMm={(mm) => onChange({ ...paper, widthMm: mm, presetId: 'custom' })}
+            />
+            <DimensionInput
+              label="Height"
+              valueMm={paper.heightMm}
+              unit={unit}
+              minMm={50}
+              maxMm={5000}
+              onChangeMm={(mm) => onChange({ ...paper, heightMm: mm, presetId: 'custom' })}
+            />
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Border margin (mm)</span>
-              <input
-                type="number"
-                min={0}
-                max={150}
-                step={1}
-                value={Math.round(paper.marginMm)}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value)
-                  if (Number.isFinite(v) && v >= 0 && v * 2 < Math.min(paper.widthMm, paper.heightMm) - 10) {
-                    onChange({ ...paper, marginMm: v })
-                  }
-                }}
-                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
-              />
-            </label>
-            <label className="space-y-1">
-              <span className="text-xs text-muted">Extra drop from top (mm)</span>
-              <input
-                type="number"
-                min={0}
-                max={1000}
-                step={5}
-                value={Math.round(paper.topOffsetMm)}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value)
-                  if (Number.isFinite(v) && v >= 0 && v <= 2000) {
-                    onChange({ ...paper, topOffsetMm: v })
-                  }
-                }}
-                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
-              />
-            </label>
+            <DimensionInput
+              label="Border margin"
+              valueMm={paper.marginMm}
+              unit={unit}
+              minMm={0}
+              maxMm={maxMarginMm}
+              onChangeMm={(mm) => onChange({ ...paper, marginMm: mm })}
+            />
+            <DimensionInput
+              label="Extra drop from top"
+              valueMm={paper.topOffsetMm}
+              unit={unit}
+              minMm={0}
+              maxMm={2000}
+              onChangeMm={(mm) => onChange({ ...paper, topOffsetMm: mm })}
+            />
           </div>
 
-          {layout && <PaperPlacementInstructions layout={layout} />}
+          {layout && <PaperPlacementInstructions layout={layout} unit={unit} />}
         </div>
       )}
     </div>
