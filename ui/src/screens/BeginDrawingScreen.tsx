@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
-import { run, doneWithPhase, traceFrame, stopTrace, getState } from '../api'
+import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState } from '../api'
 import type { BackendState } from '../types'
+import { DEFAULT_REGISTRATION_MARK_MM, formatPaperSize, type PaperLayout } from '../paper'
 import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
@@ -21,10 +22,14 @@ interface Props {
   commands: string[] | null
   /** True while the drawing is saved to the library. Mural refuses the save while it draws. */
   librarySaving: boolean
+  /** Active paper layout when in Paper mode (null in Full wall mode). */
+  paperLayout?: PaperLayout | null
   /** Drawing pen tip size [mm] this job was rendered for, when known. */
   penWidthMm?: number | null
   /** Full physical pen specification this job was rendered for, when known. */
   penSpec?: PenSpec | null
+  /** True when the uploaded commands are standalone paper registration marks. */
+  isRegistrationMarks?: boolean
   onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
@@ -33,13 +38,16 @@ export function BeginDrawingScreen({
   state,
   commands,
   librarySaving,
+  paperLayout = null,
   penWidthMm = null,
   penSpec = null,
+  isRegistrationMarks = false,
   onBegin,
   onReset,
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [tracing, setTracing] = useState(state.tracing === true)
+  const [traceMode, setTraceMode] = useState<'frame' | 'marks' | null>(state.tracing ? 'frame' : null)
   const [stoppingTrace, setStoppingTrace] = useState(false)
   const [simulating, setSimulating] = useState(false)
   const topDistance = state.topDistance !== undefined && state.topDistance > 0 ? state.topDistance : null
@@ -66,6 +74,7 @@ export function BeginDrawingScreen({
         if (cancelled) return
         if (!s.tracing && !s.moving) {
           setTracing(false)
+          setTraceMode(null)
           setStoppingTrace(false)
           return
         }
@@ -109,14 +118,42 @@ export function BeginDrawingScreen({
 
   async function handleTraceFrame() {
     setTracing(true)
+    setTraceMode('frame')
     try {
       const next = await traceFrame(bounds ?? undefined)
       if (!next.tracing && !next.moving) {
         setTracing(false)
+        setTraceMode(null)
       }
     } catch (e) {
       setTracing(false)
+      setTraceMode(null)
       void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the drawing frame')
+    }
+  }
+
+  async function handlePrintRegistrationMarks() {
+    if (!paperLayout) return
+    setTracing(true)
+    setTraceMode('marks')
+    try {
+      const next = await drawRegistrationMarks(
+        {
+          minX: paperLayout.paperCorners.tl.x,
+          minY: paperLayout.paperCorners.tl.y,
+          maxX: paperLayout.paperCorners.br.x,
+          maxY: paperLayout.paperCorners.br.y,
+        },
+        DEFAULT_REGISTRATION_MARK_MM,
+      )
+      if (!next.tracing && !next.moving) {
+        setTracing(false)
+        setTraceMode(null)
+      }
+    } catch (e) {
+      setTracing(false)
+      setTraceMode(null)
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to print registration marks')
     }
   }
 
@@ -137,7 +174,14 @@ export function BeginDrawingScreen({
   }
 
   return (
-    <Card title="Ready to draw" subtitle="The drawing is on Mural and checked. Stay near the wall for the first lines.">
+    <Card
+      title={isRegistrationMarks ? 'Ready to print registration marks' : 'Ready to draw'}
+      subtitle={
+        isRegistrationMarks
+          ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
+          : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
+      }
+    >
       <Slider label="Speed (steps/s)" min={300} max={MAX_SPEED} step={50} value={speed} onChange={setSpeed} />
       {commands && topDistance && (
         <p className="text-sm text-muted" role="status">
@@ -159,16 +203,20 @@ export function BeginDrawingScreen({
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
           <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
           <span>
-            {stoppingTrace ? 'Stopping the trace and going home…' : 'Tracing the drawing frame with the pen up…'}
+            {stoppingTrace
+              ? 'Stopping and going home…'
+              : traceMode === 'marks'
+                ? 'Printing paper registration marks (pen down)…'
+                : 'Tracing the drawing frame with the pen up…'}
           </span>
         </div>
       )}
       {tracing && (
         <Button variant="secondary" onClick={handleStopTrace} disabled={stoppingTrace}>
-          {stoppingTrace ? 'Going home…' : 'Stop trace and go home'}
+          {stoppingTrace ? 'Going home…' : 'Stop and go home'}
         </Button>
       )}
-      {(penSpec !== null || penWidthMm !== null) && (
+      {!isRegistrationMarks && (penSpec !== null || penWidthMm !== null) && (
         <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
           Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the print matches the preview.
         </div>
@@ -180,10 +228,26 @@ export function BeginDrawingScreen({
         </div>
       )}
       <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
-        {busy ? 'Starting…' : librarySaving ? 'Saving to the library…' : 'Start drawing'}
+        {busy
+          ? 'Starting…'
+          : librarySaving
+            ? 'Saving to the library…'
+            : isRegistrationMarks
+              ? 'Start printing registration marks'
+              : 'Start drawing'}
       </Button>
+      {paperLayout && !isRegistrationMarks && (
+        <div className="space-y-1.5">
+          <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
+            {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
+          </Button>
+          <p className="text-xs text-muted">
+            Paper mode ({formatPaperSize(paperLayout.paper)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
+          </p>
+        </div>
+      )}
       <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-        {tracing ? 'Tracing frame…' : 'Trace frame (pen up)'}
+        {tracing && traceMode !== 'marks' ? 'Tracing frame…' : 'Trace frame (pen up)'}
       </Button>
       {commands && topDistance && (
         <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>

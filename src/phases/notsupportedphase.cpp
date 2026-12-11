@@ -40,6 +40,10 @@ void NotSupportedPhase::traceFrame(AsyncWebServerRequest *request) {
     handleNotSupported(request);
 }
 
+void NotSupportedPhase::drawRegistrationMarks(AsyncWebServerRequest *request) {
+    handleNotSupported(request);
+}
+
 void NotSupportedPhase::doneWithPhase(AsyncWebServerRequest *request) {
     handleNotSupported(request);
 }

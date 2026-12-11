@@ -400,6 +400,9 @@ void setup()
     server.on("/traceFrame", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->getCurrentPhase()->traceFrame(request); });
 
+    server.on("/drawRegistrationMarks", HTTP_POST, [](AsyncWebServerRequest *request)
+              { logRequest(request); phaseManager->getCurrentPhase()->drawRegistrationMarks(request); });
+
     server.on("/stopTrace", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->stopTrace(request); });
 

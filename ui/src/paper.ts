@@ -380,3 +380,81 @@ export function applyPaperCanvasToCommands(commandsText: string, layout: PaperLa
   const headerHeight = +(canvasTop + canvasHeight).toFixed(1)
   return [`d${totalDistance.toFixed(1)}`, `h${headerHeight}`, ...body].join('\n')
 }
+
+export const DEFAULT_REGISTRATION_MARK_MM = 25
+
+/**
+ * Generates a standalone Mural command file that draws 4 inward corner L-brackets and
+ * 4 inward side center T-marks clockwise around the outer perimeter of the configured
+ * paper sheet (clamped to [0, safeWidth] and y >= 0).
+ * Users can print these directly onto the wall (or painter's tape) before hanging the paper.
+ */
+export function generateRegistrationMarksCommands(
+  layout: PaperLayout,
+  markLengthMm = DEFAULT_REGISTRATION_MARK_MM,
+): string {
+  const minX = layout.paperCorners.tl.x
+  const maxX = layout.paperCorners.tr.x
+  const minY = layout.paperCorners.tl.y
+  const maxY = layout.paperCorners.bl.y
+
+  const spanX = Math.max(0, maxX - minX)
+  const spanY = Math.max(0, maxY - minY)
+  const maxArm = Math.min(spanX, spanY) / 4
+  const arm = clamp(markLengthMm, Math.min(5, maxArm), maxArm)
+  const midX = (minX + maxX) / 2
+  const midY = (minY + maxY) / 2
+  const barHalf = arm * 0.5
+  const stem = arm * 0.6
+
+  const strokes: PaperPoint[][] = [
+    // 1. Top-left corner L-bracket
+    [{ x: minX, y: minY + arm }, { x: minX, y: minY }, { x: minX + arm, y: minY }],
+    // 2. Top center T-mark (edge bar + inward stem)
+    [{ x: midX - barHalf, y: minY }, { x: midX + barHalf, y: minY }],
+    [{ x: midX, y: minY + stem }, { x: midX, y: minY }],
+    // 3. Top-right corner L-bracket
+    [{ x: maxX - arm, y: minY }, { x: maxX, y: minY }, { x: maxX, y: minY + arm }],
+    // 4. Right center T-mark
+    [{ x: maxX, y: midY - barHalf }, { x: maxX, y: midY + barHalf }],
+    [{ x: maxX - stem, y: midY }, { x: maxX, y: midY }],
+    // 5. Bottom-right corner L-bracket
+    [{ x: maxX, y: maxY - arm }, { x: maxX, y: maxY }, { x: maxX - arm, y: maxY }],
+    // 6. Bottom center T-mark
+    [{ x: midX + barHalf, y: maxY }, { x: midX - barHalf, y: maxY }],
+    [{ x: midX, y: maxY - stem }, { x: midX, y: maxY }],
+    // 7. Bottom-left corner L-bracket
+    [{ x: minX + arm, y: maxY }, { x: minX, y: maxY }, { x: minX, y: maxY - arm }],
+    // 8. Left center T-mark
+    [{ x: minX, y: midY + barHalf }, { x: minX, y: midY - barHalf }],
+    [{ x: minX + stem, y: midY }, { x: minX, y: midY }],
+  ]
+
+  const body: string[] = ['p0']
+  let totalDistance = 0
+  let last: PaperPoint | null = null
+
+  const pushPoint = (raw: PaperPoint) => {
+    const pt = { x: Math.round(raw.x * 10) / 10, y: Math.round(raw.y * 10) / 10 }
+    if (last) {
+      totalDistance += Math.hypot(pt.x - last.x, pt.y - last.y)
+    }
+    if (!last || pt.x !== last.x || pt.y !== last.y) {
+      body.push(`${fmtCoord(pt.x)} ${fmtCoord(pt.y)}`)
+      last = pt
+    }
+  }
+
+  for (const stroke of strokes) {
+    if (stroke.length < 2) continue
+    pushPoint(stroke[0])
+    body.push('p1')
+    for (let i = 1; i < stroke.length; i++) {
+      pushPoint(stroke[i])
+    }
+    body.push('p0')
+  }
+
+  const headerHeight = +maxY.toFixed(1)
+  return [`d${totalDistance.toFixed(1)}`, `h${headerHeight}`, ...body].join('\n')
+}

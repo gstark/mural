@@ -24,6 +24,7 @@ class Phase {
     virtual void resumeTopDistance(AsyncWebServerRequest *request) = 0;
     virtual void run(AsyncWebServerRequest *request) = 0;
     virtual void traceFrame(AsyncWebServerRequest *request) = 0;
+    virtual void drawRegistrationMarks(AsyncWebServerRequest *request) = 0;
     virtual void doneWithPhase(AsyncWebServerRequest *request) = 0;
     virtual void estepsCalibration(AsyncWebServerRequest *request) = 0;
     virtual const char* getName() = 0;

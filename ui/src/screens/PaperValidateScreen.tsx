@@ -4,13 +4,14 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showErrorAlert } from '../components/AlertModal'
 import { PaperSetupPanel } from '../components/PaperSetupPanel'
-import { computePaperLayout, formatPaperSize, type PaperConfig } from '../paper'
+import { computePaperLayout, formatPaperSize, type PaperConfig, type PaperLayout } from '../paper'
 import type { BackendState, DrawingCorner } from '../types'
 
 interface Props {
   state: BackendState
   paper: PaperConfig | null
   onPaperChange: (paper: PaperConfig | null) => void
+  onPrintRegistrationMarks: (layout: PaperLayout) => void
   onDone: () => void
 }
 
@@ -23,7 +24,7 @@ const CORNER_LABELS: Record<DrawingCorner, string> = {
   br: 'Bottom-right',
 }
 
-export function PaperValidateScreen({ state, paper, onPaperChange, onDone }: Props) {
+export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegistrationMarks, onDone }: Props) {
   const [targetMode, setTargetMode] = useState<TargetMode>('paper')
   const [movingTo, setMovingTo] = useState<string | null>(null)
   const [activeCorner, setActiveCorner] = useState<string | null>(null)
@@ -148,6 +149,19 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onDone }: Pro
             {!state.homed && (
               <p className="text-xs text-caution text-center">Home Mural first before moving the pen to corners.</p>
             )}
+          </div>
+
+          <div className="rounded-control border border-line bg-well/40 p-3 space-y-2">
+            <Button
+              variant="secondary"
+              onClick={() => onPrintRegistrationMarks(layout)}
+              disabled={busy || !state.homed}
+            >
+              Print registration marks (pen down)
+            </Button>
+            <p className="text-xs text-muted">
+              Draws 4 corner L-marks and 4 side center marks on the wall (or painter&apos;s tape) at the paper edges so you can align and hang the sheet before printing.
+            </p>
           </div>
         </div>
       )}

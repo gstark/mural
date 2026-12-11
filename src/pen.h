@@ -77,6 +77,7 @@ class Pen {
     void slowUp();                     // Blocking move for the drawing runner in loop().
     void slowDown();                   // Blocking move for the drawing runner in loop().
     bool requestSlowUp();              // Queues a slow move up for update() in loop().
+    bool requestSlowDown();            // Queues a slow move down for update() in loop().
     bool isDown();
     // True when Mural can move without a mark (pen is not down on the wall).
     bool isClear();

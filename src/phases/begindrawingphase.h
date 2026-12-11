@@ -10,9 +10,18 @@ class BeginDrawingPhase : public NotSupportedPhase {
     Runner* runner;
     Movement* movement;
     Pen* pen;
+    struct TraceStep {
+        enum Kind : uint8_t { Move, PenUp, PenDown };
+        Kind kind;
+        Movement::Point point;
+        int speed;
+        TraceStep() : kind(Move), point(0, 0), speed(moveSpeedSteps) {}
+        TraceStep(Kind k, Movement::Point p, int s) : kind(k), point(p), speed(s) {}
+    };
+    static constexpr int MAX_TRACE_STEPS = 64;
     std::atomic<bool> tracing{false};
     std::atomic<bool> traceStopRequested{false};
-    Movement::Point traceWaypoints[6];
+    TraceStep traceSteps[MAX_TRACE_STEPS];
     int traceCount = 0;
     int traceIndex = 0;
     InterpolatingMovementTask* traceTask = nullptr;
@@ -23,7 +32,8 @@ class BeginDrawingPhase : public NotSupportedPhase {
     bool isTracing() const;
     void run(AsyncWebServerRequest *request);
     void traceFrame(AsyncWebServerRequest *request);
-    // Ends a frame trace: the bot slows down, skips the rest of the frame and goes home.
+    void drawRegistrationMarks(AsyncWebServerRequest *request);
+    // Ends a frame trace or registration-mark run: lifts the pen, skips remaining steps and goes home.
     void stopTrace(AsyncWebServerRequest *request);
     void doneWithPhase(AsyncWebServerRequest *request);
     void loopPhase();

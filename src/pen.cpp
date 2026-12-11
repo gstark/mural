@@ -219,6 +219,10 @@ bool Pen::requestSlowUp() {
     return requestMoveTo(Up) >= 0;
 }
 
+bool Pen::requestSlowDown() {
+    return requestMoveTo(Down) >= 0;
+}
+
 // Fast in free air, slow where the pen lands on the wall.
 void Pen::slowDown() {
     const int landingStart = PUSHER_INSERT_ANGLE - PUSHER_LANDING_DEGREES / 2;
@@ -278,6 +282,15 @@ bool Pen::requestSlowUp() {
     if (penDistance.load() == -1) return false;
     portENTER_CRITICAL(&penLock);
     startAsyncMoveLocked(90, slowSpeedDegPerSec, GEAR_SETTLE_MS);
+    portEXIT_CRITICAL(&penLock);
+    return true;
+}
+
+bool Pen::requestSlowDown() {
+    const int target = penDistance.load();
+    if (target == -1) return false;
+    portENTER_CRITICAL(&penLock);
+    startAsyncMoveLocked(target, slowSpeedDegPerSec, GEAR_SETTLE_MS);
     portEXIT_CRITICAL(&penLock);
     return true;
 }

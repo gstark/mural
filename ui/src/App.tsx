@@ -28,7 +28,9 @@ import {
   applyPaperCanvasToCommands,
   computePaperLayout,
   fitTransformToCanvas,
+  generateRegistrationMarksCommands,
   type PaperConfig,
+  type PaperLayout,
 } from './paper'
 
 import { LoadingScreen } from './screens/LoadingScreen'
@@ -93,6 +95,8 @@ export default function App() {
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
   // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
   const [paper, setPaper] = useState<PaperConfig | null>(null)
+  // True when the uploaded commands are standalone paper registration marks (not a saved drawing).
+  const [isRegistrationMarks, setIsRegistrationMarks] = useState(false)
   // Drawing pen tip size / spec the current uploaded/selected job was rendered for.
   const [activePenWidthMm, setActivePenWidthMm] = useState<number | null>(null)
   const [activePenSpec, setActivePenSpec] = useState<PenSpec | null>(null)
@@ -375,6 +379,7 @@ export default function App() {
     setEditingEntry(null)
     setQuickDraw(false)
     setQuickDrawEntry(null)
+    setIsRegistrationMarks(false)
     setActivePenWidthMm(null)
     setActivePenSpec(null)
   }
@@ -545,10 +550,23 @@ export default function App() {
 
   function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
     const finalCommands = paperLayout ? applyPaperCanvasToCommands(commands, paperLayout) : commands
+    setIsRegistrationMarks(false)
     setLibraryRequest(library)
     setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
     setActivePenSpec(library.penSpec ?? null)
     setRenderedCommands(finalCommands)
+    setUiPhase('UploadProgress')
+  }
+
+  function handlePrintRegistrationMarks(layout: PaperLayout) {
+    startNew()
+    setSvgState(null)
+    setRasterState(null)
+    setSelectedRenderer(null)
+    setInputType(null)
+    setLibraryRequest(null)
+    setIsRegistrationMarks(true)
+    setRenderedCommands(generateRegistrationMarksCommands(layout))
     setUiPhase('UploadProgress')
   }
 
@@ -673,6 +691,7 @@ export default function App() {
           state={backendState!}
           paper={paper}
           onPaperChange={handlePaperChange}
+          onPrintRegistrationMarks={handlePrintRegistrationMarks}
           onDone={() => setUiPhase('InputSelect')}
         />
       )
@@ -750,8 +769,10 @@ export default function App() {
           state={backendState!}
           commands={renderedLines}
           librarySaving={librarySaving}
+          paperLayout={paperLayout}
           penWidthMm={activePenWidthMm}
           penSpec={activePenSpec}
+          isRegistrationMarks={isRegistrationMarks}
           onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++

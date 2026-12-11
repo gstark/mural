@@ -39,9 +39,12 @@ void BeginDrawingPhase::finishTrace() {
     traceTask = nullptr;
     traceIndex = 0;
     traceCount = 0;
+    if (pen->isDown()) {
+        pen->requestSlowUp();
+    }
     movement->setVerbose(true);
     tracing.store(false, std::memory_order_release);
-    dlog("Trace frame finished");
+    dlog("Trace finished");
 }
 
 void BeginDrawingPhase::run(AsyncWebServerRequest *request) {
@@ -163,25 +166,186 @@ void BeginDrawingPhase::traceFrame(AsyncWebServerRequest *request) {
     }
 
     traceCount = 0;
-    auto addWaypoint = [this](Movement::Point pt) {
+    auto addMove = [this](Movement::Point pt, int speed) {
+        if (traceCount >= MAX_TRACE_STEPS) return;
         if (traceCount > 0 &&
-            traceWaypoints[traceCount - 1].x == pt.x &&
-            traceWaypoints[traceCount - 1].y == pt.y) {
+            traceSteps[traceCount - 1].kind == TraceStep::Move &&
+            traceSteps[traceCount - 1].point.x == pt.x &&
+            traceSteps[traceCount - 1].point.y == pt.y) {
             return;
         }
-        traceWaypoints[traceCount++] = pt;
+        traceSteps[traceCount++] = {TraceStep::Move, pt, speed};
     };
-    addWaypoint(Movement::Point(minX, minY));
-    addWaypoint(Movement::Point(maxX, minY));
-    addWaypoint(Movement::Point(maxX, maxY));
-    addWaypoint(Movement::Point(minX, maxY));
-    addWaypoint(Movement::Point(minX, minY));
-    addWaypoint(home);
+    auto addPenUp = [this]() {
+        if (traceCount < MAX_TRACE_STEPS) {
+            traceSteps[traceCount++] = {TraceStep::PenUp, Movement::Point(0, 0), moveSpeedSteps};
+        }
+    };
+    addMove(Movement::Point(minX, minY), moveSpeedSteps);
+    addMove(Movement::Point(maxX, minY), moveSpeedSteps);
+    addMove(Movement::Point(maxX, maxY), moveSpeedSteps);
+    addMove(Movement::Point(minX, maxY), moveSpeedSteps);
+    addMove(Movement::Point(minX, minY), moveSpeedSteps);
+    addPenUp();
+    addMove(home, moveSpeedSteps);
     traceIndex = 0;
     traceTask = nullptr;
     traceStopRequested.store(false, std::memory_order_release);
 
     dlog("Trace frame (%.1f, %.1f) -> (%.1f, %.1f)", minX, minY, maxX, maxY);
+    tracing.store(true, std::memory_order_release);
+    manager->respondWithState(request);
+}
+
+void BeginDrawingPhase::drawRegistrationMarks(AsyncWebServerRequest *request) {
+    if (runner->isRunning() || isTracing() || movement->isMoving() || pen->isMoving()) {
+        request->send(409, "text/plain", "Mural is busy");
+        return;
+    }
+
+    double width = 0;
+    Movement::Point home;
+    try {
+        movement->getCoordinates();
+        width = movement->getWidth();
+        home = movement->getHomeCoordinates();
+    } catch (const std::exception &e) {
+        request->send(400, "text/plain", String("Cannot draw registration marks: ") + e.what());
+        return;
+    }
+
+    double minX = 0, minY = 0, maxX = 0, maxY = 0;
+    if (!parseFiniteParam(request, "minX", minX) ||
+        !parseFiniteParam(request, "minY", minY) ||
+        !parseFiniteParam(request, "maxX", maxX) ||
+        !parseFiniteParam(request, "maxY", maxY)) {
+        request->send(400, "text/plain", "Invalid paper bounds");
+        return;
+    }
+    if (minX < -0.5 || minY < 0 || minX >= maxX || minY >= maxY || maxX > width + 1.0 || maxY > 100000.0) {
+        request->send(400, "text/plain", "Paper bounds out of range");
+        return;
+    }
+    minX = std::max(0.0, minX);
+    maxX = std::min(width, maxX);
+    const double spanX = maxX - minX;
+    const double spanY = maxY - minY;
+    if (spanX < 10.0 || spanY < 10.0) {
+        request->send(400, "text/plain", "Paper bounds too small for registration marks");
+        return;
+    }
+
+    double markLength = 25.0;
+    parseFiniteParam(request, "markLength", markLength);
+    const double maxArm = std::min(spanX, spanY) / 4.0;
+    markLength = std::max(5.0, std::min(markLength, maxArm));
+
+    int drawSpeed = printSpeedSteps;
+    if (request->hasParam("speed", true)) {
+        drawSpeed = request->getParam("speed", true)->value().toInt();
+        drawSpeed = max(300, min(printSpeedSteps, drawSpeed));
+    }
+
+    if (!pen->requestSlowUp()) {
+        request->send(409, "text/plain", "Cannot use pen: calibrate pen first");
+        return;
+    }
+
+    traceCount = 0;
+    auto addMove = [this](double x, double y, int speed) {
+        if (traceCount < MAX_TRACE_STEPS) {
+            traceSteps[traceCount++] = {TraceStep::Move, Movement::Point(x, y), speed};
+        }
+    };
+    auto addPen = [this](TraceStep::Kind kind) {
+        if (traceCount < MAX_TRACE_STEPS) {
+            traceSteps[traceCount++] = {kind, Movement::Point(0, 0), moveSpeedSteps};
+        }
+    };
+
+    const double midX = (minX + maxX) / 2.0;
+    const double midY = (minY + maxY) / 2.0;
+    const double barHalf = markLength * 0.5;
+    const double stem = markLength * 0.6;
+
+    // Draw 4 inward corner L-brackets and 4 side center T-marks clockwise around the paper
+    // perimeter so every stroke stays strictly inside [0, safeWidth] and y >= 0.
+    // 1. Top-left corner
+    addMove(minX, minY + markLength, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(minX, minY, drawSpeed);
+    addMove(minX + markLength, minY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 2. Top center T-mark
+    addMove(midX - barHalf, minY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(midX + barHalf, minY, drawSpeed);
+    addPen(TraceStep::PenUp);
+    addMove(midX, minY + stem, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(midX, minY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 3. Top-right corner
+    addMove(maxX - markLength, minY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(maxX, minY, drawSpeed);
+    addMove(maxX, minY + markLength, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 4. Right center T-mark
+    addMove(maxX, midY - barHalf, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(maxX, midY + barHalf, drawSpeed);
+    addPen(TraceStep::PenUp);
+    addMove(maxX - stem, midY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(maxX, midY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 5. Bottom-right corner
+    addMove(maxX, maxY - markLength, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(maxX, maxY, drawSpeed);
+    addMove(maxX - markLength, maxY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 6. Bottom center T-mark
+    addMove(midX + barHalf, maxY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(midX - barHalf, maxY, drawSpeed);
+    addPen(TraceStep::PenUp);
+    addMove(midX, maxY - stem, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(midX, maxY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 7. Bottom-left corner
+    addMove(minX + markLength, maxY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(minX, maxY, drawSpeed);
+    addMove(minX, maxY - markLength, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // 8. Left center T-mark
+    addMove(minX, midY + barHalf, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(minX, midY - barHalf, drawSpeed);
+    addPen(TraceStep::PenUp);
+    addMove(minX + stem, midY, moveSpeedSteps);
+    addPen(TraceStep::PenDown);
+    addMove(minX, midY, drawSpeed);
+    addPen(TraceStep::PenUp);
+
+    // Return home (preceded by PenUp at traceCount - 2 for safe stop handling)
+    addMove(home.x, home.y, moveSpeedSteps);
+
+    traceIndex = 0;
+    traceTask = nullptr;
+    traceStopRequested.store(false, std::memory_order_release);
+
+    dlog("Draw registration marks (%.1f, %.1f) -> (%.1f, %.1f), arm %.1f mm", minX, minY, maxX, maxY, markLength);
     tracing.store(true, std::memory_order_release);
     manager->respondWithState(request);
 }
@@ -202,18 +366,18 @@ void IRAM_ATTR BeginDrawingPhase::loopPhase() {
     if (pen->isMoving()) {
         return;
     }
-    // A stop acts between two segments of at most 1 mm. The last waypoint is home: the trace
-    // ends the current leg at the stopping distance and then goes there.
+    // A stop acts between two segments of at most 1 mm. The last two steps are always
+    // PenUp and Move(home), so stopping lifts the pen before returning home.
     if (traceStopRequested.load(std::memory_order_acquire) && !movement->isMoving()) {
         traceStopRequested.store(false, std::memory_order_release);
-        const int homeIndex = traceCount - 1;
-        if (traceIndex < homeIndex) {
-            dlog("Trace frame stopped, going home");
+        const int penUpHomeIndex = traceCount >= 2 ? traceCount - 2 : traceCount - 1;
+        if (traceIndex < penUpHomeIndex) {
+            dlog("Trace stopped, lifting pen and going home");
             if (traceTask != nullptr) {
                 traceTask->stopSoon();
-                traceIndex = homeIndex - 1;   // the next leg after this one is home
+                traceIndex = penUpHomeIndex - 1;   // the next step after this leg is PenUp, then home
             } else {
-                traceIndex = homeIndex;
+                traceIndex = penUpHomeIndex;
             }
         }
     }
@@ -225,13 +389,28 @@ void IRAM_ATTR BeginDrawingPhase::loopPhase() {
         if (traceIndex == 0) {
             movement->setVerbose(false);
         }
+        const TraceStep &step = traceSteps[traceIndex];
+        if (step.kind == TraceStep::PenUp) {
+            pen->requestSlowUp();
+            traceIndex++;
+            return;
+        }
+        if (step.kind == TraceStep::PenDown) {
+            if (!pen->requestSlowDown()) {
+                dlog("Trace failed: could not lower pen");
+                finishTrace();
+                return;
+            }
+            traceIndex++;
+            return;
+        }
         try {
-            // Each waypoint is a corner of the frame: every leg starts and ends slowly.
-            traceTask = new InterpolatingMovementTask(movement, traceWaypoints[traceIndex], moveSpeedSteps,
+            // Each waypoint is a corner: every leg starts and ends slowly.
+            traceTask = new InterpolatingMovementTask(movement, step.point, step.speed,
                                                       MotionProfile::START_SPEED, MotionProfile::START_SPEED);
             traceTask->startRunning();
         } catch (const std::exception &e) {
-            dlog("Trace frame failed: %s", e.what());
+            dlog("Trace failed: %s", e.what());
             finishTrace();
         }
         return;

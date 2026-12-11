@@ -153,6 +153,26 @@ export function traceFrame(bounds?: { minX: number; minY: number; maxX: number; 
   return post<BackendState>('/traceFrame', body)
 }
 
+/** Draws 4 inward corner L-marks on the wall at the paper's outer bounds (pen down) and returns home. */
+export function drawRegistrationMarks(
+  bounds: { minX: number; minY: number; maxX: number; maxY: number },
+  markLength?: number,
+): Promise<BackendState> {
+  if (_mockMode) {
+    return Promise.resolve(_mockState)
+  }
+  const body: Record<string, string> = {
+    minX: bounds.minX.toFixed(2),
+    minY: bounds.minY.toFixed(2),
+    maxX: bounds.maxX.toFixed(2),
+    maxY: bounds.maxY.toFixed(2),
+  }
+  if (markLength !== undefined) {
+    body.markLength = markLength.toFixed(1)
+  }
+  return post<BackendState>('/drawRegistrationMarks', body)
+}
+
 /** Ends a frame trace: Mural slows down, skips the rest of the frame and goes home. */
 export function stopTrace(): Promise<BackendState> {
   if (_mockMode) {
