@@ -1,13 +1,14 @@
 import { renderCommandsToSvgJson } from "./toSvgJson";
 import { renderSvgJsonToCommands } from "./toCommands";
 import { vectorizeImageData } from './vectorizer';
-import { renderRasterZigZag } from './zigzag';
-import { renderFiniteCurve } from './finiteCurve';
+import { renderRasterZigZag, ZIGZAG_STEPS } from './zigzag';
+import { optimizeRasterZigZag } from './zigZagOptimizer';
+import { ParsedCommandStrokes, parseCommandStrokes, renderCommandPreview } from './commandRasterizer';
+import { resolvePenPhysics } from './penModel';
+import { renderFiniteCurve, FINITE_CURVE_STEPS } from './finiteCurve';
 import { RASTER_STYLE_STEPS, renderRasterStyle } from './rasterStyles';
 import { svgSteps } from "./toCommands";
 import { RESULT_STEP } from "./toSvgJson";
-import { ZIGZAG_STEPS } from './zigzag';
-import { FINITE_CURVE_STEPS } from './finiteCurve';
 import { InfillDensities, RequestTypes, updateStatusFn } from "./types";
 import { RenderOutput } from "./strokes";
 
@@ -31,6 +32,11 @@ function progressReporter(steps: string[]): updateStatusFn {
     };
 }
 
+// Cache the most recently parsed command strokes in this worker so switching preview modes,
+// pen styles, viewing distances, or panning 1:1 close-up doesn't re-parse 200k command strings.
+let cachedPreviewKey: string | null = null;
+let cachedParsedStrokes: ParsedCommandStrokes | null = null;
+
 self.onmessage = async (e: MessageEvent<any>) => {
     if (isVectorizeRequest(e.data)) {
         vectorize(e.data);
@@ -38,6 +44,10 @@ self.onmessage = async (e: MessageEvent<any>) => {
         await render(e.data);
     } else if (isRenderRasterZigZagRequest(e.data)) {
         renderZigZag(e.data);
+    } else if (isOptimizeRasterZigZagRequest(e.data)) {
+        runOptimizeZigZag(e.data);
+    } else if (isRenderCommandPreviewRequest(e.data)) {
+        runCommandPreview(e.data);
     } else if (isRenderFiniteCurveRequest(e.data)) {
         await renderFiniteCurveRequest(e.data);
     } else if (isRenderRasterStyleRequest(e.data)) {
@@ -63,7 +73,7 @@ async function render(request: RequestTypes.RenderSVGRequest) {
     const renderResult = await renderSvgJsonToCommands(
         request,
         updateStatusFn,
-    )
+    );
     const resultSvgJson = renderCommandsToSvgJson(renderResult.commands, request.width, request.height, updateStatusFn);
     self.postMessage({
         type: "renderer",
@@ -77,23 +87,6 @@ async function render(request: RequestTypes.RenderSVGRequest) {
     });
 }
 
-function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
-    if (!('type' in obj) || obj.type !== 'vectorize') {
-        return false;
-    }
-
-    if (!('raster' in obj) || typeof obj.raster !== 'object') {
-        return false;
-    }
-
-    if (!('turdSize' in obj) || typeof obj.turdSize !== 'number') {
-        return false;
-    }
-
-    return true;
-}
-
-
 function postResult(result: RenderOutput) {
     self.postMessage({
         type: "renderer",
@@ -104,6 +97,10 @@ function postResult(result: RenderOutput) {
             drawDistance: result.drawDistance,
             penLiftCount: result.penLiftCount,
             toneError: result.toneError,
+            scoreBreakdown: result.scoreBreakdown,
+            commandBytes: result.commandBytes,
+            byteLimited: result.byteLimited,
+            exceedsByteLimit: result.exceedsByteLimit,
         }
     });
 }
@@ -112,8 +109,132 @@ function renderZigZag(request: RequestTypes.RenderRasterZigZagRequest) {
     postResult(renderRasterZigZag(request, progressReporter(ZIGZAG_STEPS)));
 }
 
+function runOptimizeZigZag(request: RequestTypes.OptimizeRasterZigZagRequest) {
+    const result = optimizeRasterZigZag({
+        imageData: request.imageData,
+        widthMm: request.widthMm,
+        heightMm: request.heightMm,
+        homeX: request.homeX,
+        homeY: request.homeY,
+        bounds: {
+            left: request.imageLeft,
+            top: request.imageTop,
+            right: request.imageRight,
+            bottom: request.imageBottom,
+        },
+        penSpec: request.penSpec,
+        penWidthMm: request.penWidthMm,
+        machine: request.machine,
+        timeLimitSec: request.timeLimitSec,
+        maxBytes: request.maxBytes,
+        viewingDistanceM: request.viewingDistanceM,
+        lockedParams: request.lockedParams,
+        onProgress: (progress) => {
+            self.postMessage({
+                type: 'optimizeProgress',
+                payload: progress,
+            });
+        },
+    });
+
+    self.postMessage({
+        type: 'optimizeResult',
+        payload: {
+            bestParams: result.bestParams,
+            renderResult: {
+                commands: result.generated.commands,
+                svgJson: '',
+                distance: result.generated.distance,
+                drawDistance: result.generated.drawDistance,
+                penLiftCount: result.generated.penLiftCount,
+                toneError: result.score.total,
+                scoreBreakdown: result.score,
+                commandBytes: result.generated.commandBytes,
+                byteLimited: result.generated.byteLimited,
+                exceedsByteLimit: result.generated.exceedsByteLimit,
+            },
+            score: result.score,
+            seconds: result.seconds,
+            withinTimeLimit: result.withinTimeLimit,
+            withinByteLimit: result.withinByteLimit,
+            limitedByBudget: result.limitedByBudget,
+            evaluations: result.evaluations,
+            estimatedMinPossibleSec: result.estimatedMinPossibleSec,
+            alternatives: result.alternatives,
+        },
+    });
+}
+
+function runCommandPreview(request: RequestTypes.RenderCommandPreviewRequest) {
+    try {
+        if (request.commands && request.cacheKey !== cachedPreviewKey) {
+            cachedParsedStrokes = parseCommandStrokes(request.commands);
+            cachedPreviewKey = request.cacheKey;
+        }
+        if (!cachedParsedStrokes || request.cacheKey !== cachedPreviewKey) {
+            if (!request.commands) {
+                self.postMessage({
+                    type: 'previewError',
+                    payload: { requestId: request.requestId, error: 'Preview cache miss: commands required' },
+                });
+                return;
+            }
+            cachedParsedStrokes = parseCommandStrokes(request.commands);
+            cachedPreviewKey = request.cacheKey;
+        }
+
+        const physics = resolvePenPhysics(request.penSpec, request.penWidthMm);
+        const rendered = renderCommandPreview(
+            cachedParsedStrokes,
+            request.widthMm,
+            request.heightMm,
+            physics,
+            {
+                outWidth: request.outWidth,
+                outHeight: request.outHeight,
+                background: request.background,
+                mode: request.mode,
+                viewingDistanceM: request.viewingDistanceM,
+                viewport: request.viewport,
+            },
+        );
+
+        const buffer = rendered.rgba.buffer;
+        (self as unknown as { postMessage(msg: unknown, transfer: Transferable[]): void }).postMessage(
+            {
+                type: 'commandPreview',
+                payload: {
+                    requestId: request.requestId,
+                    width: rendered.width,
+                    height: rendered.height,
+                    rgba: buffer,
+                    maxDose: rendered.maxDose,
+                    soakFraction: rendered.soakFraction,
+                },
+            },
+            [buffer],
+        );
+    } catch (err) {
+        if (request.commands) {
+            cachedParsedStrokes = null;
+            cachedPreviewKey = null;
+        }
+        self.postMessage({
+            type: 'previewError',
+            payload: { requestId: request.requestId, error: err instanceof Error ? err.message : String(err) },
+        });
+    }
+}
+
 async function renderFiniteCurveRequest(request: RequestTypes.RenderFiniteCurveRequest) {
     postResult(await renderFiniteCurve(request, progressReporter(FINITE_CURVE_STEPS)));
+}
+
+function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
+    return typeof obj === 'object' && obj !== null
+        && obj.type === 'vectorize'
+        && typeof obj.raster === 'object'
+        && typeof obj.turdSize === 'number';
 }
 
 function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRasterZigZagRequest {
@@ -131,13 +252,43 @@ function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRaster
         && typeof obj.gamma === 'number'
         && typeof obj.angle === 'number'
         && typeof obj.continuousPath === 'boolean'
-        && (obj.modulation === 'amplitude' || obj.modulation === 'frequency')
+        && (obj.modulation === 'hybrid' || obj.modulation === 'amplitude' || obj.modulation === 'frequency')
         && typeof obj.matchTones === 'boolean'
         && typeof obj.penWidthMm === 'number' && obj.penWidthMm > 0
         && typeof obj.imageLeft === 'number'
         && typeof obj.imageTop === 'number'
         && typeof obj.imageRight === 'number'
         && typeof obj.imageBottom === 'number';
+}
+
+function isOptimizeRasterZigZagRequest(obj: any): obj is RequestTypes.OptimizeRasterZigZagRequest {
+    return typeof obj === 'object' && obj !== null && obj.type === 'optimizeRasterZigZag'
+        && typeof obj.imageData === 'object' && obj.imageData !== null
+        && typeof obj.widthMm === 'number' && Number.isFinite(obj.widthMm) && obj.widthMm > 0
+        && typeof obj.heightMm === 'number' && Number.isFinite(obj.heightMm) && obj.heightMm > 0
+        && typeof obj.homeX === 'number' && Number.isFinite(obj.homeX)
+        && typeof obj.homeY === 'number' && Number.isFinite(obj.homeY)
+        && typeof obj.penWidthMm === 'number' && Number.isFinite(obj.penWidthMm) && obj.penWidthMm > 0
+        && typeof obj.timeLimitSec === 'number' && Number.isFinite(obj.timeLimitSec) && obj.timeLimitSec > 0
+        && typeof obj.maxBytes === 'number' && Number.isFinite(obj.maxBytes) && obj.maxBytes > 0
+        && typeof obj.imageLeft === 'number' && Number.isFinite(obj.imageLeft)
+        && typeof obj.imageTop === 'number' && Number.isFinite(obj.imageTop)
+        && typeof obj.imageRight === 'number' && Number.isFinite(obj.imageRight)
+        && typeof obj.imageBottom === 'number' && Number.isFinite(obj.imageBottom)
+        && typeof obj.machine === 'object' && obj.machine !== null
+        && typeof obj.machine.topDistance === 'number' && Number.isFinite(obj.machine.topDistance) && obj.machine.topDistance > 0
+        && typeof obj.machine.drawSpeed === 'number' && Number.isFinite(obj.machine.drawSpeed) && obj.machine.drawSpeed > 0;
+}
+
+function isRenderCommandPreviewRequest(obj: any): obj is RequestTypes.RenderCommandPreviewRequest {
+    return typeof obj === 'object' && obj !== null && obj.type === 'renderCommandPreview'
+        && typeof obj.requestId === 'number'
+        && typeof obj.cacheKey === 'string'
+        && typeof obj.widthMm === 'number'
+        && typeof obj.heightMm === 'number'
+        && typeof obj.outWidth === 'number'
+        && typeof obj.outHeight === 'number'
+        && typeof obj.penWidthMm === 'number' && obj.penWidthMm > 0;
 }
 
 function isRenderFiniteCurveRequest(obj: any): obj is RequestTypes.RenderFiniteCurveRequest {
@@ -174,46 +325,15 @@ function isRenderRasterStyleRequest(obj: any): obj is RequestTypes.RenderRasterS
 }
 
 function isRenderSvgRequest(obj: any): obj is RequestTypes.RenderSVGRequest {
-    if (!('type' in obj) || obj.type !== 'renderSvg') {
-        return false;
-    }
-
-    if (!('svgJson' in obj) || typeof obj.svgJson !== 'string') {
-        return false;
-    }
-
-    if (!('width' in obj) || typeof obj.width !== 'number') {
-        return false;
-    }
-
-    if (!('height' in obj) || typeof obj.height !== 'number') {
-        return false;
-    }
-
-    if (!('svgWidth' in obj) || typeof obj.svgWidth !== 'number') {
-        return false;
-    }
-
-    if (!('svgHeight' in obj) || typeof obj.svgHeight !== 'number') {
-        return false;
-    }
-
-    if (!('homeX' in obj) || typeof obj.homeX !== 'number') {
-        return false;
-    }
-
-    if (!('homeY' in obj) || typeof obj.homeY !== 'number') {
-        return false;
-    }
-
-    if (!('infillDensity' in obj) || typeof obj.infillDensity !== 'number' || !InfillDensities.includes(obj.infillDensity)) {
-        return false;
-    }
-
-    if (!('flattenPaths' in obj) || typeof obj.flattenPaths !== 'boolean') {
-        return false;
-    }
-
+    if (!('type' in obj) || obj.type !== 'renderSvg') return false;
+    if (!('svgJson' in obj) || typeof obj.svgJson !== 'string') return false;
+    if (!('width' in obj) || typeof obj.width !== 'number') return false;
+    if (!('height' in obj) || typeof obj.height !== 'number') return false;
+    if (!('svgWidth' in obj) || typeof obj.svgWidth !== 'number') return false;
+    if (!('svgHeight' in obj) || typeof obj.svgHeight !== 'number') return false;
+    if (!('homeX' in obj) || typeof obj.homeX !== 'number') return false;
+    if (!('homeY' in obj) || typeof obj.homeY !== 'number') return false;
+    if (!('infillDensity' in obj) || typeof obj.infillDensity !== 'number' || !InfillDensities.includes(obj.infillDensity)) return false;
+    if (!('flattenPaths' in obj) || typeof obj.flattenPaths !== 'boolean') return false;
     return true;
 }
-

@@ -74,14 +74,34 @@ export type UiPhase =
 
 export type InfillDensity = 0 | 1 | 2 | 3 | 4
 
+export interface PrintScoreBreakdown {
+  total: number
+  toneFar: number
+  toneNear: number
+  ssim: number
+  stripe: number
+  highlight: number
+  soak: number
+  maxDose: number
+  soakFraction: number
+}
+
 export interface RenderResult {
   commands: string[]
   svgJson: string
   distance: number
   drawDistance: number
   penLiftCount: number
-  /** Zig-zag only: how far the print is from the image, 0 (equal) to 1. */
+  /** Zig-zag: composite perceptual error, 0 (equal) to 1. */
   toneError?: number
+  /** Zig-zag: detailed multi-scale perceptual score breakdown. */
+  scoreBreakdown?: PrintScoreBreakdown
+  /** Exact serialized byte size of commands.join('\n'). */
+  commandBytes?: number
+  /** True when the ESP32 byte limit forced a wider minimum half-wave. */
+  byteLimited?: boolean
+  /** True when the output still exceeds the storage byte budget after retries. */
+  exceedsByteLimit?: boolean
 }
 
 /** Where a render is. The worker counts its steps (step and steps are 0 for a step of the page),
@@ -94,6 +114,6 @@ export interface RenderProgress {
 }
 
 export interface WorkerMessage {
-  type: 'progress' | 'log' | 'vectorizer' | 'renderer'
+  type: 'progress' | 'log' | 'vectorizer' | 'renderer' | 'optimizeProgress' | 'optimizeResult' | 'commandPreview' | 'previewError'
   payload: unknown
 }

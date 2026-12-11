@@ -1,6 +1,8 @@
 import type { BackendState, InfillDensity, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
+import type { PenSpec } from '../penWidth'
+import type { PaperLayout } from '../paper'
 
 export type RendererParamValue = number | boolean | string
 
@@ -34,6 +36,10 @@ export interface ExecuteOpts {
   params: Record<string, RendererParamValue>
   /** Width of the line that the pen draws [mm], from the preview screen. */
   penWidthMm: number
+  /** Full physical pen specification (style, tip width, chisel nib, surface absorbency). */
+  penSpec?: PenSpec
+  /** Active Paper-mode layout when printing on paper (null on full wall). */
+  paperLayout?: PaperLayout | null
   backendState: BackendState
   onProgress: (progress: RenderProgress) => void
   worker: Worker

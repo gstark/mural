@@ -1,11 +1,11 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import type { LibrarySaveRequest } from '../library'
 import type { BackendState, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
-import type { RasterImageState } from '../rasterControl'
-import { jsonToPreviewDataUrl, getRenderedHeight } from '../svgControl'
-import { getRasterRenderedHeight } from '../rasterControl'
-import { nextPaint, type RendererDefinition, type RendererParamLeaf, type RendererParamValue } from '../renderers/index'
+import { getRenderedHeight } from '../svgControl'
+import { getRasterPreviewDataUrl, getRasterRenderedHeight, type RasterImageState } from '../rasterControl'
+import type { RendererDefinition, RendererParamLeaf, RendererParamValue } from '../renderers/index'
+import { normalizeZigZagParams } from '../renderers/rasterZigZag'
 import { useWorkerRenderer } from '../hooks/useWorkerRenderer'
 import { formatDuration, savedDrawSpeed, useDrawingWork } from '../hooks/useDrawingTime'
 import { drawingSeconds } from '../simulation/timeline'
@@ -15,11 +15,25 @@ import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { ZigZagOptimize } from '../components/ZigZagOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
+import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
 import { useWallColor } from '../hooks/useWallColor'
+import { applyPaperCanvasToCommands, type PaperLayout } from '../paper'
+import {
+  MAX_PEN_WIDTH_MM,
+  MIN_PEN_WIDTH_MM,
+  PEN_STYLE_OPTIONS,
+  PEN_STYLE_PRESETS,
+  PEN_WIDTH_STEP_MM,
+  SURFACE_OPTIONS,
+  loadSavedPenSpec,
+  normalizePenSpec,
+  savePenSpec,
+  type PenSpec,
+  type PenStyle,
+  type SurfaceAbsorbency,
+} from '../penWidth'
 
-// The preview is drawn on the page itself, after the worker is done. The worker does not count this step.
-const PREVIEW_STEP: RenderProgress = { label: 'Drawing the preview', step: 0, steps: 0, fraction: null }
-
+const PREVIEW_STEP: RenderProgress = { label: 'Rendering physical preview', step: 0, steps: 0, fraction: null }
 
 const hatchStyle: React.CSSProperties = {
   backgroundColor: '#111',
@@ -60,6 +74,8 @@ interface Props {
   editingName: string | null
   /** Renders with the current settings and accepts at once, without the editor */
   autoAccept?: boolean
+  /** Active paper layout when in Paper mode (null in Full wall mode). */
+  paperLayout?: PaperLayout | null
   onBack: () => void
 }
 
@@ -129,40 +145,73 @@ function renderLeaf(
   return null
 }
 
-export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, autoAccept = false }: Props) {
+export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, autoAccept = false, paperLayout = null }: Props) {
   const [saveToLibrary, setSaveToLibrary] = useState(!autoAccept)
   const [params, setParams] = useState<Record<string, RendererParamValue>>(() => {
     const defaults = defaultParams(renderer)
     try {
       const saved = localStorage.getItem(`muralParams_${renderer.id}`)
-      if (saved) return { ...defaults, ...JSON.parse(saved) }
+      if (saved) {
+        const parsed = JSON.parse(saved) as Record<string, RendererParamValue>
+        // Migrate legacy zig-zag params (e.g. amplitude in mm) BEFORE merging defaults so default
+        // maxAmplitudeRatio does not shadow a legacy amplitude setting.
+        return renderer.id === 'rasterZigZag'
+          ? { ...defaults, ...normalizeZigZagParams(parsed) }
+          : { ...defaults, ...parsed }
+      }
     } catch {}
     return defaults
   })
-  const { render, isRendering, progress, result } = useWorkerRenderer()
+  const { render, adoptResult, isRendering, progress, result, error: renderError } = useWorkerRenderer()
 
-  // The preview picture, with the result and the pen width that it shows.
-  const [preview, setPreview] = useState<{ url: string; result: RenderResult; penWidthMm: number; wallColor: string | null } | null>(null)
-  const previewUrl = preview?.url ?? null
-  // Date.now() at the start of the work that the progress view shows.
+  const [previewState, setPreviewState] = useState<{ url: string | null; forCommands: string[] | null }>({
+    url: null,
+    forCommands: null,
+  })
+  const [previewErrorState, setPreviewErrorState] = useState<{ error: string | null; forCommands: string[] | null }>({
+    error: null,
+    forCommands: null,
+  })
+  const previewUrl = previewState.url
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [sourceCompareUrl, setSourceCompareUrl] = useState<string | null>(null)
   const [busySince, setBusySince] = useState(Date.now)
-  const [enlarged, setEnlarged] = useState(false)
   const [showContext, setShowContext] = useState(false)
-  const [penWidthMm, setPenWidthMm] = useState<number>(() =>
-    parseFloat(localStorage.getItem('muralPenWidthMm') ?? '1.5'),
-  )
+  const [penSpec, setPenSpec] = useState<PenSpec>(loadSavedPenSpec)
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
 
+  const penWidthMm = penSpec.tipWidthMm
   const previewWidth = svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000
   const previewHeight = svgState
     ? getRenderedHeight(svgState)
     : imageState ? getRasterRenderedHeight(imageState) : 1000
 
+  // Transformed source preview URL for side-by-side / toggle comparison.
+  useEffect(() => {
+    if (!imageState) {
+      setSourceCompareUrl(null)
+      return
+    }
+    let revokedUrl: string | null = null
+    let cancelled = false
+    void getRasterPreviewDataUrl(imageState).then((url) => {
+      if (cancelled) {
+        URL.revokeObjectURL(url)
+      } else {
+        revokedUrl = url
+        setSourceCompareUrl(url)
+      }
+    })
+    return () => {
+      cancelled = true
+      if (revokedUrl) URL.revokeObjectURL(revokedUrl)
+    }
+  }, [imageState])
+
   // Context-view geometry (only valid when topDistance is known)
   const topDist = (state.topDistance && state.topDistance > 0) ? state.topDistance : null
-  // The ink shows on the color of the wall, when the saved wall has one.
   const wallColor = useWallColor(topDist)
   const wallStyle = wallColor ? { backgroundColor: wallColor } : undefined
   const ctxOffsetX = topDist ? topDist * state.safeXFraction : 0
@@ -172,16 +221,15 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const ctxDrawingTopPct   = topDist ? (ctxOffsetY / ctxTotalH) * 100 : 0
   const ctxDrawingWidthPct = topDist ? (previewWidth / topDist) * 100 : 100
   const ctxDrawingHeightPct = topDist ? (previewHeight / ctxTotalH) * 100 : 100
-  // Dimension annotation anchors: centre of the left margin, centre of the right margin, drawing mid-height
   const ctxLeftGapXPct  = ctxDrawingLeftPct / 2
   const ctxRightGapXPct = ctxDrawingLeftPct + ctxDrawingWidthPct + ctxDrawingLeftPct / 2
   const ctxMidYPct      = ctxDrawingTopPct + ctxDrawingHeightPct / 2
 
-  const contextActive = showContext && !!topDist && !!previewUrl
+  const contextActive = showContext && !!topDist
 
   // Trigger initial render
   useEffect(() => {
-    triggerRender(params)
+    triggerRender(params, penSpec)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -190,90 +238,121 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   }, [params, renderer.id])
 
   useEffect(() => {
-    localStorage.setItem('muralPenWidthMm', String(penWidthMm))
-  }, [penWidthMm])
+    savePenSpec(penSpec)
+  }, [penSpec])
 
-  // The drawing time, at the speed that the Draw step starts with. The model needs the top distance.
   const drawingWork = useDrawingWork(result?.commands ?? null, state)
   const drawSpeed = savedDrawSpeed()
-  // The plan of all lines at this speed. A large drawing has 100000 lines and more.
   const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, drawSpeed) : null), [drawingWork, drawSpeed])
 
-  // The picture is not yet the one of this result, this pen width and this wall color.
-  const drawingPreview =
-    result !== null && (preview?.result !== result || preview.penWidthMm !== penWidthMm || preview.wallColor !== wallColor)
-  const busy = isRendering || drawingPreview || optimizing
+  const previewReadyForResult = result !== null && previewState.forCommands === result.commands && previewState.url !== null
+  const previewErrorForResult = result !== null && previewErrorState.forCommands === result.commands ? previewErrorState.error : null
+  // When autoAccept is true (Quick Draw), CommandPreviewCanvas is not mounted and no thumbnail is saved.
+  // When a preview error occurs, never deadlock busy/Accept — allow accepting valid commands without a thumbnail.
+  const waitingForPreview = !autoAccept && result !== null && !previewReadyForResult && previewErrorForResult === null
+  const busy = isRendering || previewBusy || optimizing || waitingForPreview
 
-  // Draws the preview when the result or the pen width changes. The page cannot answer while it
-  // draws a large drawing, so the note of this step comes on the screen first.
   useEffect(() => {
-    if (!result) return
-    let stale = false
-    void nextPaint().then(() => {
-      if (stale) return
-      const url = jsonToPreviewDataUrl(result.svgJson, previewWidth, previewHeight, penWidthMm, wallColor ?? undefined)
-      setPreview({ url, result, penWidthMm, wallColor })
-    })
-    return () => {
-      stale = true
+    if (!result) {
+      setCommandsText(null)
+      return
     }
-  }, [result, previewWidth, previewHeight, penWidthMm, wallColor])
-
-  // Recompute the plain command text once per render result — reused for
-  // upload, size drives the thermometer. Don't clear it while re-rendering
-  // (result is briefly null); the Accept button is already disabled via
-  // isRendering, so keeping the old text avoids a layout shift that scrolls
-  // the page on every slider drag.
-  useEffect(() => {
-    if (!result) return
     setCommandsText(result.commands.join('\n'))
   }, [result])
 
-  // The size of the upload. A large drawing has many megabytes, so this is not calculated at each render of the screen.
-  const commandsKb = useMemo(() => (commandsText === null ? null : Math.round(new Blob([commandsText]).size / 1024)), [commandsText])
+  // Compute the exact final upload payload size (including Paper-mode coordinate translation & clipping)
+  // so RAM/storage limits are checked against what will actually be uploaded.
+  const finalUploadBytes = useMemo(() => {
+    if (commandsText === null) return null
+    const uploadText = paperLayout ? applyPaperCanvasToCommands(commandsText, paperLayout) : commandsText
+    return new Blob([uploadText]).size
+  }, [commandsText, paperLayout])
+  const commandsKb = finalUploadBytes === null ? null : Math.round(finalUploadBytes / 1024)
+  const maxStorageBytes = (state.freeKb ?? 2600) * 1024
+  const exceedsStorage = Boolean(result?.exceedsByteLimit) || (finalUploadBytes !== null && finalUploadBytes > maxStorageBytes)
 
-  function triggerRender(p: Record<string, RendererParamValue>, penWidth = penWidthMm) {
+  function triggerRender(p: Record<string, RendererParamValue>, nextPen = penSpec) {
     setBusySince(Date.now())
-    render(renderer, { svgState, imageState }, p, penWidth, state)
+    render(renderer, { svgState, imageState }, p, nextPen.tipWidthMm, state, nextPen, paperLayout)
+  }
+
+  function updatePenSpec(next: PenSpec) {
+    const clean = normalizePenSpec(next)
+    setBusySince(Date.now())
+    setPenSpec(clean)
+    if (renderer.usesPenWidth) triggerRender(params, clean)
+  }
+
+  function handlePenStyleChange(style: PenStyle) {
+    const presets = PEN_STYLE_PRESETS[style]
+    const keepCurrent =
+      penSpec.tipWidthMm >= presets[0] && penSpec.tipWidthMm <= presets[presets.length - 1]
+    const nextWidth = keepCurrent ? penSpec.tipWidthMm : presets[Math.floor(presets.length / 2)]
+    updatePenSpec({
+      ...penSpec,
+      style,
+      tipWidthMm: nextWidth,
+    })
   }
 
   function handlePenWidthChange(mm: number) {
-    setBusySince(Date.now())
-    setPenWidthMm(mm)
-    if (renderer.usesPenWidth) triggerRender(params, mm)
+    updatePenSpec({ ...penSpec, tipWidthMm: mm })
   }
 
-  function handleOptimized(found: Record<string, RendererParamValue>) {
-    setParams(found)
-    triggerRender(found)
+  function handleSurfaceChange(surface: SurfaceAbsorbency) {
+    updatePenSpec({ ...penSpec, surface })
+  }
+
+  function handleOptimized(found: Record<string, RendererParamValue>, optimizedResult?: RenderResult) {
+    const clean = renderer.id === 'rasterZigZag' ? normalizeZigZagParams(found) : found
+    setParams(clean)
+    if (optimizedResult) {
+      adoptResult(optimizedResult)
+    } else {
+      triggerRender(clean, penSpec)
+    }
   }
 
   function handleParamChange(id: string, value: RendererParamValue) {
-    let newParams = { ...params, [id]: value }
+    const newParams = { ...params, [id]: value }
     setParams(newParams)
-    triggerRender(newParams)
+    triggerRender(newParams, penSpec)
   }
 
   function handleAccept() {
-    if (!commandsText) return
-    onAccept(commandsText, { save: saveToLibrary && !state.commandsInRam, previewDataUrl: previewUrl, rendererId: renderer.id, params })
+    if (!result || !commandsText || exceedsStorage) return
+    onAccept(commandsText, {
+      save: saveToLibrary && !state.commandsInRam,
+      previewDataUrl: previewReadyForResult ? previewUrl : null,
+      rendererId: renderer.id,
+      params,
+      penWidthMm,
+      penSpec,
+    })
   }
 
-  // "Draw it" from the library: accept as soon as the first render is done.
   const accepted = useRef(false)
   useEffect(() => {
-    if (autoAccept && commandsText && !busy && !accepted.current) {
+    if (autoAccept && result && commandsText && !isRendering && !exceedsStorage && !accepted.current) {
       accepted.current = true
       handleAccept()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoAccept, commandsText, busy])
+  }, [autoAccept, result, commandsText, isRendering, exceedsStorage])
 
   function handleReset() {
     const defaults = defaultParams(renderer)
     setParams(defaults)
-    triggerRender(defaults)
+    triggerRender(defaults, penSpec)
   }
+
+  const handlePreviewDataUrl = useCallback((url: string | null, forCommands: string[] | null) => {
+    setPreviewState({ url, forCommands })
+  }, [])
+  const handlePreviewBusy = useCallback((b: boolean) => setPreviewBusy(b), [])
+  const handlePreviewError = useCallback((error: string | null, forCommands: string[] | null) => {
+    setPreviewErrorState({ error, forCommands })
+  }, [])
 
   const contextDrawingStyle: React.CSSProperties = {
     position: 'absolute',
@@ -286,104 +365,89 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   if (autoAccept) {
     return (
       <Card title="Preparing the drawing" subtitle="Mural renders it with the saved settings, then sends it.">
-        <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
+        {renderError ? (
+          <p className="text-sm text-caution" role="alert">
+            Render failed: {renderError}
+          </p>
+        ) : exceedsStorage ? (
+          <p className="text-sm text-caution" role="alert">
+            This drawing ({commandsKb} KB) exceeds available device storage ({state.freeKb ?? 2600} KB). Open Edit settings to adjust it.
+          </p>
+        ) : (
+          <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
+        )}
         <Button variant="secondary" onClick={onBack}>
-          Cancel
+          {renderError || exceedsStorage ? 'Back' : 'Cancel'}
         </Button>
       </Card>
     )
   }
 
+  const stylePresets = PEN_STYLE_PRESETS[penSpec.style]
+  const activeStyleMeta = PEN_STYLE_OPTIONS.find((o) => o.value === penSpec.style)
+
   return (
     <Card title="Drawing preview">
-      {/* Preview area — height is pinned to the drawing's own aspect ratio so toggling context view doesn't cause a scroll jump */}
-      <div
-        className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-line bg-plaster"
-        style={{ aspectRatio: `${previewWidth} / ${previewHeight}`, ...wallStyle }}
-      >
-        {contextActive ? (
-          <div
-            className={`absolute inset-0 flex items-center justify-center ${busy ? 'cursor-wait' : 'cursor-zoom-in'}`}
-            style={{ ...hatchStyle, containerType: 'size' }}
-            onClick={() => { if (!busy) setEnlarged(true) }}
-          >
-            {/* Canvas context — contain-fit into the stable container without distorting its aspect ratio */}
+      <CommandPreviewCanvas
+        commands={result?.commands ?? null}
+        widthMm={previewWidth}
+        heightMm={previewHeight}
+        penSpec={penSpec}
+        wallColor={wallColor}
+        sourceUrl={sourceCompareUrl}
+        rendering={isRendering}
+        contextActive={contextActive}
+        onPreviewDataUrl={handlePreviewDataUrl}
+        onPreviewBusyChange={handlePreviewBusy}
+        onPreviewError={handlePreviewError}
+        contextSlot={(url, pBusy, onEnlarge) =>
+          url ? (
             <div
-              className="relative"
-              style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
+              className={`absolute inset-0 flex items-center justify-center ${pBusy ? 'cursor-wait' : 'cursor-zoom-in'}`}
+              style={{ ...hatchStyle, containerType: 'size' }}
+              onClick={onEnlarge}
             >
-              {/* Safe-area dashed outline */}
-              <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
-              {/* Motor pulley dots */}
-              <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
-              <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
-              {/* Drawing image */}
-              <img
-                src={previewUrl!}
-                alt="Render preview"
-                className={`transition-opacity duration-150 ${busy ? 'opacity-40' : 'opacity-100'}`}
-                style={contextDrawingStyle}
-              />
-              {/* Dimension annotations (mm) */}
-              {/* Pin to pin */}
-              <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
-              <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
-              {/* Top (Y) margin */}
-              <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxDrawingTopPct}%` }} />
-              {/* Kept ≥60px left of centre so it never collides with the centred pin/width labels in narrow layouts */}
-              <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxDrawingTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
-              {/* Side (X) margin */}
-              <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxDrawingLeftPct}%`, top: `${ctxMidYPct}%` }} />
-              <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
-              {/* Drawing width — just above the drawing; slides onto its top edge rather than under the pin label when the top margin is tiny */}
-              <DimLabel left={`${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`} top={`max(calc(${ctxDrawingTopPct}% - 9px), 25px)`}>{fmtMm(previewWidth)}</DimLabel>
-              {/* Drawing height */}
-              <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
-              <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
+              <div
+                className="relative"
+                style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
+              >
+                <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
+                <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
+                <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
+                <img
+                  src={url}
+                  alt="Render preview in wall context"
+                  className={`transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
+                  style={contextDrawingStyle}
+                />
+                <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
+                <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
+                <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxDrawingTopPct}%` }} />
+                <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxDrawingTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
+                <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxDrawingLeftPct}%`, top: `${ctxMidYPct}%` }} />
+                <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
+                <DimLabel left={`${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`} top={`max(calc(${ctxDrawingTopPct}% - 9px), 25px)`}>{fmtMm(previewWidth)}</DimLabel>
+                <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
+                <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
+              </div>
+              {pBusy && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                  <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                </div>
+              )}
             </div>
-            {busy && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
-              </div>
-            )}
-          </div>
-        ) : (
-          <>
-            {previewUrl && (
-              <img
-                src={previewUrl}
-                alt="Render preview"
-                onClick={() => { if (!busy) setEnlarged(true) }}
-                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'}`}
-              />
-            )}
-            {busy && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
-              </div>
-            )}
-          </>
-        )}
-      </div>
+          ) : null
+        }
+      />
 
-      {/* Enlarged modal */}
-      {enlarged && previewUrl && (
-        <div
-          className="fixed inset-0 z-50 bg-ink/40 flex items-center justify-center p-2 cursor-zoom-out"
-          onClick={() => setEnlarged(false)}
-        >
-          <img
-            src={previewUrl}
-            alt="Render preview enlarged"
-            className="w-full h-full rounded-lg object-contain"
-          />
-        </div>
-      )}
-
-      {/* Status row: the progress of a render, then its totals. Its height is fixed to prevent layout shift */}
+      {/* Status row: progress, error, or metrics */}
       <div className="flex min-h-[2.5rem] flex-col justify-center">
         {optimizing ? null : busy ? (
           <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
+        ) : renderError ? (
+          <p className="text-center text-xs text-caution" role="alert">
+            Render failed: {renderError}
+          </p>
         ) : result ? (
           <div className="text-center text-xs 2xl:text-sm text-muted">
             <p>
@@ -395,11 +459,24 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <span className="text-ink font-medium">{result.penLiftCount}</span>
               {result.toneError !== undefined && (
                 <>
-                  {' '}/ Tone error:{' '}
-                  <span className="text-ink font-medium whitespace-nowrap">{(result.toneError * 100).toFixed(1)} %</span>
+                  {' '}/ Error:{' '}
+                  <span className="text-ink font-medium whitespace-nowrap">{(result.toneError * 100).toFixed(1)}%</span>
                 </>
               )}
             </p>
+            {result.scoreBreakdown && (
+              <p className="text-[11px] text-muted">
+                Tone {((1 - result.scoreBreakdown.toneFar) * 100).toFixed(0)}%
+                {' · '}Structure {((1 - result.scoreBreakdown.ssim) * 100).toFixed(0)}%
+                {' · '}Highlights {((1 - result.scoreBreakdown.highlight) * 100).toFixed(0)}%
+                {' · '}Peak {result.scoreBreakdown.maxDose.toFixed(1)}×
+              </p>
+            )}
+            {previewErrorForResult && (
+              <p className="text-xs text-warn" role="status">
+                Preview could not render ({previewErrorForResult}), but the generated commands are valid and ready to accept.
+              </p>
+            )}
             {topDist && (
               <p role="status">
                 Drawing time:{' '}
@@ -435,14 +512,130 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         />
       )}
 
+      {/* Physical Pen Tip & Style Card */}
+      <div className={`space-y-3 border-t border-line pt-3 ${optimizing ? 'opacity-40 pointer-events-none' : ''}`}>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-medium text-ink">Pen tip style</span>
+            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-[11px]" role="group" aria-label="Surface absorbency">
+              {SURFACE_OPTIONS.map((surf) => {
+                const active = penSpec.surface === surf.value
+                return (
+                  <button
+                    key={surf.value}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={optimizing}
+                    onClick={() => handleSurfaceChange(surf.value)}
+                    className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
+                      active ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {surf.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Pen tip style">
+            {PEN_STYLE_OPTIONS.map((opt) => {
+              const active = penSpec.style === opt.value
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  aria-pressed={active}
+                  disabled={optimizing}
+                  onClick={() => handlePenStyleChange(opt.value)}
+                  className={`px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
+                    active
+                      ? 'bg-marker border-marker text-white'
+                      : 'bg-well border-line text-ink hover:border-marker'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              )
+            })}
+          </div>
+          {activeStyleMeta && (
+            <p className="text-xs text-muted">{activeStyleMeta.hint}</p>
+          )}
+        </div>
+
+        <Slider
+          id="penTipSize"
+          label={penSpec.style === 'chisel' ? 'Chisel broad width (mm)' : 'Drawing pen tip size (mm)'}
+          min={MIN_PEN_WIDTH_MM}
+          max={MAX_PEN_WIDTH_MM}
+          step={PEN_WIDTH_STEP_MM}
+          value={penWidthMm}
+          onChange={handlePenWidthChange}
+          disabled={optimizing}
+        />
+
+        <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pen tip presets">
+          {stylePresets.map((preset) => {
+            const active = Math.abs(penWidthMm - preset) < 0.001
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={active}
+                disabled={optimizing}
+                onClick={() => handlePenWidthChange(preset)}
+                className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                  active
+                    ? 'bg-marker border-marker text-white'
+                    : 'bg-well border-line text-ink hover:border-marker'
+                }`}
+              >
+                {preset.toFixed(1)} mm
+              </button>
+            )
+          })}
+        </div>
+
+        {penSpec.style === 'chisel' && (
+          <div className="grid grid-cols-2 gap-3 pt-1">
+            <Slider
+              id="chiselMinorWidth"
+              label="Narrow edge (mm)"
+              min={Math.min(0.3, penWidthMm)}
+              max={penWidthMm}
+              step={0.1}
+              value={penSpec.minorWidthMm ?? Math.min(penWidthMm, Math.max(Math.min(0.3, penWidthMm), Math.round(penWidthMm * 0.32 * 10) / 10))}
+              onChange={(v) => updatePenSpec({ ...penSpec, minorWidthMm: v })}
+              disabled={optimizing}
+            />
+            <Slider
+              id="chiselNibAngle"
+              label="Nib angle (°)"
+              min={-90}
+              max={90}
+              step={5}
+              value={penSpec.nibAngleDeg ?? 35}
+              onChange={(v) => updatePenSpec({ ...penSpec, nibAngleDeg: v })}
+              disabled={optimizing}
+            />
+          </div>
+        )}
+
+        <p className="text-xs text-muted">
+          {renderer.usesPenWidth
+            ? 'Drives the physical ink model, zig-zag pitch & amplitude calibration, preview, and Auto-optimize. Match this to the pen loaded on Mural.'
+            : 'Sets the physical pen tip and bleed simulated in the preview.'}
+        </p>
+      </div>
+
       {renderer.id === 'rasterZigZag' && imageState && topDist && (
         <ZigZagOptimize
-          renderer={renderer}
           imageState={imageState}
           params={params}
-          penWidthMm={penWidthMm}
+          penSpec={penSpec}
           state={state}
           topDistance={topDist}
+          paperLayout={paperLayout}
           drawSpeed={drawSpeed}
           disabled={busy}
           onRunning={setOptimizing}
@@ -450,9 +643,8 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         />
       )}
 
-      {/* The search sets these controls when it ends. */}
+      {/* Renderer parameter sliders */}
       <fieldset disabled={optimizing} className={`space-y-5 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
-        {/* Canvas context toggle + reset */}
         <div className="flex items-center justify-between">
           {topDist && (
             <label className="flex items-center gap-2 cursor-pointer">
@@ -473,7 +665,6 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           </button>
         </div>
 
-        {/* Dynamic renderer params */}
         <div className="space-y-4">
           {renderer.params.map((param, idx) => {
             if (param.type === 'row') {
@@ -494,17 +685,6 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             )
           })}
         </div>
-
-        <div className="border-t border-line pt-3">
-          <Slider
-            label="Pen width in the preview (mm)"
-            min={0.5}
-            max={2}
-            step={0.1}
-            value={penWidthMm}
-            onChange={handlePenWidthChange}
-          />
-        </div>
       </fieldset>
 
       {commandsKb !== null && (() => {
@@ -523,8 +703,15 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             <div className="w-full h-2 bg-well rounded-full overflow-hidden">
               <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${pct}%` }} />
             </div>
-            {sizeKb >= MAX_KB && (
-              <p className="text-xs text-caution">Warning: upload exceeds device storage. Drawing may fail.</p>
+            {exceedsStorage && (
+              <p className="text-xs text-caution">
+                {renderer.id === 'rasterZigZag'
+                  ? 'Upload exceeds device storage even after pitch adjustment. Increase line spacing or enable Highlight Lift.'
+                  : 'Upload exceeds available device storage. Reduce detail or simplify the drawing before accepting.'}
+              </p>
+            )}
+            {result?.byteLimited && !exceedsStorage && (
+              <p className="text-xs text-warn">Zig-zag pitch was slightly widened automatically to stay inside device storage.</p>
             )}
             {state.commandsInRam && (
               <p className="text-xs text-muted">No SD card: the drawing goes to memory. A restart erases it.</p>
@@ -543,7 +730,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         {editingName ? `Save these settings to "${editingName}"` : 'Save to the library'}
       </label>}
 
-      <Button onClick={handleAccept} disabled={!commandsText || busy}>
+      <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
         Accept
       </Button>
       <Button variant="secondary" onClick={onBack}>

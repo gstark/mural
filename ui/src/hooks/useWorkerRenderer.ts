@@ -3,11 +3,14 @@ import type { BackendState, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 import type { RendererDefinition, RendererParamValue } from '../renderers/index'
+import type { PenSpec } from '../penWidth'
+import type { PaperLayout } from '../paper'
 
 export interface WorkerRendererState {
   isRendering: boolean
   progress: RenderProgress | null
   result: RenderResult | null
+  error: string | null
 }
 
 interface RenderInput {
@@ -24,6 +27,7 @@ export async function renderOnce(
   penWidthMm: number,
   backendState: BackendState,
   signal: AbortSignal,
+  penSpec?: PenSpec,
 ): Promise<RenderResult> {
   const worker = new Worker(`./worker/worker.js?v=${Date.now()}`)
   let abort = () => {}
@@ -34,7 +38,7 @@ export async function renderOnce(
   try {
     if (signal.aborted) abort()
     return await Promise.race([
-      renderer.execute({ ...input, params, penWidthMm, backendState, onProgress: () => {}, worker }),
+      renderer.execute({ ...input, params, penWidthMm, penSpec, backendState, onProgress: () => {}, worker }),
       aborted,
     ])
   } finally {
@@ -48,8 +52,10 @@ export function useWorkerRenderer() {
     isRendering: false,
     progress: null,
     result: null,
+    error: null,
   })
   const workerRef = useRef<Worker | null>(null)
+  const genRef = useRef(0)
 
   const render = useCallback(
     async (
@@ -58,12 +64,16 @@ export function useWorkerRenderer() {
       params: Record<string, RendererParamValue>,
       penWidthMm: number,
       backendState: BackendState,
+      penSpec?: PenSpec,
+      paperLayout?: PaperLayout | null,
     ) => {
+      const gen = ++genRef.current
       if (workerRef.current) {
         workerRef.current.terminate()
+        workerRef.current = null
       }
 
-      setState({ isRendering: true, progress: null, result: null })
+      setState({ isRendering: true, progress: null, result: null, error: null })
 
       const worker = new Worker(`./worker/worker.js?v=${Date.now()}`)
       workerRef.current = worker
@@ -74,23 +84,51 @@ export function useWorkerRenderer() {
           imageState: inputState.imageState,
           params,
           penWidthMm,
+          penSpec,
+          paperLayout,
           backendState,
-          onProgress: (progress) => setState((s) => ({ ...s, progress })),
+          onProgress: (progress) => {
+            if (gen === genRef.current) setState((s) => ({ ...s, progress }))
+          },
           worker,
         })
-        setState({ isRendering: false, progress: null, result })
+        if (gen !== genRef.current) {
+          worker.terminate()
+          return
+        }
+        setState({ isRendering: false, progress: null, result, error: null })
       } catch (err) {
+        if (gen !== genRef.current) return
         console.error('Render failed:', err)
-        setState({ isRendering: false, progress: null, result: null })
+        setState({
+          isRendering: false,
+          progress: null,
+          result: null,
+          error: err instanceof Error ? err.message : String(err),
+        })
       }
     },
     [],
   )
 
-  // Terminate worker on unmount
-  useEffect(() => {
-    return () => workerRef.current?.terminate()
+  /** Directly adopts a RenderResult produced elsewhere (e.g. by the in-worker optimizer) without re-rendering. */
+  const adoptResult = useCallback((result: RenderResult) => {
+    genRef.current += 1
+    if (workerRef.current) {
+      workerRef.current.terminate()
+      workerRef.current = null
+    }
+    setState({ isRendering: false, progress: null, result, error: null })
   }, [])
 
-  return { render, ...state }
+  // Terminate worker and invalidate pending callbacks on unmount.
+  useEffect(() => {
+    return () => {
+      genRef.current += 1
+      workerRef.current?.terminate()
+      workerRef.current = null
+    }
+  }, [])
+
+  return { render, adoptResult, ...state }
 }

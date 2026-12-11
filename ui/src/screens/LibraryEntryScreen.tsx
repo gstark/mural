@@ -3,6 +3,7 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showErrorAlert } from '../components/AlertModal'
 import { deleteLibraryEntry, libraryFileUrl, renameLibraryEntry, type LibraryMeta } from '../library'
+import { formatPenSpec } from '../penWidth'
 import { RENDERERS } from '../renderers/index'
 
 interface Props {
@@ -68,6 +69,12 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
           <>
             <dt className="text-muted">Style</dt>
             <dd className="text-ink">{style}</dd>
+          </>
+        )}
+        {(meta.penSpec !== undefined || meta.penWidthMm !== undefined) && (
+          <>
+            <dt className="text-muted">Pen</dt>
+            <dd className="text-ink">{formatPenSpec(meta.penSpec, meta.penWidthMm)}</dd>
           </>
         )}
         {canSkipRender && (

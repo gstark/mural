@@ -1,5 +1,5 @@
 import { RasterField } from './rasterField';
-import { ScanPoint, splitOnBackground } from './zigzag';
+import { ScanPoint, splitOnBackground } from './scanSplit';
 import { isBackground, Point, simplify, Stroke, WHITE_DARKNESS } from './strokes';
 
 export type SpiralOptions = {

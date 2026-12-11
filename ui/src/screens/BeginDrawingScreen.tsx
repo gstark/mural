@@ -7,6 +7,7 @@ import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
+import { formatPenSpec, loadSavedPenWidth, type PenSpec } from '../penWidth'
 import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 
 // The limits of the firmware: MAX_SPEED is moveSpeedSteps in src/movement.h, and HEAVY_SPEED is
@@ -20,11 +21,23 @@ interface Props {
   commands: string[] | null
   /** True while the drawing is saved to the library. Mural refuses the save while it draws. */
   librarySaving: boolean
+  /** Drawing pen tip size [mm] this job was rendered for, when known. */
+  penWidthMm?: number | null
+  /** Full physical pen specification this job was rendered for, when known. */
+  penSpec?: PenSpec | null
   onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
 
-export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, onReset }: Props) {
+export function BeginDrawingScreen({
+  state,
+  commands,
+  librarySaving,
+  penWidthMm = null,
+  penSpec = null,
+  onBegin,
+  onReset,
+}: Props) {
   const [busy, setBusy] = useState(false)
   const [tracing, setTracing] = useState(state.tracing === true)
   const [stoppingTrace, setStoppingTrace] = useState(false)
@@ -155,6 +168,11 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
           {stoppingTrace ? 'Going home…' : 'Stop trace and go home'}
         </Button>
       )}
+      {(penSpec !== null || penWidthMm !== null) && (
+        <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
+          Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the print matches the preview.
+        </div>
+      )}
       {librarySaving && (
         <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
           <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
@@ -180,7 +198,7 @@ export function BeginDrawingScreen({ state, commands, librarySaving, onBegin, on
           pusherPen={state.pusherPen}
           penDownAngle={state.savedPenDistance}
           speed={speed}
-          penWidthMm={parseFloat(localStorage.getItem('muralPenWidthMm') ?? '1.5') || 1.5}
+          penWidthMm={penWidthMm ?? loadSavedPenWidth()}
           onClose={() => setSimulating(false)}
         />
       )}

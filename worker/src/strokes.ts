@@ -4,6 +4,7 @@ import { dedupeCommands } from './deduplicator';
 import { measureDistance } from './measurer';
 import { renderCommandsToSvgJson } from './toSvgJson';
 import { RasterField } from './rasterField';
+import type { PrintScoreBreakdown } from './printScore';
 
 export type Point = { x: number; y: number };
 /** One pen-down polyline, in mm. */
@@ -15,8 +16,16 @@ export type RenderOutput = {
     distance: number;
     drawDistance: number;
     penLiftCount: number;
-    /** Zig-zag only: how far the print is from the image, 0 (equal) to 1 (see printScore.ts). */
+    /** Zig-zag: composite perceptual error, 0 (equal) to 1 (see printScore.ts). */
     toneError?: number;
+    /** Zig-zag: detailed multi-scale perceptual score breakdown. */
+    scoreBreakdown?: PrintScoreBreakdown;
+    /** Exact serialized byte size of commands.join('\n'). */
+    commandBytes?: number;
+    /** True when the byte budget forced a wider half-wave floor. */
+    byteLimited?: boolean;
+    /** True when the output still exceeds the storage byte budget after retries. */
+    exceedsByteLimit?: boolean;
 };
 
 // A source pixel at or below this darkness is background (see WHITE_DARKNESS in zigzag.ts).

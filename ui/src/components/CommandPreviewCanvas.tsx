@@ -1,0 +1,691 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { PenSpec } from '../penWidth'
+import { formatPenSpec } from '../penWidth'
+
+export type PreviewMode = 'wall' | 'actual' | 'soak'
+
+interface ViewportMm {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+interface PreviewResponsePayload {
+  requestId: number
+  width: number
+  height: number
+  rgba: ArrayBuffer
+  maxDose: number
+  soakFraction: number
+}
+
+interface PendingJob {
+  kind: 'overview' | 'thumbnail' | 'modal'
+  commands: string[]
+  cacheKey: string
+  widthMm: number
+  heightMm: number
+  penSpec: PenSpec
+  outWidth: number
+  outHeight: number
+  background: string | null
+  mode: PreviewMode
+  viewingDistanceM: number
+  viewport?: ViewportMm
+}
+
+interface Props {
+  commands: string[] | null
+  widthMm: number
+  heightMm: number
+  penSpec: PenSpec
+  wallColor: string | null
+  /** Optional source image data URL for instant before/after comparison. */
+  sourceUrl?: string | null
+  /** External busy flag (e.g. worker is rendering new commands). */
+  rendering: boolean
+  /** Context overlay toggle from parent. */
+  contextActive: boolean
+  /** Context layout info when contextActive is true. */
+  contextSlot?: (previewUrl: string | null, previewBusy: boolean, onEnlarge: () => void) => React.ReactNode
+  /** Emits the latest wall-view PNG data URL alongside the commands array it belongs to. */
+  onPreviewDataUrl?: (url: string | null, forCommands: string[] | null) => void
+  /** Reports whether the physical preview rasterizer is currently busy. */
+  onPreviewBusyChange?: (busy: boolean) => void
+  /** Reports a preview rasterization error (or null when cleared by a successful render). */
+  onPreviewError?: (error: string | null, forCommands: string[] | null) => void
+}
+
+export function defaultViewingDistanceM(widthMm: number, heightMm: number): number {
+  const diagM = Math.hypot(widthMm, heightMm) / 1000
+  return Math.max(0.5, Math.min(4.0, Math.round(diagM * 1.2 * 10) / 10))
+}
+
+/**
+ * Physically accurate command-based preview canvas.
+ * Renders directly from the exact emitted Mural command stream using the shared PenPhysics
+ * rasterizer inside a persistent Web Worker with single-in-flight request coalescing.
+ */
+export function CommandPreviewCanvas({
+  commands,
+  widthMm,
+  heightMm,
+  penSpec,
+  wallColor,
+  sourceUrl,
+  rendering,
+  contextActive,
+  contextSlot,
+  onPreviewDataUrl,
+  onPreviewBusyChange,
+  onPreviewError,
+}: Props) {
+  const [mode, setMode] = useState<PreviewMode>('wall')
+  const [showOriginal, setShowOriginal] = useState(false)
+  const [viewingDistanceM, setViewingDistanceM] = useState(() => defaultViewingDistanceM(widthMm, heightMm))
+  const [enlarged, setEnlarged] = useState(false)
+  const [zoom, setZoom] = useState<number>(1)
+  const [panCenter, setPanCenter] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.5 })
+  const [previewBusy, setPreviewBusy] = useState(false)
+  const [modalBusy, setModalBusy] = useState(false)
+  const [stats, setStats] = useState<{ maxDose: number; soakFraction: number } | null>(null)
+  const [overviewUrl, setOverviewUrl] = useState<string | null>(null)
+
+  const overviewCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const modalCanvasRef = useRef<HTMLCanvasElement | null>(null)
+  const workerRef = useRef<Worker | null>(null)
+  const requestIdRef = useRef(0)
+  const inFlightRef = useRef<{ requestId: number; job: PendingJob } | null>(null)
+  const pendingJobsRef = useRef<Map<'overview' | 'thumbnail' | 'modal', PendingJob>>(new Map())
+  const sentCacheKeyRef = useRef<string | null>(null)
+  const commandsKeyCounterRef = useRef(0)
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number } | null>(null)
+  const onPreviewDataUrlRef = useRef(onPreviewDataUrl)
+  onPreviewDataUrlRef.current = onPreviewDataUrl
+  const onPreviewErrorRef = useRef(onPreviewError)
+  onPreviewErrorRef.current = onPreviewError
+
+  const cacheKey = useMemo(() => {
+    if (!commands) return ''
+    commandsKeyCounterRef.current += 1
+    return `cmd-${commandsKeyCounterRef.current}-${commands.length}`
+  }, [commands])
+
+  useEffect(() => {
+    setViewingDistanceM(defaultViewingDistanceM(widthMm, heightMm))
+  }, [widthMm, heightMm])
+
+  useEffect(() => {
+    onPreviewBusyChange?.(previewBusy)
+  }, [previewBusy, onPreviewBusyChange])
+
+  // Single-in-flight coalesced dispatcher: guarantees slider drags and 60 Hz pan events
+  // never pile up obsolete renders in the worker queue.
+  const pumpQueueRef = useRef<() => void>(() => {})
+  const latestCommandsRef = useRef<string[] | null>(commands)
+  latestCommandsRef.current = commands
+  const workerFatalErrorRef = useRef<string | null>(null)
+
+  useEffect(() => {
+    let worker: Worker | null = null
+
+    const clearBusyIfDone = () => {
+      if (!pendingJobsRef.current.has('overview') && !pendingJobsRef.current.has('thumbnail')) {
+        setPreviewBusy(false)
+      }
+      if (!pendingJobsRef.current.has('modal')) {
+        setModalBusy(false)
+      }
+    }
+
+    const pump = () => {
+      if (workerFatalErrorRef.current !== null || worker === null || workerRef.current !== worker) {
+        if (pendingJobsRef.current.size > 0) {
+          const affected =
+            pendingJobsRef.current.get('overview')?.commands ??
+            pendingJobsRef.current.get('thumbnail')?.commands ??
+            latestCommandsRef.current
+          pendingJobsRef.current.clear()
+          onPreviewErrorRef.current?.(workerFatalErrorRef.current ?? 'Preview worker unavailable', affected)
+        }
+        setPreviewBusy(false)
+        setModalBusy(false)
+        return
+      }
+      if (inFlightRef.current !== null) return
+      // Prioritize interactive modal zoom, then overview, then background wall thumbnail.
+      const nextKind: 'modal' | 'overview' | 'thumbnail' | null =
+        pendingJobsRef.current.has('modal')
+          ? 'modal'
+          : pendingJobsRef.current.has('overview')
+            ? 'overview'
+            : pendingJobsRef.current.has('thumbnail')
+              ? 'thumbnail'
+              : null
+      if (!nextKind) return
+      const job = pendingJobsRef.current.get(nextKind)!
+      pendingJobsRef.current.delete(nextKind)
+
+      const reqId = ++requestIdRef.current
+      inFlightRef.current = { requestId: reqId, job }
+      const needCommands = sentCacheKeyRef.current !== job.cacheKey
+      sentCacheKeyRef.current = job.cacheKey
+
+      try {
+        worker.postMessage({
+          type: 'renderCommandPreview',
+          requestId: reqId,
+          ...(needCommands ? { commands: job.commands } : {}),
+          cacheKey: job.cacheKey,
+          widthMm: job.widthMm,
+          heightMm: job.heightMm,
+          penWidthMm: job.penSpec.tipWidthMm,
+          penSpec: job.penSpec,
+          outWidth: job.outWidth,
+          outHeight: job.outHeight,
+          background: job.background,
+          mode: job.mode,
+          viewingDistanceM: job.viewingDistanceM,
+          viewport: job.viewport,
+        })
+      } catch (err) {
+        inFlightRef.current = null
+        sentCacheKeyRef.current = null
+        onPreviewErrorRef.current?.(
+          err instanceof Error ? err.message : 'Preview dispatch failed',
+          job.commands,
+        )
+        clearBusyIfDone()
+        pump()
+      }
+    }
+    pumpQueueRef.current = pump
+
+    try {
+      worker = new Worker(`./worker/worker.js?v=${Date.now()}`)
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Preview worker failed to start'
+      workerFatalErrorRef.current = msg
+      onPreviewErrorRef.current?.(msg, latestCommandsRef.current)
+      setPreviewBusy(false)
+      setModalBusy(false)
+      return
+    }
+    workerFatalErrorRef.current = null
+    workerRef.current = worker
+    sentCacheKeyRef.current = null
+    inFlightRef.current = null
+    pendingJobsRef.current.clear()
+
+    worker.onmessage = (e: MessageEvent<{ type: string; payload: unknown }>) => {
+      const current = inFlightRef.current
+      if (e.data.type === 'commandPreview') {
+        const p = e.data.payload as PreviewResponsePayload
+        if (!current || p.requestId !== current.requestId) return
+        const { job } = current
+        inFlightRef.current = null
+
+        if (job.kind === 'modal') {
+          const canvas = modalCanvasRef.current
+          if (canvas) {
+            canvas.width = p.width
+            canvas.height = p.height
+            const ctx = canvas.getContext('2d')
+            if (ctx) {
+              ctx.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.width, p.height), 0, 0)
+            }
+          }
+        } else {
+          const canvas = overviewCanvasRef.current ?? document.createElement('canvas')
+          canvas.width = p.width
+          canvas.height = p.height
+          const ctx = canvas.getContext('2d')
+          if (ctx) {
+            ctx.putImageData(new ImageData(new Uint8ClampedArray(p.rgba), p.width, p.height), 0, 0)
+            const url = canvas.toDataURL('image/png')
+            if (job.kind === 'overview') {
+              setOverviewUrl(url)
+              setStats({ maxDose: p.maxDose, soakFraction: p.soakFraction })
+              onPreviewErrorRef.current?.(null, job.commands)
+              if (job.mode === 'wall') {
+                onPreviewDataUrlRef.current?.(url, job.commands)
+              }
+            } else if (job.kind === 'thumbnail') {
+              onPreviewErrorRef.current?.(null, job.commands)
+              onPreviewDataUrlRef.current?.(url, job.commands)
+            }
+          } else {
+            onPreviewErrorRef.current?.('Unable to initialize preview canvas', job.commands)
+          }
+        }
+        clearBusyIfDone()
+        pump()
+      } else if (e.data.type === 'previewError') {
+        const p = e.data.payload as { requestId: number; error?: string }
+        if (!current || p.requestId !== current.requestId) return
+        const failedCommands = current.job.commands
+        inFlightRef.current = null
+        sentCacheKeyRef.current = null
+        onPreviewErrorRef.current?.(p.error ?? 'Preview render failed', failedCommands)
+        clearBusyIfDone()
+        pump()
+      }
+    }
+
+    worker.onerror = (err) => {
+      const msg = err.message || 'Preview worker error'
+      const affectedCommands =
+        pendingJobsRef.current.get('overview')?.commands ??
+        pendingJobsRef.current.get('thumbnail')?.commands ??
+        latestCommandsRef.current ??
+        inFlightRef.current?.job.commands ??
+        null
+      workerFatalErrorRef.current = msg
+      inFlightRef.current = null
+      pendingJobsRef.current.clear()
+      sentCacheKeyRef.current = null
+      worker.terminate()
+      if (workerRef.current === worker) workerRef.current = null
+      onPreviewErrorRef.current?.(msg, affectedCommands)
+      setPreviewBusy(false)
+      setModalBusy(false)
+    }
+
+    return () => {
+      worker.terminate()
+      workerRef.current = null
+      inFlightRef.current = null
+      pendingJobsRef.current.clear()
+      sentCacheKeyRef.current = null
+    }
+  }, [])
+
+  const overviewSize = useMemo(() => {
+    const maxDim = 960
+    const aspect = widthMm / Math.max(1, heightMm)
+    if (aspect >= 1) {
+      return { w: maxDim, h: Math.max(1, Math.round(maxDim / aspect)) }
+    }
+    return { w: Math.max(1, Math.round(maxDim * aspect)), h: maxDim }
+  }, [widthMm, heightMm])
+
+  const penSpecKey = `${penSpec.style}|${penSpec.tipWidthMm}|${penSpec.minorWidthMm ?? ''}|${penSpec.nibAngleDeg ?? ''}|${penSpec.surface}`
+
+  // Schedule overview render (plus wall-view library thumbnail if currently inspecting Actual/Soak).
+  // Deliberately keeps the previous overviewUrl visible at 40% opacity while re-rendering (no blank flash).
+  useEffect(() => {
+    if (!commands || commands.length === 0) {
+      pendingJobsRef.current.delete('overview')
+      pendingJobsRef.current.delete('thumbnail')
+      setPreviewBusy(false)
+      return
+    }
+
+    setPreviewBusy(true)
+    pendingJobsRef.current.set('overview', {
+      kind: 'overview',
+      commands,
+      cacheKey,
+      widthMm,
+      heightMm,
+      penSpec,
+      outWidth: overviewSize.w,
+      outHeight: overviewSize.h,
+      background: wallColor,
+      mode,
+      viewingDistanceM,
+    })
+
+    if (mode !== 'wall') {
+      // Scale thumbnail uniformly so non-square drawings keep their exact aspect ratio.
+      const thumbScale = Math.min(1, 480 / Math.max(overviewSize.w, overviewSize.h))
+      pendingJobsRef.current.set('thumbnail', {
+        kind: 'thumbnail',
+        commands,
+        cacheKey,
+        widthMm,
+        heightMm,
+        penSpec,
+        outWidth: Math.max(1, Math.round(overviewSize.w * thumbScale)),
+        outHeight: Math.max(1, Math.round(overviewSize.h * thumbScale)),
+        background: wallColor,
+        mode: 'wall',
+        viewingDistanceM,
+      })
+    } else {
+      pendingJobsRef.current.delete('thumbnail')
+    }
+
+    pumpQueueRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [commands, cacheKey, widthMm, heightMm, penSpecKey, wallColor, mode, viewingDistanceM, overviewSize.w, overviewSize.h])
+
+  const modalViewport = useMemo<ViewportMm | undefined>(() => {
+    if (!enlarged || zoom <= 1) return undefined
+    const vpW = widthMm / zoom
+    const vpH = heightMm / zoom
+    const left = Math.max(0, Math.min(widthMm - vpW, panCenter.x * widthMm - vpW * 0.5))
+    const top = Math.max(0, Math.min(heightMm - vpH, panCenter.y * heightMm - vpH * 0.5))
+    return { left, top, width: vpW, height: vpH }
+  }, [enlarged, zoom, panCenter.x, panCenter.y, widthMm, heightMm])
+
+  const effectiveModalMode: PreviewMode = zoom > 1 && mode === 'wall' ? 'actual' : mode
+
+  useEffect(() => {
+    if (!enlarged || !commands || commands.length === 0) {
+      pendingJobsRef.current.delete('modal')
+      setModalBusy(false)
+      return
+    }
+
+    const modalMax = 1100
+    const aspect = widthMm / Math.max(1, heightMm)
+    const outW = aspect >= 1 ? modalMax : Math.max(1, Math.round(modalMax * aspect))
+    const outH = aspect >= 1 ? Math.max(1, Math.round(modalMax / aspect)) : modalMax
+
+    setModalBusy(true)
+    pendingJobsRef.current.set('modal', {
+      kind: 'modal',
+      commands,
+      cacheKey,
+      widthMm,
+      heightMm,
+      penSpec,
+      outWidth: outW,
+      outHeight: outH,
+      background: wallColor,
+      mode: effectiveModalMode,
+      viewingDistanceM,
+      viewport: modalViewport,
+    })
+    pumpQueueRef.current()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [enlarged, commands, cacheKey, widthMm, heightMm, penSpecKey, wallColor, effectiveModalMode, viewingDistanceM, modalViewport])
+
+  // Lock body scroll and handle Escape + arrow-key panning while enlarged modal is open.
+  useEffect(() => {
+    if (!enlarged) return
+    const prevOverflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEnlarged(false)
+        return
+      }
+      if (zoom <= 1) return
+      const step = 0.15 / zoom
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault()
+        setPanCenter((p) => ({ ...p, x: Math.max(0.5 / zoom, p.x - step) }))
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault()
+        setPanCenter((p) => ({ ...p, x: Math.min(1 - 0.5 / zoom, p.x + step) }))
+      } else if (e.key === 'ArrowUp') {
+        e.preventDefault()
+        setPanCenter((p) => ({ ...p, y: Math.max(0.5 / zoom, p.y - step) }))
+      } else if (e.key === 'ArrowDown') {
+        e.preventDefault()
+        setPanCenter((p) => ({ ...p, y: Math.min(1 - 0.5 / zoom, p.y + step) }))
+      }
+    }
+
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = prevOverflow
+    }
+  }, [enlarged, zoom])
+
+  const busy = rendering || previewBusy
+  const wallStyle = wallColor ? { backgroundColor: wallColor } : undefined
+
+  const handleModalPointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (zoom <= 1) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    dragRef.current = { startX: e.clientX, startY: e.clientY, origX: panCenter.x, origY: panCenter.y }
+  }
+
+  const handleModalPointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (!dragRef.current || zoom <= 1) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return
+    const dx = (e.clientX - dragRef.current.startX) / (rect.width * zoom)
+    const dy = (e.clientY - dragRef.current.startY) / (rect.height * zoom)
+    setPanCenter({
+      x: Math.max(0.5 / zoom, Math.min(1 - 0.5 / zoom, dragRef.current.origX - dx)),
+      y: Math.max(0.5 / zoom, Math.min(1 - 0.5 / zoom, dragRef.current.origY - dy)),
+    })
+  }
+
+  const handleModalPointerUp = () => {
+    dragRef.current = null
+  }
+
+  return (
+    <div className="space-y-2">
+      <canvas ref={overviewCanvasRef} className="hidden" />
+
+      {/* Main preview frame */}
+      <div
+        className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-line bg-plaster"
+        style={{ aspectRatio: `${widthMm} / ${heightMm}`, ...wallStyle }}
+      >
+        {showOriginal && sourceUrl ? (
+          <img
+            src={sourceUrl}
+            alt="Original source image"
+            className="absolute inset-0 w-full h-full object-contain"
+          />
+        ) : contextActive && contextSlot ? (
+          contextSlot(overviewUrl, busy, () => {
+            if (!busy && overviewUrl) {
+              setZoom(1)
+              setPanCenter({ x: 0.5, y: 0.5 })
+              setEnlarged(true)
+            }
+          })
+        ) : (
+          <>
+            {overviewUrl && (
+              <img
+                src={overviewUrl}
+                alt="Physical drawing preview"
+                onClick={() => {
+                  if (!busy) {
+                    setZoom(1)
+                    setPanCenter({ x: 0.5, y: 0.5 })
+                    setEnlarged(true)
+                  }
+                }}
+                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
+                  busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'
+                }`}
+              />
+            )}
+            {busy && (
+              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+              </div>
+            )}
+          </>
+        )}
+      </div>
+
+      {/* Preview mode bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+        <div className="inline-flex rounded-control border border-line bg-well p-0.5" role="group" aria-label="Preview view mode">
+          {([
+            { id: 'wall', label: 'Wall view' },
+            { id: 'actual', label: 'Actual strokes' },
+            { id: 'soak', label: 'Soak map' },
+          ] as const).map((tab) => {
+            const active = !showOriginal && mode === tab.id
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => {
+                  setShowOriginal(false)
+                  setMode(tab.id)
+                }}
+                className={`px-2 py-1 rounded-[5px] font-medium transition-colors ${
+                  active ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {tab.label}
+              </button>
+            )
+          })}
+        </div>
+
+        <div className="flex items-center gap-2">
+          {sourceUrl && (
+            <button
+              type="button"
+              aria-pressed={showOriginal}
+              onClick={() => setShowOriginal((v) => !v)}
+              className={`px-2 py-1 rounded-control border text-xs font-medium transition-colors ${
+                showOriginal
+                  ? 'bg-marker border-marker text-white'
+                  : 'bg-well border-line text-ink hover:border-marker'
+              }`}
+            >
+              {showOriginal ? 'Showing original' : 'Compare original'}
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={!overviewUrl || busy}
+            onClick={() => {
+              setZoom(4)
+              setPanCenter({ x: 0.5, y: 0.5 })
+              setEnlarged(true)
+            }}
+            className="px-2 py-1 rounded-control border border-line bg-well text-ink font-medium hover:border-marker disabled:opacity-40"
+          >
+            1:1 Close-up
+          </button>
+        </div>
+      </div>
+
+      {!showOriginal && mode === 'wall' && (
+        <div className="flex items-center gap-3 text-xs text-muted">
+          <label htmlFor="viewingDistance" className="whitespace-nowrap">
+            Viewing distance: <span className="text-ink font-medium">{viewingDistanceM.toFixed(1)} m</span>
+          </label>
+          <input
+            id="viewingDistance"
+            type="range"
+            min={0.3}
+            max={4.0}
+            step={0.1}
+            value={viewingDistanceM}
+            onChange={(e) => setViewingDistanceM(parseFloat(e.target.value))}
+            className="flex-1 accent-marker"
+          />
+        </div>
+      )}
+
+      {stats && stats.soakFraction > 0.06 && (
+        <p className="text-xs text-warn">
+          Ink overlap warning: {(stats.soakFraction * 100).toFixed(0)}% of inked area exceeds {formatPenSpec(penSpec)} single-spot soak limit (peak {stats.maxDose.toFixed(1)}× passes). Switch to Soak map to inspect.
+        </p>
+      )}
+
+      {/* Full-screen interactive zoomable 1:1 inspection modal */}
+      {enlarged && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Drawing preview close-up"
+          className="fixed inset-0 z-50 bg-ink/70 flex flex-col items-center justify-center p-3 gap-2"
+          onClick={() => setEnlarged(false)}
+        >
+          <div
+            className="flex flex-wrap items-center justify-between gap-2 w-full max-w-5xl rounded-lg bg-surface border border-line px-3 py-2 text-xs"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted font-medium">Zoom:</span>
+              {[1, 2, 4, 8].map((z) => (
+                <button
+                  key={z}
+                  type="button"
+                  aria-pressed={zoom === z}
+                  onClick={() => {
+                    setZoom(z)
+                    if (z === 1) setPanCenter({ x: 0.5, y: 0.5 })
+                  }}
+                  className={`px-2 py-1 rounded-control border font-medium ${
+                    zoom === z ? 'bg-marker border-marker text-white' : 'bg-well border-line text-ink'
+                  }`}
+                >
+                  {z}×
+                </button>
+              ))}
+              {modalViewport && (
+                <span className="ml-2 text-muted tabular-nums">
+                  Window: {Math.round(modalViewport.width)} × {Math.round(modalViewport.height)} mm (drag or arrow keys to pan)
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(['wall', 'actual', 'soak'] as const).map((m) => {
+                const active = effectiveModalMode === m
+                const disabled = zoom > 1 && m === 'wall'
+                return (
+                  <button
+                    key={m}
+                    type="button"
+                    aria-pressed={active}
+                    disabled={disabled}
+                    onClick={() => setMode(m)}
+                    className={`px-2 py-1 rounded-control border font-medium capitalize ${
+                      active
+                        ? 'bg-marker border-marker text-white'
+                        : 'bg-well border-line text-ink'
+                    } disabled:opacity-40`}
+                  >
+                    {m}
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={() => setEnlarged(false)}
+                className="ml-2 px-2.5 py-1 rounded-control border border-line bg-well text-ink font-medium hover:border-marker"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+
+          <div
+            className="relative flex-1 w-full max-w-5xl flex items-center justify-center overflow-hidden rounded-lg bg-plaster border border-line"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <canvas
+              ref={modalCanvasRef}
+              onPointerDown={handleModalPointerDown}
+              onPointerMove={handleModalPointerMove}
+              onPointerUp={handleModalPointerUp}
+              onPointerCancel={handleModalPointerUp}
+              className={`max-w-full max-h-full object-contain touch-none ${zoom > 1 ? 'cursor-grab active:cursor-grabbing' : 'cursor-zoom-out'}`}
+              onClick={() => {
+                if (zoom === 1) setEnlarged(false)
+              }}
+            />
+            {modalBusy && (
+              <div className="absolute inset-0 flex items-center justify-center bg-plaster/30 pointer-events-none">
+                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -79,11 +79,12 @@ describe('library in mock/demo mode', () => {
       png,
       'raster',
       [1, 0, 0, 1, 0, 0],
-      { save: true, previewDataUrl: null, rendererId: 'finiteCurve', params: { resolution: 73 } },
+      { save: true, previewDataUrl: null, rendererId: 'finiteCurve', params: { resolution: 73 }, penWidthMm: 0.5 },
       null,
       { commandsSafeWidth: 731.4, commands: 'd10\nh10\np0\n0 0\np1\n10 0\np0' },
     )
 
+    expect(saved.penWidthMm).toBe(0.5)
     expect(hasMatchingCachedCommands(saved, 731.4, false)).toBe(true)
     expect(hasMatchingCachedCommands(saved, 731.6, false)).toBe(true)
     expect(hasMatchingCachedCommands(saved, 900, false)).toBe(false)
@@ -97,11 +98,12 @@ describe('library in mock/demo mode', () => {
       null,
       saved.type,
       saved.transform,
-      { save: true, previewDataUrl: null, rendererId: saved.rendererId, params: saved.params },
+      { save: true, previewDataUrl: null, rendererId: saved.rendererId, params: saved.params, penWidthMm: saved.penWidthMm },
       saved,
       { commandsSafeWidth: 900, skipSource: true, commands: 'd20\nh20\np0\n0 0\np1\n20 0\np0' },
     )
     expect(updated.commandsSafeWidth).toBe(900)
+    expect(updated.penWidthMm).toBe(0.5)
     expect(await (await fetchLibrarySource(updated)).text()).toBe('png-bytes')
 
     await deleteLibraryEntry(updated)

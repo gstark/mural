@@ -57,6 +57,7 @@ import {
   useConnectionStatus,
 } from './connection'
 import { loadDrawing, saveDrawing } from './drawingCache'
+import { loadSavedPenSpec, loadSavedPenWidth, normalizePenSpec, savePenSpec, type PenSpec } from './penWidth'
 
 // The step the page shows. While the Home button runs, the board is at a homing step, and the page
 // keeps the step it goes back to; the homing shows in a modal over it.
@@ -92,6 +93,9 @@ export default function App() {
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
   // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
   const [paper, setPaper] = useState<PaperConfig | null>(null)
+  // Drawing pen tip size / spec the current uploaded/selected job was rendered for.
+  const [activePenWidthMm, setActivePenWidthMm] = useState<number | null>(null)
+  const [activePenSpec, setActivePenSpec] = useState<PenSpec | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
   const [followedDrawing, setFollowedDrawing] = useState<{
@@ -371,6 +375,8 @@ export default function App() {
     setEditingEntry(null)
     setQuickDraw(false)
     setQuickDrawEntry(null)
+    setActivePenWidthMm(null)
+    setActivePenSpec(null)
   }
 
   // The distance is set, and the board goes to the belts step. The page shows the surface step first.
@@ -430,6 +436,16 @@ export default function App() {
         setRenderedCommands(null)
         setLibraryRequest(null)
         startNew()
+        if (meta.penSpec) {
+          savePenSpec(meta.penSpec)
+          setActivePenSpec(meta.penSpec)
+          setActivePenWidthMm(meta.penSpec.tipWidthMm)
+        } else if (meta.penWidthMm !== undefined) {
+          const inferred = normalizePenSpec({ tipWidthMm: meta.penWidthMm })
+          savePenSpec(inferred)
+          setActivePenSpec(inferred)
+          setActivePenWidthMm(inferred.tipWidthMm)
+        }
         handleStateUpdate(nextState)
         return
       } catch (e) {
@@ -473,6 +489,8 @@ export default function App() {
     if (renderer) {
       // The preview screen starts from the last params stored for its renderer.
       localStorage.setItem(`muralParams_${renderer.id}`, JSON.stringify(meta.params))
+      if (meta.penSpec) savePenSpec(meta.penSpec)
+      else if (meta.penWidthMm !== undefined) savePenSpec(normalizePenSpec({ tipWidthMm: meta.penWidthMm }))
       setSelectedRenderer(renderer)
       setUiPhase('DrawingPreview')
     } else {
@@ -528,6 +546,8 @@ export default function App() {
   function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
     const finalCommands = paperLayout ? applyPaperCanvasToCommands(commands, paperLayout) : commands
     setLibraryRequest(library)
+    setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
+    setActivePenSpec(library.penSpec ?? null)
     setRenderedCommands(finalCommands)
     setUiPhase('UploadProgress')
   }
@@ -568,6 +588,8 @@ export default function App() {
           previewDataUrl: null,
           rendererId: quickDrawEntry.rendererId,
           params: quickDrawEntry.params,
+          penWidthMm: quickDrawEntry.penWidthMm ?? activePenWidthMm ?? loadSavedPenWidth(),
+          penSpec: quickDrawEntry.penSpec ?? activePenSpec ?? loadSavedPenSpec(),
         },
         quickDrawEntry,
         {
@@ -708,6 +730,7 @@ export default function App() {
           onAccept={handleCommandsAccepted}
           editingName={editingEntry?.name ?? null}
           autoAccept={quickDraw}
+          paperLayout={paperLayout}
           onBack={quickDraw ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
         />
       )
@@ -727,6 +750,8 @@ export default function App() {
           state={backendState!}
           commands={renderedLines}
           librarySaving={librarySaving}
+          penWidthMm={activePenWidthMm}
+          penSpec={activePenSpec}
           onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++
