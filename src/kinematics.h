@@ -41,6 +41,7 @@ private:
     int topDistance = -1;            // Distance between pins (d_pins) [mm].
     double diameter = defaultDiameter;
     double midPulleyToWall = 35.0;   // (Height) distance from mid of pulley to wall [mm].
+    double axesToCom = axesToCenterOfMass; // [mm] Distance from line connecting pulley axes to center of mass.
     double circumference = 0.0;      // = diameter * pi [mm].
     // Derived from diameter by updatePulleyGeometry(). q = diameter / (2 * sqrt(2)) is the offset of each
     // belt tangent point from its pulley center, in both x and y.
@@ -61,11 +62,14 @@ private:
     double getDilationCorrectedBeltLength(double belt_length, double F_belt) const;
 
 public:
-    explicit Kinematics(double midPulleyToWallMm = 35.0, double pulleyDiameterMm = defaultDiameter);
+    explicit Kinematics(double midPulleyToWallMm = 35.0,
+                        double pulleyDiameterMm = defaultDiameter,
+                        double axesToCenterOfMassMm = axesToCenterOfMass);
 
     void setTopDistance(int distance);
     void setPulleyDiameter(double diameterMm);
     void setMidPulleyToWall(double mm);
+    void setAxesToCenterOfMass(double mm);
     void resetGamma(double gamma = 0.0);
 
     int getTopDistance() const { return topDistance; }

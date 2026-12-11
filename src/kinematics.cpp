@@ -7,8 +7,8 @@ namespace {
 constexpr double kPi = 3.14159265358979323846;
 }
 
-Kinematics::Kinematics(double midPulleyToWallMm, double pulleyDiameterMm)
-    : diameter(pulleyDiameterMm), midPulleyToWall(midPulleyToWallMm) {
+Kinematics::Kinematics(double midPulleyToWallMm, double pulleyDiameterMm, double axesToCenterOfMassMm)
+    : diameter(pulleyDiameterMm), midPulleyToWall(midPulleyToWallMm), axesToCom(axesToCenterOfMassMm) {
     updatePulleyGeometry();
 }
 
@@ -28,6 +28,11 @@ void Kinematics::setMidPulleyToWall(double mm) {
     midPulleyToWall = mm;
 }
 
+void Kinematics::setAxesToCenterOfMass(double mm) {
+    axesToCom = mm;
+    updatePulleyGeometry();
+}
+
 void Kinematics::resetGamma(double gamma) {
     gamma_last_position = gamma;
 }
@@ -37,7 +42,7 @@ void Kinematics::updatePulleyGeometry() {
     const double q = diameter / (2.0 * std::sqrt(2.0));
     d_t = pulleyAxisDistance - 2.0 * q;
     d_p = q;
-    d_m = axesToCenterOfMass + q;
+    d_m = axesToCom + q;
 }
 
 void Kinematics::getLeftTangentPoint(const double frameX, const double frameY, const double gamma, double &x_PL, double &y_PL) const {

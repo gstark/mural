@@ -24,14 +24,19 @@ constexpr unsigned long JOG_TIMEOUT_MS = 1500; // A continuous jog stops if no k
 constexpr double defaultDiameter = MuralKinematics::defaultDiameter; // [mm]
 #if MURAL_PEN_PUSHER
 constexpr double midPulleyToWall = 49.0;    // (Height) distance from mid of pulley to wall [mm]. The fixed pen holds the plate 8 mm off the wall.
+// Calibrated 2026-12-11 across 3 registration-mark runs on the stretched DLC32 pusher-pen build:
+// 13 mm bare on the bench, 19 mm pen-up on the wall (26 deg at BL), ~40 mm effective while drawing
+// with the hanging power cable and pen-down friction against the wall.
+constexpr double axesToCenterOfMass = 40.0;
 #else
 constexpr double midPulleyToWall = 41.0;    // (Height) distance from mid of pulley to wall [mm].
+constexpr double axesToCenterOfMass = MuralKinematics::axesToCenterOfMass;
 #endif
 constexpr float beltPulseMM = 5.0;          // One "pulse" on the Retract Belts screen.
-// Length of fully retracted belt hitting stop screw. [mm] Measured 2026-12-10 on the moved homing
-// ears: 49 mm from where the belt leaves the pulley to the far inner edge of the loop on the thumb
-// screw head (upstream: 40). Minus 0.7 mm, the nail radius: on the wall the nail centre is the anchor.
-constexpr float homedStepOffsetMM = 48.3;
+// Length of fully retracted belt hitting stop screw [mm], from the inner 45-deg pulley tangent point
+// used by kinematics.cpp to the nail centre: 48.3 mm from pulley exit to nail centre plus ~11 mm
+// of wrap around the pulley (calibrated across 3 registration-mark runs, 2026-12-11).
+constexpr float homedStepOffsetMM = 59.5;
 const int HOME_Y_OFFSET_MM = MuralKinematics::HOME_Y_OFFSET_MM; // Y coordinate of mural home position in image coordinate system [mm].
 constexpr double safeYFraction = MuralKinematics::safeYFraction;
 constexpr double safeXFraction = MuralKinematics::safeXFraction;

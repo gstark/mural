@@ -20,7 +20,7 @@ namespace {
 }
 
 Movement::Movement(Display *display)
-    : kinematics(midPulleyToWall, defaultDiameter)
+    : kinematics(midPulleyToWall, defaultDiameter, axesToCenterOfMass)
 {
     this->display = display;
 
