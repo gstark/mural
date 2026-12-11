@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
+import { isMockMode } from '../api'
 import type { LibrarySaveRequest } from '../library'
 import type { BackendState, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
@@ -91,11 +92,62 @@ function defaultParams(renderer: RendererDefinition): Record<string, RendererPar
   return p
 }
 
+function LockToggle({
+  label,
+  locked,
+  onToggle,
+}: {
+  label: string
+  locked: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.preventDefault()
+        e.stopPropagation()
+        onToggle()
+      }}
+      aria-pressed={locked}
+      aria-label={locked ? `Unlock ${label} for optimizer` : `Lock ${label} for optimizer`}
+      title={locked ? 'Locked — Auto-optimize will keep this value' : 'Lock this setting so Auto-optimize cannot change it'}
+      className={`inline-flex items-center justify-center w-6 h-6 rounded border shrink-0 transition-colors ${
+        locked
+          ? 'border-marker bg-marker/10 text-marker'
+          : 'border-transparent text-muted/60 hover:text-ink hover:border-line'
+      }`}
+    >
+      {locked ? (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="7.5" width="9" height="6.5" rx="1.5" />
+          <path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 5 0v2.3" />
+        </svg>
+      ) : (
+        <svg viewBox="0 0 16 16" className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <rect x="3.5" y="7.5" width="9" height="6.5" rx="1.5" />
+          <path d="M5.5 7.5V5.2a2.5 2.5 0 0 1 4.8-1" />
+        </svg>
+      )}
+    </button>
+  )
+}
+
 function renderLeaf(
   param: RendererParamLeaf,
   params: Record<string, RendererParamValue>,
   onChange: (id: string, value: RendererParamValue) => void,
+  lockOptions?: { lockedIds: ReadonlySet<string>; onToggleLock: (id: string) => void },
 ) {
+  const locked = lockOptions ? lockOptions.lockedIds.has(param.id) : false
+  const lockButton = lockOptions ? (
+    <LockToggle
+      label={param.label}
+      locked={locked}
+      onToggle={() => lockOptions.onToggleLock(param.id)}
+    />
+  ) : undefined
+
   if (param.type === 'slider') {
     const disabled = param.disabledWhen ? params[param.disabledWhen.id] === param.disabledWhen.value : false
     return (
@@ -108,28 +160,35 @@ function renderLeaf(
         value={Number(params[param.id] ?? param.default)}
         onChange={(v) => onChange(param.id, v)}
         disabled={disabled}
+        labelAdornment={lockButton}
       />
     )
   }
   if (param.type === 'checkbox') {
     const disabled = param.disabledWhen ? params[param.disabledWhen.id] === param.disabledWhen.value : false
     return (
-      <label className={`flex items-center gap-2 cursor-pointer ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-        <input
-          type="checkbox"
-          checked={Boolean(params[param.id] ?? param.default)}
-          onChange={(e) => onChange(param.id, e.target.checked)}
-          disabled={disabled}
-          className="w-4 h-4 rounded accent-marker shrink-0"
-        />
-        <span className="text-sm text-ink leading-tight">{param.label}</span>
-      </label>
+      <div className={`flex items-center gap-1.5 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
+        {lockButton}
+        <label className="flex items-center gap-2 cursor-pointer min-w-0">
+          <input
+            type="checkbox"
+            checked={Boolean(params[param.id] ?? param.default)}
+            onChange={(e) => onChange(param.id, e.target.checked)}
+            disabled={disabled}
+            className="w-4 h-4 rounded accent-marker shrink-0"
+          />
+          <span className="text-sm text-ink leading-tight">{param.label}</span>
+        </label>
+      </div>
     )
   }
   if (param.type === 'select') {
     return (
       <div className="space-y-1">
-        <label className="text-sm text-muted">{param.label}</label>
+        <div className="flex items-center gap-1.5">
+          {lockButton}
+          <label className="text-sm text-muted">{param.label}</label>
+        </div>
         <select
           value={String(params[param.id] ?? param.default)}
           onChange={(e) => onChange(param.id, e.target.value)}
@@ -181,6 +240,36 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
+  const [lockedIds, setLockedIds] = useState<Set<string>>(() => {
+    if (renderer.id !== 'rasterZigZag') return new Set()
+    try {
+      const raw = localStorage.getItem(`muralParamLocks_${renderer.id}`)
+      if (raw) {
+        const parsed = JSON.parse(raw)
+        if (Array.isArray(parsed)) return new Set(parsed.filter((v): v is string => typeof v === 'string'))
+      }
+    } catch {}
+    return new Set()
+  })
+
+  const handleToggleLock = useCallback((id: string) => {
+    setLockedIds((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      try {
+        localStorage.setItem(`muralParamLocks_${renderer.id}`, JSON.stringify([...next]))
+      } catch {}
+      return next
+    })
+  }, [renderer.id])
+
+  const handleUnlockAll = useCallback(() => {
+    setLockedIds(new Set())
+    try {
+      localStorage.removeItem(`muralParamLocks_${renderer.id}`)
+    } catch {}
+  }, [renderer.id])
 
   const penWidthMm = penSpec.tipWidthMm
   const previewWidth = svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000
@@ -317,6 +406,18 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     const newParams = { ...params, [id]: value }
     setParams(newParams)
     triggerRender(newParams, penSpec)
+  }
+
+  function handleDownloadCommands() {
+    if (!commandsText) return
+    const text = paperLayout ? applyPaperCanvasToCommands(commandsText, paperLayout) : commandsText
+    const blob = new Blob([text], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${editingName ? editingName.replace(/[^a-z0-9_-]+/gi, '-') : renderer.id}-commands.txt`
+    a.click()
+    URL.revokeObjectURL(url)
   }
 
   function handleAccept() {
@@ -637,6 +738,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           topDistance={topDist}
           paperLayout={paperLayout}
           drawSpeed={drawSpeed}
+          lockedIds={lockedIds}
           disabled={busy}
           onRunning={setOptimizing}
           onFound={handleOptimized}
@@ -645,7 +747,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
       {/* Renderer parameter sliders */}
       <fieldset disabled={optimizing} className={`space-y-5 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           {topDist && (
             <label className="flex items-center gap-2 cursor-pointer">
               <input
@@ -657,22 +759,37 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               <span className="text-sm text-ink">Show in canvas area</span>
             </label>
           )}
-          <button
-            onClick={handleReset}
-            className="text-sm text-muted hover:text-ink transition-colors ml-auto"
-          >
-            Reset
-          </button>
+          <div className="flex items-center gap-3 ml-auto">
+            {renderer.id === 'rasterZigZag' && lockedIds.size > 0 && (
+              <button
+                type="button"
+                onClick={handleUnlockAll}
+                className="text-sm text-marker hover:underline transition-colors"
+              >
+                Unlock all ({lockedIds.size})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleReset}
+              className="text-sm text-muted hover:text-ink transition-colors"
+            >
+              Reset
+            </button>
+          </div>
         </div>
 
         <div className="space-y-4">
           {renderer.params.map((param, idx) => {
+            const lockOptions = renderer.id === 'rasterZigZag'
+              ? { lockedIds, onToggleLock: handleToggleLock }
+              : undefined
             if (param.type === 'row') {
               return (
                 <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, 1fr)` }}>
                   {param.items.map((item) => (
                     <div key={item.id} className={item.type === 'checkbox' ? 'flex items-end pb-1' : ''}>
-                      {renderLeaf(item, params, handleParamChange)}
+                      {renderLeaf(item, params, handleParamChange, lockOptions)}
                     </div>
                   ))}
                 </div>
@@ -680,7 +797,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             }
             return (
               <div key={'id' in param ? param.id : idx}>
-                {renderLeaf(param, params, handleParamChange)}
+                {renderLeaf(param, params, handleParamChange, lockOptions)}
               </div>
             )
           })}
@@ -731,8 +848,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       </label>}
 
       <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
-        Accept
+        {isMockMode() ? 'Continue (local preview)' : 'Accept'}
       </Button>
+      {isMockMode() && (
+        <Button variant="secondary" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
+          Download commands (.txt)
+        </Button>
+      )}
       <Button variant="secondary" onClick={onBack}>
         Back
       </Button>

@@ -189,6 +189,12 @@ export function optimizeRasterZigZag(
     );
 
     const defaultLift = source.whiteFraction >= 0.08;
+    const defaultBlackPoint = lockedParams.whitePoint !== undefined && lockedParams.blackPoint === undefined
+        ? Math.min(source.suggestedBlackPoint, Math.max(0, lockedParams.whitePoint - 5))
+        : source.suggestedBlackPoint;
+    const defaultWhitePoint = lockedParams.blackPoint !== undefined && lockedParams.whitePoint === undefined
+        ? Math.max(source.suggestedWhitePoint, Math.min(100, lockedParams.blackPoint + 5))
+        : source.suggestedWhitePoint;
     const baseDefaults: OptimizedZigZagParams = syncAmplitude({
         lineSpacing: roundStep(Math.max(2.5, physics.effectiveWidthMm * 3.5), 0.5, 1, 20),
         amplitude: 2.5,
@@ -202,8 +208,8 @@ export function optimizeRasterZigZag(
         whiteLiftThreshold: 0.05,
         brightness: 0,
         contrast: 0,
-        blackPoint: source.suggestedBlackPoint,
-        whitePoint: source.suggestedWhitePoint,
+        blackPoint: defaultBlackPoint,
+        whitePoint: defaultWhitePoint,
         gamma: 1.0,
         detailBoost: 0.15,
         ...lockedParams,

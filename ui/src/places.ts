@@ -1,8 +1,11 @@
 // Saved wall distances with names, kept in /places.json on the board's SD card (see src/places.h).
 // The firmware stores the list as given. Everything else happens here.
 import { addDebugEntry } from './debugLog'
+import { isMockMode } from './api'
 import { newLibraryId } from './library'
 import { isPaperConfig, type PaperConfig } from './paper'
+
+const LOCAL_PLACES_KEY = 'muralLocalPlaces'
 
 export interface Place {
   id: string
@@ -39,6 +42,17 @@ export function sortPlaces(places: Place[]): Place[] {
 }
 
 export async function loadPlaces(): Promise<Place[]> {
+  if (isMockMode()) {
+    if (typeof localStorage === 'undefined') return []
+    try {
+      const raw = localStorage.getItem(LOCAL_PLACES_KEY)
+      if (!raw) return []
+      const data: unknown = JSON.parse(raw)
+      return Array.isArray(data) ? sortPlaces(data.filter(isPlace)) : []
+    } catch {
+      return []
+    }
+  }
   const res = await fetch('/placesList')
   if (!res.ok) throw new Error(`Could not load the saved walls (${res.status})`)
   const data: unknown = await res.json()
@@ -46,6 +60,16 @@ export async function loadPlaces(): Promise<Place[]> {
 }
 
 export async function savePlaces(places: Place[]): Promise<void> {
+  if (isMockMode()) {
+    if (typeof localStorage !== 'undefined') {
+      try {
+        localStorage.setItem(LOCAL_PLACES_KEY, JSON.stringify(places))
+      } catch {
+        // Ignore storage errors (private browsing, quota).
+      }
+    }
+    return
+  }
   const body = new URLSearchParams({ places: JSON.stringify(places) })
   const res = await fetch('/placesSave', { method: 'POST', body })
   addDebugEntry('ui', `POST /placesSave ${places.length} places -> ${res.status}`)

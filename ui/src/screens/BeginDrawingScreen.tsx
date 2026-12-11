@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState } from '../api'
+import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState, isMockMode } from '../api'
 import type { BackendState } from '../types'
 import { DEFAULT_REGISTRATION_MARK_MM, formatPaperSize, type PaperLayout } from '../paper'
 import { Card } from '../components/Card'
@@ -100,6 +100,17 @@ export function BeginDrawingScreen({
   const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
 
   const controlsDisabled = busy || tracing
+
+  function handleDownloadCommands() {
+    if (!commands || commands.length === 0) return
+    const blob = new Blob([commands.join('\n')], { type: 'text/plain' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = isRegistrationMarks ? 'registration-marks.txt' : 'mural-commands.txt'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
 
   async function handleBegin() {
     setBusy(true)
@@ -227,32 +238,52 @@ export function BeginDrawingScreen({
           <span>Saving the drawing to the library…</span>
         </div>
       )}
-      <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
-        {busy
-          ? 'Starting…'
-          : librarySaving
-            ? 'Saving to the library…'
-            : isRegistrationMarks
-              ? 'Start printing registration marks'
-              : 'Start drawing'}
-      </Button>
-      {paperLayout && !isRegistrationMarks && (
-        <div className="space-y-1.5">
-          <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
-            {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
+      {isMockMode() ? (
+        <>
+          <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
+            Running in <span className="text-ink font-medium">Local mode (no bot)</span>. Preview the drawing path or download the command file below.
+          </div>
+          {commands && topDistance && (
+            <Button onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+              Preview drawing path
+            </Button>
+          )}
+          {commands && commands.length > 0 && (
+            <Button variant="secondary" onClick={handleDownloadCommands} disabled={controlsDisabled}>
+              Download commands (.txt)
+            </Button>
+          )}
+        </>
+      ) : (
+        <>
+          <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
+            {busy
+              ? 'Starting…'
+              : librarySaving
+                ? 'Saving to the library…'
+                : isRegistrationMarks
+                  ? 'Start printing registration marks'
+                  : 'Start drawing'}
           </Button>
-          <p className="text-xs text-muted">
-            Paper mode ({formatPaperSize(paperLayout.paper)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
-          </p>
-        </div>
-      )}
-      <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-        {tracing && traceMode !== 'marks' ? 'Tracing frame…' : 'Trace frame (pen up)'}
-      </Button>
-      {commands && topDistance && (
-        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
-          Preview drawing path
-        </Button>
+          {paperLayout && !isRegistrationMarks && (
+            <div className="space-y-1.5">
+              <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
+                {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
+              </Button>
+              <p className="text-xs text-muted">
+                Paper mode ({formatPaperSize(paperLayout.paper)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
+              </p>
+            </div>
+          )}
+          <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+            {tracing && traceMode !== 'marks' ? 'Tracing frame…' : 'Trace frame (pen up)'}
+          </Button>
+          {commands && topDistance && (
+            <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+              Preview drawing path
+            </Button>
+          )}
+        </>
       )}
       {simulating && commands && topDistance && (
         <DrawingSimulation

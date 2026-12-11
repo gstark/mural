@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { BackendState, PrintScoreBreakdown, RenderResult } from '../types'
 import { rasterizeImage, type RasterImageState } from '../rasterControl'
 import { computeImageBoundsMm, type RendererParamValue } from '../renderers/index'
+import { normalizeZigZagParams } from '../renderers/rasterZigZag'
 import { formatDuration } from '../hooks/useDrawingTime'
 import type { PenSpec } from '../penWidth'
 import { formatPenSpec } from '../penWidth'
@@ -54,6 +55,8 @@ interface Props {
   paperLayout?: PaperLayout | null
   /** Steps/s of the Draw step. */
   drawSpeed: number
+  /** Parameter IDs locked by the user so the optimizer keeps their current values. */
+  lockedIds?: ReadonlySet<string>
   disabled: boolean
   /** The search runs, or it ended. */
   onRunning: (running: boolean) => void
@@ -63,8 +66,44 @@ interface Props {
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`
 
+const LOCKABLE_NUMERIC_KEYS = new Set([
+  'lineSpacing',
+  'maxAmplitudeRatio',
+  'minPitchScale',
+  'detailBoost',
+  'brightness',
+  'contrast',
+  'blackPoint',
+  'whitePoint',
+  'gamma',
+  'angle',
+  'whiteLiftThreshold',
+])
+
+const LOCKABLE_BOOLEAN_KEYS = new Set(['liftOnBackground', 'continuousPath', 'matchTones'])
+
+/** Converts the UI's locked setting IDs and current param values into worker `lockedParams`. */
+export function buildLockedZigZagParams(
+  params: Record<string, RendererParamValue>,
+  lockedIds?: ReadonlySet<string>,
+): Record<string, RendererParamValue> {
+  if (!lockedIds || lockedIds.size === 0) return {}
+  const normalized = normalizeZigZagParams(params)
+  const locked: Record<string, RendererParamValue> = {}
+  for (const id of lockedIds) {
+    if (LOCKABLE_NUMERIC_KEYS.has(id) && normalized[id] !== undefined) {
+      locked[id] = Number(normalized[id])
+    } else if (LOCKABLE_BOOLEAN_KEYS.has(id) && normalized[id] !== undefined) {
+      locked[id] = Boolean(normalized[id])
+    } else if (id === 'modulation' && normalized[id] !== undefined) {
+      locked[id] = String(normalized[id])
+    }
+  }
+  return locked
+}
+
 /** In-worker full-parameter perceptual optimizer for Raster Zig-Zag. */
-export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, disabled, onRunning, onFound }: Props) {
+export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, lockedIds, disabled, onRunning, onFound }: Props) {
   const [limitMin, setLimitMin] = useState(() => parseInt(localStorage.getItem('muralTimeLimitMin') ?? '60', 10) || 60)
   const [progress, setProgress] = useState<OptimizeProgressPayload | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -184,6 +223,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
             },
             timeLimitSec: limitMin * 60,
             maxBytes,
+            lockedParams: buildLockedZigZagParams(params, lockedIds),
             imageLeft,
             imageTop,
             imageRight,
@@ -235,14 +275,16 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
   }
 
   function applyAlternative(alt: OptimizeAlternative) {
+    const locked = buildLockedZigZagParams(params, lockedIds)
+    const merged = { ...params, ...alt.params, ...locked }
     const p = alt.params
     const kb = Math.round(alt.commandBytes / 1024)
     const ssimPct = ((1 - alt.score.ssim) * 100).toFixed(0)
     setLastScore(alt.score)
     setNote(
-      `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${formatPenSpec(penSpec)}: spacing ${p.lineSpacing} mm, ${p.modulation}, angle ${p.angle}°, ~${formatDuration(alt.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(alt.score.total)}.`,
+      `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${formatPenSpec(penSpec)}: spacing ${merged.lineSpacing ?? p.lineSpacing} mm, ${merged.modulation ?? p.modulation}, angle ${merged.angle ?? p.angle}°, ~${formatDuration(alt.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(alt.score.total)}.`,
     )
-    onFound({ ...params, ...alt.params })
+    onFound(merged)
   }
 
   return (
@@ -259,7 +301,9 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
       <div className="flex items-center gap-2">
         {progress === null ? (
           <Button variant="secondary" onClick={() => void optimize()} disabled={disabled}>
-            Auto-optimize all settings
+            {lockedIds && lockedIds.size > 0
+              ? `Auto-optimize (${lockedIds.size} locked)`
+              : 'Auto-optimize all settings'}
           </Button>
         ) : (
           <Button variant="secondary" onClick={cancel}>

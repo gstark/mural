@@ -1005,6 +1005,43 @@ describe('optimizeRasterZigZag & timing', () => {
     })
     expect(res.score.total).toBeLessThan(badScore.total)
   })
+
+  it('strictly preserves every user-locked setting during optimization', () => {
+    const img = makeImage(120, 120, (x, y) => Math.round(40 + ((x + y) / 240) * 190))
+    const locked = {
+      lineSpacing: 7.5,
+      angle: -30,
+      modulation: 'frequency' as const,
+      gamma: 1.35,
+      liftOnBackground: false,
+      blackPoint: 10,
+      whitePoint: 90,
+      continuousPath: false,
+    }
+    const res = optimizeRasterZigZag({
+      imageData: img,
+      widthMm: 200,
+      heightMm: 200,
+      homeX: 100,
+      homeY: 350,
+      bounds: { left: 0, top: 0, right: 200, bottom: 200 },
+      penSpec: { style: 'marker', tipWidthMm: 1.5, surface: 'paper' },
+      penWidthMm: 1.5,
+      machine: { topDistance: 1000, drawSpeed: 2000, pusherPen: true },
+      timeLimitSec: 20 * 60,
+      maxBytes: 2_000_000,
+      lockedParams: locked,
+    })
+
+    for (const [key, val] of Object.entries(locked)) {
+      expect(res.bestParams[key as keyof typeof locked]).toBe(val)
+    }
+    for (const alt of res.alternatives) {
+      for (const [key, val] of Object.entries(locked)) {
+        expect(alt.params[key as keyof typeof locked]).toBe(val)
+      }
+    }
+  })
 })
 
 describe('pngCodec', () => {

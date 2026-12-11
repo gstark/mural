@@ -4,15 +4,99 @@ import type { FirmwareDebug } from './debugLog'
 import { noteAlive, reportTrouble } from './connection'
 
 // ---------------------------------------------------------------------------
-// Mock mode — activated automatically in dev when no backend is reachable
+// Local / mock mode — runs the full UI without any physical bot connected
 // ---------------------------------------------------------------------------
+const LOCAL_BOT_CONFIG_KEY = 'muralLocalBotConfig'
+const DEFAULT_SAFE_X_FRACTION = 0.2
+const DEFAULT_SAFE_Y_FRACTION = 0.25
+
+interface LocalBotConfig {
+  topDistance: number
+  pulleyDiameter: number
+  pusherPen: boolean
+  savedPenDistance: number
+}
+
+function loadLocalBotConfig(): LocalBotConfig {
+  const defaults: LocalBotConfig = {
+    topDistance: 1667,
+    pulleyDiameter: 10.14926,
+    pusherPen: true,
+    savedPenDistance: 150,
+  }
+  if (typeof localStorage === 'undefined') return defaults
+  try {
+    const raw = localStorage.getItem(LOCAL_BOT_CONFIG_KEY)
+    if (!raw) return defaults
+    const parsed = JSON.parse(raw) as Partial<LocalBotConfig>
+    return {
+      topDistance: typeof parsed.topDistance === 'number' && parsed.topDistance > 100 ? parsed.topDistance : defaults.topDistance,
+      pulleyDiameter: typeof parsed.pulleyDiameter === 'number' && parsed.pulleyDiameter > 0 ? parsed.pulleyDiameter : defaults.pulleyDiameter,
+      pusherPen: typeof parsed.pusherPen === 'boolean' ? parsed.pusherPen : defaults.pusherPen,
+      savedPenDistance: typeof parsed.savedPenDistance === 'number' ? parsed.savedPenDistance : defaults.savedPenDistance,
+    }
+  } catch {
+    return defaults
+  }
+}
+
+function saveLocalBotConfig(state: BackendState) {
+  if (typeof localStorage === 'undefined') return
+  try {
+    const cfg: LocalBotConfig = {
+      topDistance: state.topDistance && state.topDistance > 100 ? state.topDistance : 1667,
+      pulleyDiameter: state.pulleyDiameter ?? 10.14926,
+      pusherPen: state.pusherPen ?? true,
+      savedPenDistance: state.savedPenDistance ?? 150,
+    }
+    localStorage.setItem(LOCAL_BOT_CONFIG_KEY, JSON.stringify(cfg))
+  } catch {
+    // Ignore storage errors (private browsing, quota).
+  }
+}
+
+export function createLocalMockState(overrides: Partial<BackendState> = {}): BackendState {
+  const cfg = loadLocalBotConfig()
+  const topDistance = overrides.topDistance ?? cfg.topDistance
+  const safeXFraction = overrides.safeXFraction ?? DEFAULT_SAFE_X_FRACTION
+  const safeYFraction = overrides.safeYFraction ?? DEFAULT_SAFE_Y_FRACTION
+  const safeWidth = Math.round(topDistance * (1 - 2 * safeXFraction) * 10) / 10
+  const homeX = Math.round((safeWidth / 2) * 10) / 10
+  return {
+    phase: 'SvgSelect',
+    topDistance,
+    savedTopDistance: topDistance,
+    safeWidth,
+    homeX,
+    homeY: 0,
+    safeXFraction,
+    safeYFraction,
+    pulleyDiameter: cfg.pulleyDiameter,
+    pusherPen: cfg.pusherPen,
+    savedPenDistance: cfg.savedPenDistance,
+    homed: true,
+    freeKb: 2600,
+    ...overrides,
+  }
+}
+
+export function isLocalModeRequested(): boolean {
+  if (typeof window === 'undefined') return false
+  const params = new URLSearchParams(window.location.search)
+  return params.has('local') || params.has('demo')
+}
+
 let _mockMode = false
-let _mockState: BackendState = { phase: 'SvgSelect', topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25, pulleyDiameter: 10.14926 }
+let _mockState: BackendState = createLocalMockState()
 let _mockUploadedBlob: Blob | null = null
 
-export function enableMockMode(state: BackendState) {
+export function enableMockMode(state: BackendState = createLocalMockState()) {
   _mockMode = true
-  _mockState = state
+  _mockState = { ...state }
+}
+
+export function disableMockMode() {
+  _mockMode = false
 }
 
 export function isMockMode() { return _mockMode }
@@ -93,38 +177,121 @@ async function get<T = BackendState>(url: string): Promise<T> {
   }
 }
 
-export const getState = (): Promise<BackendState> => get('/getState')
+export const getState = (): Promise<BackendState> =>
+  _mockMode ? Promise.resolve({ ..._mockState }) : get('/getState')
 
-export const getDebug = (since: number): Promise<FirmwareDebug> => get(`/debug?since=${since}`)
+export const getDebug = (since: number): Promise<FirmwareDebug> =>
+  _mockMode
+    ? Promise.resolve({
+        uptimeMs: Math.round(performance.now()),
+        phase: _mockState.phase,
+        freeHeap: 200_000,
+        motion: {
+          moving: false,
+          homed: true,
+          x: _mockState.homeX ?? 0,
+          y: _mockState.homeY ?? 0,
+          leftPos: 0,
+          leftTarget: 0,
+          leftSpeed: 0,
+          rightPos: 0,
+          rightTarget: 0,
+          rightSpeed: 0,
+        },
+        lines: [],
+      })
+    : get(`/debug?since=${since}`)
 
-export const doneWithPhase = (): Promise<BackendState> => post('/doneWithPhase')
+export const doneWithPhase = (): Promise<BackendState> => {
+  if (_mockMode) {
+    _mockState = { ..._mockState, phase: 'SvgSelect', homed: true }
+    return Promise.resolve({ ..._mockState })
+  }
+  return post('/doneWithPhase')
+}
 
-export const setTopDistance = (distance: number): Promise<BackendState> =>
-  post('/setTopDistance', { distance: String(distance) })
+export const setTopDistance = (distance: number): Promise<BackendState> => {
+  if (_mockMode) {
+    const safeXFraction = _mockState.safeXFraction ?? DEFAULT_SAFE_X_FRACTION
+    const safeWidth = Math.round(distance * (1 - 2 * safeXFraction) * 10) / 10
+    const homeX = Math.round((safeWidth / 2) * 10) / 10
+    _mockState = {
+      ..._mockState,
+      phase: 'RetractBelts',
+      topDistance: distance,
+      savedTopDistance: distance,
+      safeWidth,
+      homeX,
+      homeY: 0,
+      homed: true,
+    }
+    saveLocalBotConfig(_mockState)
+    return Promise.resolve({ ..._mockState })
+  }
+  return post('/setTopDistance', { distance: String(distance) })
+}
 
 // Skips homing: the board assumes the Mural hangs at its home position, with the saved top distance.
-export const resumeAtHome = (): Promise<BackendState> => post('/resume')
+export const resumeAtHome = (): Promise<BackendState> => {
+  if (_mockMode) {
+    _mockState = { ..._mockState, phase: 'SvgSelect', homed: true }
+    return Promise.resolve({ ..._mockState })
+  }
+  return post('/resume')
+}
 
 /** Moves the board back to an earlier step: 'distance', 'belts', 'drawing' or 'pen'. */
-export const goBack = (step: string): Promise<BackendState> => post('/goBack', { step })
+export const goBack = (step: string): Promise<BackendState> => {
+  if (_mockMode) {
+    const phaseMap: Record<string, BackendState['phase']> = {
+      distance: 'SetTopDistance',
+      belts: 'RetractBelts',
+      pen: 'PenCalibration',
+      drawing: 'SvgSelect',
+    }
+    _mockState = { ..._mockState, phase: phaseMap[step] ?? 'SvgSelect', homingReturn: undefined }
+    return Promise.resolve({ ..._mockState })
+  }
+  return post('/goBack', { step })
+}
 
-export const setPulleyDiameter = (diameter: number): Promise<void> =>
-  post<void>('/setPulleyDiameter', { diameter: String(diameter) })
+export const setPulleyDiameter = (diameter: number): Promise<void> => {
+  if (_mockMode) {
+    _mockState = { ..._mockState, pulleyDiameter: diameter }
+    saveLocalBotConfig(_mockState)
+    return Promise.resolve()
+  }
+  return post<void>('/setPulleyDiameter', { diameter: String(diameter) })
+}
 
-export const extendToHome = (): Promise<number> => post<number>('/extendToHome')
+export const extendToHome = (): Promise<number> =>
+  _mockMode ? Promise.resolve(0) : post<number>('/extendToHome')
 
-export const setServo = (angle: number): Promise<void> =>
-  post<void>('/setServo', { angle: String(angle) })
+export const setServo = (angle: number): Promise<void> => {
+  if (_mockMode) {
+    _mockState = { ..._mockState, savedPenDistance: angle }
+    saveLocalBotConfig(_mockState)
+    return Promise.resolve()
+  }
+  return post<void>('/setServo', { angle: String(angle) })
+}
 
-export const setPenDistance = (angle: number): Promise<BackendState> =>
-  post('/setPenDistance', { angle: String(angle) })
+export const setPenDistance = (angle: number): Promise<BackendState> => {
+  if (_mockMode) {
+    _mockState = { ..._mockState, savedPenDistance: angle, phase: 'SvgSelect' }
+    saveLocalBotConfig(_mockState)
+    return Promise.resolve({ ..._mockState })
+  }
+  return post('/setPenDistance', { angle: String(angle) })
+}
 
 // Pusher pen mechanism (pusherPen).
 /** Moves the pusher to a named position ('up', 'insert', 'down'). Returns the servo angle. */
-export const penTo = (position: PenPosition): Promise<number> => post<number>('/penTo', { position })
+export const penTo = (position: PenPosition): Promise<number> =>
+  _mockMode ? Promise.resolve(_mockState.savedPenDistance ?? 150) : post<number>('/penTo', { position })
 
 export const estepsCalibration = (distanceMm: number): Promise<void> =>
-  post<void>('/estepsCalibration', { distance: String(distanceMm) })
+  _mockMode ? Promise.resolve() : post<void>('/estepsCalibration', { distance: String(distanceMm) })
 
 // speed: optional jog speed in steps/s (the firmware defaults to the drawing speed, 650).
 export const postMotorCommand = (
@@ -132,9 +299,12 @@ export const postMotorCommand = (
   speed?: number,
   options?: MotorCommandOptions,
 ): Promise<void> =>
-  post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) }, options)
+  _mockMode
+    ? Promise.resolve()
+    : post<void>('/command', speed === undefined ? { command } : { command, speed: String(speed) }, options)
 
-export const run = (speed: number): Promise<{ id: number }> => post<{ id: number }>('/run', { speed: String(speed) })
+export const run = (speed: number): Promise<{ id: number }> =>
+  _mockMode ? Promise.resolve({ id: Date.now() }) : post<{ id: number }>('/run', { speed: String(speed) })
 
 /** Traces the drawing frame (pen up) and returns home. Bounds are optional: without them the
  *  firmware uses the safe width and the height from /commands. */
@@ -183,10 +353,13 @@ export function stopTrace(): Promise<BackendState> {
 
 // While Mural draws. The board acts on them between two moves of at most 1 mm.
 // Each call sends the drawing ID, so an old page cannot control another drawing.
-export const pauseDrawing = (id: number): Promise<void> => post<void>('/pauseDrawing', { id: String(id) })
-export const resumeDrawing = (id: number): Promise<void> => post<void>('/resumeDrawing', { id: String(id) })
+export const pauseDrawing = (id: number): Promise<void> =>
+  _mockMode ? Promise.resolve() : post<void>('/pauseDrawing', { id: String(id) })
+export const resumeDrawing = (id: number): Promise<void> =>
+  _mockMode ? Promise.resolve() : post<void>('/resumeDrawing', { id: String(id) })
 /** Lifts the pen and goes home. Mural keeps its position for the next drawing. */
-export const stopDrawing = (id: number): Promise<void> => post<void>('/stopDrawing', { id: String(id) })
+export const stopDrawing = (id: number): Promise<void> =>
+  _mockMode ? Promise.resolve() : post<void>('/stopDrawing', { id: String(id) })
 
 const UPLOAD_CHUNK_SIZE = 32 * 1024
 const UPLOAD_MAX_RETRIES = 3
@@ -324,11 +497,13 @@ export function downloadCommands(
 }
 
 // Pen test moves, at any step with a homed Mural and the pen up. Each answers with the seconds the move takes.
-export const raiseBot = (): Promise<number> => post<number>('/penMove', { command: 'raise' })
-export const lowerBot = (): Promise<number> => post<number>('/penMove', { command: 'lower' })
+export const raiseBot = (): Promise<number> =>
+  _mockMode ? Promise.resolve(0.5) : post<number>('/penMove', { command: 'raise' })
+export const lowerBot = (): Promise<number> =>
+  _mockMode ? Promise.resolve(0.5) : post<number>('/penMove', { command: 'lower' })
 /** Moves Mural to a corner of the drawing. */
 export const botToCorner = (corner: DrawingCorner): Promise<number> =>
-  post<number>('/penMove', { command: 'corner', corner })
+  _mockMode ? Promise.resolve(1) : post<number>('/penMove', { command: 'corner', corner })
 /** Moves Mural (pen up) to an exact safe-zone coordinate [mm], for validating paper corners. */
 export const botToPoint = (x: number, y: number): Promise<number> => {
   if (_mockMode) return Promise.resolve(1)
@@ -340,11 +515,14 @@ export const botToHome = (): Promise<number> => {
 }
 
 /** Home button: the board saves the step and goes to the homing step. The state has homingReturn. */
-export const startHoming = (): Promise<BackendState> => post('/startHoming')
+export const startHoming = (): Promise<BackendState> =>
+  _mockMode ? Promise.resolve({ ..._mockState }) : post('/startHoming')
 /** Back to the saved step. Mural stays homed only when no motor moved. */
-export const cancelHoming = (): Promise<BackendState> => post('/cancelHoming')
+export const cancelHoming = (): Promise<BackendState> =>
+  _mockMode ? Promise.resolve({ ..._mockState, homingReturn: undefined }) : post('/cancelHoming')
 /** Pen button: marks the pen as set and lifts it, with no change of step (horn lift). */
-export const savePen = (): Promise<BackendState> => post('/savePen')
+export const savePen = (): Promise<BackendState> =>
+  _mockMode ? Promise.resolve({ ..._mockState }) : post('/savePen')
 
 export const leftRetractDown = (speed?: number, options?: MotorCommandOptions) =>
   postMotorCommand('l-ret', speed, options)
@@ -363,6 +541,7 @@ export const rightStop = () => postMotorCommand('r-0')
 
 // Best-effort stop as the tab closes. The firmware jog timeout is the fallback.
 export function stopBeltsOnUnload() {
+  if (_mockMode) return
   if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
     navigator.sendBeacon('/command', new URLSearchParams({ command: 'b-0' }))
   } else {

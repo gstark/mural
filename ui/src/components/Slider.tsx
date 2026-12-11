@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+
 interface SliderProps {
   id?: string
   label: string
@@ -8,16 +10,21 @@ interface SliderProps {
   onChange: (value: number) => void
   className?: string
   disabled?: boolean
+  /** Optional control rendered inline next to the label (e.g. an optimizer lock toggle). */
+  labelAdornment?: ReactNode
 }
 
-export function Slider({ id, label, min, max, step = 1, value, onChange, className = '', disabled = false }: SliderProps) {
+export function Slider({ id, label, min, max, step = 1, value, onChange, className = '', disabled = false, labelAdornment }: SliderProps) {
   return (
     <div className={`space-y-1 ${className} ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-      <div className="flex justify-between items-center">
-        <label htmlFor={id} className="text-sm text-muted">
-          {label}
-        </label>
-        <span className="text-sm font-semibold text-ink">{value}</span>
+      <div className="flex justify-between items-center gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
+          {labelAdornment}
+          <label htmlFor={id} className="text-sm text-muted truncate">
+            {label}
+          </label>
+        </div>
+        <span className="text-sm font-semibold text-ink shrink-0">{value}</span>
       </div>
       <input
         id={id}

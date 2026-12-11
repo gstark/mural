@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { buildLockedZigZagParams } from '../components/ZigZagOptimize'
 import { amplitudeFor, autoLevels, searchZigZag, type Candidate } from './zigZagOptimizer'
 
 /** A drawing of `k / spacing` lines. A line takes longer with a taller zig-zag, so the time at a
@@ -89,5 +90,30 @@ describe('autoLevels', () => {
 
   it('ignores transparent pixels', () => {
     expect(autoLevels(image([10, 20, 30], 0))).toEqual({ blackPoint: 0, whitePoint: 100 })
+  })
+})
+
+describe('buildLockedZigZagParams', () => {
+  it('extracts only locked parameters with properly normalized types', () => {
+    const params = {
+      modulation: 'frequency',
+      lineSpacing: 6.5,
+      maxAmplitudeRatio: 0.8,
+      angle: 30,
+      gamma: 1.25,
+      liftOnBackground: false,
+      continuousPath: true,
+      matchTones: true,
+      brightness: 10,
+    }
+    expect(buildLockedZigZagParams(params, new Set())).toEqual({})
+    expect(
+      buildLockedZigZagParams(params, new Set(['lineSpacing', 'angle', 'modulation', 'liftOnBackground', 'unknown'])),
+    ).toEqual({
+      lineSpacing: 6.5,
+      angle: 30,
+      modulation: 'frequency',
+      liftOnBackground: false,
+    })
   })
 })

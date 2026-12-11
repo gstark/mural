@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
-import { getState, enableMockMode, doneWithPhase, goBack, startHoming } from './api'
+import { getState, createLocalMockState, enableMockMode, isLocalModeRequested, isMockMode, doneWithPhase, goBack, startHoming } from './api'
 import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
@@ -269,9 +269,22 @@ export default function App() {
     }
   }, [followedId, followedHasCommands])
 
+  function activateLocalMode() {
+    stateVersion.current++
+    const mock = createLocalMockState()
+    enableMockMode(mock)
+    setDemoMode()
+    setBackendState(mock)
+    setUiPhase('InputSelect')
+  }
+
   // Reads the board state when the page opens, and again each time the board comes back or
   // restarts (resync): the board can then be at another step.
   useEffect(() => {
+    if (isLocalModeRequested()) {
+      activateLocalMode()
+      return
+    }
     const version = ++stateVersion.current
     getState()
       .then((s) => {
@@ -293,10 +306,7 @@ export default function App() {
       .catch(() => {
         if (version !== stateVersion.current || boardPhase.current !== null) return
         if (import.meta.env.DEV) {
-          const mock = { phase: 'SvgSelect' as const, topDistance: 1667, safeWidth: 1000, homeX: 500, homeY: 0, safeXFraction: 0.2, safeYFraction: 0.25 }
-          enableMockMode(mock)
-          setDemoMode()
-          setBackendState(mock)
+          activateLocalMode()
         } else if (getConnectionStatus() === 'online') {
           // The board answers, but not with a state. With no answer at all, the overlay shows.
           showErrorAlert('Failed to retrieve state')
@@ -397,7 +407,7 @@ export default function App() {
       setUiPhase('DrawingSurface')
       return
     }
-    if ((target === 'distance' || target === 'belts') && backendState?.homed) {
+    if (!isMockMode() && (target === 'distance' || target === 'belts') && backendState?.homed) {
       const what = target === 'distance' ? 'Go back to Distance?' : 'Go back to Belts?'
       if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
     }
@@ -659,7 +669,13 @@ export default function App() {
           topDistance={activeTopDistance}
           safeXFraction={backendState?.safeXFraction}
           safeYFraction={backendState?.safeYFraction}
-          onDone={() => setUiPhase('RetractBelts')}
+          onDone={() => {
+            if (isMockMode()) {
+              void doneWithPhase().then(handleStateUpdate)
+            } else {
+              setUiPhase('RetractBelts')
+            }
+          }}
         />
       )
       break
@@ -884,7 +900,7 @@ export default function App() {
           />
         </Sheet>
       )}
-      {connectionLost && <ConnectionLostOverlay />}
+      {connectionLost && <ConnectionLostOverlay onEnterLocalMode={activateLocalMode} />}
     </div>
   )
 }

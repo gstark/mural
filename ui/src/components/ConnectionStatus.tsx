@@ -6,7 +6,7 @@ const BADGE: Record<ConnectionStatus, { dot: string; label: string }> = {
   connecting: { dot: 'bg-warn animate-pulse', label: 'Connecting…' },
   online: { dot: 'bg-ok', label: 'Connected' },
   offline: { dot: 'bg-caution', label: 'No connection' },
-  demo: { dot: 'bg-nail', label: 'Demo, no board' },
+  demo: { dot: 'bg-nail', label: 'Local mode (no bot)' },
 }
 
 /** A small mark in the corner of every screen: is the board reachable now? */
@@ -31,7 +31,7 @@ function ago(ms: number): string {
 }
 
 /** Covers the whole page while the board does not answer. The monitor removes it when the board is back. */
-export function ConnectionLostOverlay() {
+export function ConnectionLostOverlay({ onEnterLocalMode }: { onEnterLocalMode?: () => void }) {
   const checking = useConnectionChecking()
   const [now, setNow] = useState(() => Date.now())
   const button = useRef<HTMLButtonElement>(null)
@@ -79,6 +79,11 @@ export function ConnectionLostOverlay() {
         <Button ref={button} variant="secondary" onClick={checkConnectionNow}>
           Try now
         </Button>
+        {onEnterLocalMode && lastSeen === null && (
+          <Button variant="secondary" onClick={onEnterLocalMode}>
+            Continue in local mode (no bot)
+          </Button>
+        )}
       </div>
     </div>
   )
