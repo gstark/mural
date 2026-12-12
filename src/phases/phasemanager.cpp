@@ -182,6 +182,7 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["commandsInRam"] = inRam;
     root["startedHoming"] = startedHoming;
     root["homed"] = homed;
+    root["commandsReady"] = commandsReady;
     if (Phase *back = homingReturn.load()) {
         root["homingReturn"] = back->getName();   // the Home button runs: the step to go back to
     }
@@ -270,4 +271,69 @@ bool PhaseManager::isTracing() const {
 
 void PhaseManager::stopTrace(AsyncWebServerRequest *request) {
     beginDrawingPhase->stopTrace(request);
+}
+
+void PhaseManager::handleCommandUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+    (void)filename;
+    if (!index) {
+        if (movement->isMoving() || isTracing()) {
+            uploadIsLastChunk = false;
+            uploadChunkOpen = false;
+            failUpload(409, "Wait until the motors stop");
+            return;
+        }
+        size_t offset = request->hasParam("offset")
+            ? strtoul(request->getParam("offset")->value().c_str(), nullptr, 10)
+            : 0;
+        uploadIsLastChunk = request->hasParam("final") && request->getParam("final")->value() == "true";
+        CommandStore::closeChunk();   // a chunk request that broke off can leave its chunk open
+        uploadChunkOpen = false;
+
+        if (offset == 0) {
+            setCommandsReady(false);
+            size_t totalBytes = request->hasParam("totalBytes")
+                ? strtoul(request->getParam("totalBytes")->value().c_str(), nullptr, 10)
+                : request->contentLength();
+            int code = 0;
+            String message;
+            if (!CommandStore::startUpload(totalBytes, code, message)) {
+                uploadIsLastChunk = false;
+                dlog("Upload rejected: %s", message.c_str());
+                failUpload(code, message);
+                return;
+            }
+            dlog("Upload started: %u bytes%s", (unsigned)totalBytes, CommandStore::inRam() ? " to RAM" : "");
+        }
+
+        uploadChunkOpen = CommandStore::openChunk(offset);
+        if (!uploadChunkOpen) {
+            Serial.println("Failed to seek to chunk offset, ask client to restart upload");
+            uploadIsLastChunk = false;
+            failUpload(409, "Upload out of order, restart upload");
+            return;
+        }
+    }
+
+    // A chunk that failed above writes nothing in its later callbacks.
+    if (len && uploadChunkOpen && !CommandStore::write(data, len)) {
+        dlog("Upload failed: write");
+        CommandStore::closeChunk();
+        uploadChunkOpen = false;
+        uploadIsLastChunk = false;
+        failUpload(500, CommandStore::inRam()
+            ? "The drawing does not fit in memory. Upload again."
+            : "The SD card did not take the data. Upload again.");
+    }
+
+    if (final && uploadChunkOpen) {
+        CommandStore::closeChunk();
+        uploadChunkOpen = false;
+        if (uploadIsLastChunk) {
+            dlog("Upload finished");
+            updateFreeKb();
+            setCommandsReady(true);
+            // Already homed: go straight to the pen. Otherwise stay on Belts so homing finishes next.
+            setPhase(isHomed() ? PhaseManager::PenCalibration : PhaseManager::RetractBelts);
+        }
+    }
 }

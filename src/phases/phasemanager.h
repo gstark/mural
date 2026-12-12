@@ -67,8 +67,12 @@ class PhaseManager {
         uploadErrorCode = 0;
         return true;
     }
+    // Shared chunked /uploadCommands handler used by SvgSelect and RetractBelts (offline job import).
+    void handleCommandUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final);
     private:
     int uploadErrorCode = 0;
     String uploadErrorMessage;
+    bool uploadIsLastChunk = false;
+    bool uploadChunkOpen = false;
 };
 #endif

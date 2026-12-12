@@ -32,6 +32,8 @@ export interface BackendState {
   tracing?: boolean
   startedHoming?: boolean
   homed?: boolean
+  /** True when drawing commands have already been uploaded and verified on the board. */
+  commandsReady?: boolean
   /** The Home button runs: the board is at RetractBelts or ExtendToHome, and goes back to this step. */
   homingReturn?: Phase
   /** A drawing runs. The board then only reports, see drawingStatus.ts. */

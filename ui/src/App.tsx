@@ -2,7 +2,18 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { navigate, useHashPath } from './router'
 import { ROUTES, entryPhase, phaseForPath, stepOf, type StepKey } from './routes'
 import { StepFrame } from './components/StepFrame'
-import { getState, createLocalMockState, enableMockMode, isLocalModeRequested, isMockMode, doneWithPhase, goBack, startHoming } from './api'
+import {
+  getState,
+  createLocalMockState,
+  enableMockMode,
+  isLocalModeRequested,
+  isMockMode,
+  doneWithPhase,
+  goBack,
+  startHoming,
+  setTopDistance,
+  enterLocalExportPhase,
+} from './api'
 import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
@@ -23,7 +34,8 @@ import { addDebugEntry } from './debugLog'
 import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
 import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
 import { PaperValidateScreen } from './screens/PaperValidateScreen'
-import { currentPlace, loadPlaces, savePlaces, type Place } from './places'
+import { currentPlace, DEFAULT_WALL_COLOR, loadPlaces, markUsed, newPlace, savePlaces, type Place } from './places'
+import type { LoadedMuralJob } from './jobArchive'
 import {
   applyPaperCanvasToCommands,
   computePaperLayout,
@@ -106,6 +118,9 @@ export default function App() {
   // Drawing pen tip size / spec the current uploaded/selected job was rendered for.
   const [activePenWidthMm, setActivePenWidthMm] = useState<number | null>(null)
   const [activePenSpec, setActivePenSpec] = useState<PenSpec | null>(null)
+  // Preview PNG data URL and job name for offline archive export / imported job display.
+  const [activePreviewDataUrl, setActivePreviewDataUrl] = useState<string | null>(null)
+  const [loadedJobName, setLoadedJobName] = useState<string | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
   const [followedDrawing, setFollowedDrawing] = useState<{
@@ -136,6 +151,10 @@ export default function App() {
     // Surface and Distance both run while the board is at SetTopDistance.
     if (requested === 'SetTopDistance' && entry === 'DrawingSurface') {
       return hasInputFor(requested) ? requested : entry
+    }
+    // Uploading a prepared offline job archive runs while the board is at RetractBelts.
+    if (requested === 'UploadProgress' && entry === 'RetractBelts' && hasInputFor('UploadProgress')) {
+      return requested
     }
     if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
     return requested
@@ -282,11 +301,11 @@ export default function App() {
 
   function activateLocalMode() {
     stateVersion.current++
-    const mock = createLocalMockState()
+    const mock = createLocalMockState({ phase: 'SetTopDistance', topDistance: -1, homed: false, commandsReady: false })
     enableMockMode(mock)
     setDemoMode()
     setBackendState(mock)
-    setUiPhase('InputSelect')
+    setUiPhase('DrawingSurface')
   }
 
   // Reads the board state when the page opens, and again each time the board comes back or
@@ -403,6 +422,49 @@ export default function App() {
     setIsRegistrationMarks(false)
     setActivePenWidthMm(null)
     setActivePenSpec(null)
+    setActivePreviewDataUrl(null)
+    setLoadedJobName(null)
+  }
+
+  // Loads an offline .mural.zip job right from the landing page: presets wall distance & paper,
+  // queues the commands for upload + verification, and drops the user into Belts / Home.
+  async function handleImportJob(job: LoadedMuralJob) {
+    const { manifest, commands, previewDataUrl } = job
+    try {
+      localStorage.setItem('muralSpeed', String(manifest.speed))
+    } catch {
+      // Ignore storage errors.
+    }
+    try {
+      const places = await loadPlaces()
+      const existing = currentPlace(places, manifest.topDistance)
+      if (existing) {
+        const updated = markUsed(places, existing.id).map((p) =>
+          p.id === existing.id ? { ...p, paper: manifest.paper } : p,
+        )
+        await savePlaces(updated)
+      } else {
+        const place = newPlace(manifest.name, manifest.topDistance, DEFAULT_WALL_COLOR, manifest.paper)
+        await savePlaces([place, ...places])
+      }
+    } catch (e) {
+      addDebugEntry('ui', `Saving imported wall setup failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+
+    const nextState = await setTopDistance(manifest.topDistance)
+    stateVersion.current++
+    hydratedDistanceRef.current = manifest.topDistance
+    setSurfaceMode(manifest.paper ? 'paper' : 'wall')
+    setPaper(manifest.paper)
+    setIsRegistrationMarks(false)
+    setLibraryRequest(null)
+    setActivePenSpec(manifest.penSpec)
+    setActivePenWidthMm(manifest.penWidthMm)
+    setActivePreviewDataUrl(previewDataUrl)
+    setLoadedJobName(manifest.name)
+    setRenderedCommands(commands)
+    setBackendState(nextState)
+    setUiPhase('UploadProgress')
   }
 
   // The distance is set, and the board moves to Belts (or Drawing in local mock mode).
@@ -602,8 +664,14 @@ export default function App() {
     setLibraryRequest(library)
     setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
     setActivePenSpec(library.penSpec ?? null)
+    setActivePreviewDataUrl(library.previewDataUrl)
+    setLoadedJobName(null)
     setRenderedCommands(finalCommands)
-    setUiPhase('UploadProgress')
+    if (isMockMode()) {
+      handleStateUpdate(enterLocalExportPhase())
+    } else {
+      setUiPhase('UploadProgress')
+    }
   }
 
   function handlePrintRegistrationMarks(layout: PaperLayout) {
@@ -686,6 +754,8 @@ export default function App() {
       currentScreen = (
         <RetractBeltsScreen
           distance={backendState && backendState.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null}
+          commandsReady={backendState?.commandsReady}
+          jobName={loadedJobName}
           onDone={handleStateUpdate}
         />
       )
@@ -708,6 +778,7 @@ export default function App() {
             setDraftDistance(null)
             setUiPhase('SetTopDistance')
           }}
+          onImportJob={handleImportJob}
         />
       )
       break
@@ -838,6 +909,10 @@ export default function App() {
           penWidthMm={activePenWidthMm}
           penSpec={activePenSpec}
           isRegistrationMarks={isRegistrationMarks}
+          jobName={loadedJobName ?? editingEntry?.name ?? rasterState?.file.name ?? svgState?.sourceFile?.name ?? null}
+          previewDataUrl={activePreviewDataUrl}
+          rendererId={selectedRenderer?.id ?? null}
+          inputType={inputType}
           onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++

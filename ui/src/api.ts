@@ -75,6 +75,7 @@ export function createLocalMockState(overrides: Partial<BackendState> = {}): Bac
     pusherPen: cfg.pusherPen,
     savedPenDistance: cfg.savedPenDistance,
     homed: true,
+    commandsReady: false,
     freeKb: 2600,
     ...overrides,
   }
@@ -204,10 +205,23 @@ export const getDebug = (since: number): Promise<FirmwareDebug> =>
 
 export const doneWithPhase = (): Promise<BackendState> => {
   if (_mockMode) {
-    _mockState = { ..._mockState, phase: 'SvgSelect', homed: true }
+    if (_mockState.phase === 'RetractBelts' && _mockState.commandsReady) {
+      _mockState = { ..._mockState, phase: 'ExtendToHome' }
+    } else if (_mockState.phase === 'ExtendToHome' && _mockState.commandsReady) {
+      _mockState = { ..._mockState, phase: 'PenCalibration', homed: true }
+    } else if (_mockState.phase === 'PenCalibration') {
+      _mockState = { ..._mockState, phase: 'BeginDrawing', homed: true }
+    } else {
+      _mockState = { ..._mockState, phase: 'SvgSelect', homed: true }
+    }
     return Promise.resolve({ ..._mockState })
   }
   return post('/doneWithPhase')
+}
+
+export function enterLocalExportPhase(): BackendState {
+  _mockState = { ..._mockState, commandsReady: true, phase: 'BeginDrawing', homed: true }
+  return { ..._mockState }
 }
 
 export const setTopDistance = (distance: number): Promise<BackendState> => {
@@ -223,7 +237,8 @@ export const setTopDistance = (distance: number): Promise<BackendState> => {
       safeWidth,
       homeX,
       homeY: 0,
-      homed: true,
+      homed: false,
+      commandsReady: false,
     }
     saveLocalBotConfig(_mockState)
     return Promise.resolve({ ..._mockState })
@@ -234,7 +249,11 @@ export const setTopDistance = (distance: number): Promise<BackendState> => {
 // Skips homing: the board assumes the Mural hangs at its home position, with the saved top distance.
 export const resumeAtHome = (): Promise<BackendState> => {
   if (_mockMode) {
-    _mockState = { ..._mockState, phase: 'SvgSelect', homed: true }
+    _mockState = {
+      ..._mockState,
+      phase: _mockState.commandsReady ? 'PenCalibration' : 'SvgSelect',
+      homed: true,
+    }
     return Promise.resolve({ ..._mockState })
   }
   return post('/resume')
@@ -249,7 +268,12 @@ export const goBack = (step: string): Promise<BackendState> => {
       pen: 'PenCalibration',
       drawing: 'SvgSelect',
     }
-    _mockState = { ..._mockState, phase: phaseMap[step] ?? 'SvgSelect', homingReturn: undefined }
+    _mockState = {
+      ..._mockState,
+      phase: phaseMap[step] ?? 'SvgSelect',
+      homingReturn: undefined,
+      commandsReady: step === 'distance' ? false : _mockState.commandsReady,
+    }
     return Promise.resolve({ ..._mockState })
   }
   return post('/goBack', { step })
@@ -432,7 +456,15 @@ export async function uploadCommands(
       const iv = setInterval(() => {
         pct = Math.min(100, pct + 20)
         onUploadProgress(pct)
-        if (pct === 100) { clearInterval(iv); resolve(_mockState) }
+        if (pct === 100) {
+          clearInterval(iv)
+          _mockState = {
+            ..._mockState,
+            commandsReady: true,
+            phase: _mockState.phase === 'RetractBelts' ? 'RetractBelts' : 'BeginDrawing',
+          }
+          resolve({ ..._mockState })
+        }
       }, 80)
     })
   }

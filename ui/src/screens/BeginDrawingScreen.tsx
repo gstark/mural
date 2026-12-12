@@ -1,7 +1,8 @@
 import { useState, useEffect, useMemo } from 'react'
 import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState, isMockMode } from '../api'
 import type { BackendState } from '../types'
-import { DEFAULT_REGISTRATION_MARK_MM, formatPaperSize, type PaperLayout } from '../paper'
+import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSize, loadSavedPaperUnit, type PaperLayout } from '../paper'
+import { createJobArchive } from '../jobArchive'
 import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
@@ -30,6 +31,12 @@ interface Props {
   penSpec?: PenSpec | null
   /** True when the uploaded commands are standalone paper registration marks. */
   isRegistrationMarks?: boolean
+  /** Suggested name for offline job archive export (e.g. source image filename). */
+  jobName?: string | null
+  /** Optional rendered preview PNG data URL to embed inside the offline job archive. */
+  previewDataUrl?: string | null
+  rendererId?: string | null
+  inputType?: 'svg' | 'raster' | null
   onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
@@ -42,10 +49,19 @@ export function BeginDrawingScreen({
   penWidthMm = null,
   penSpec = null,
   isRegistrationMarks = false,
+  jobName = null,
+  previewDataUrl = null,
+  rendererId = null,
+  inputType = null,
   onBegin,
   onReset,
 }: Props) {
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const [exportedFile, setExportedFile] = useState<string | null>(null)
+  const [archiveName, setArchiveName] = useState(() =>
+    (jobName ?? '').replace(/\.[^.]+$/, '').trim() || 'Mural drawing',
+  )
   const [tracing, setTracing] = useState(state.tracing === true)
   const [traceMode, setTraceMode] = useState<'frame' | 'paper' | 'marks' | null>(state.tracing ? 'frame' : null)
   const [stoppingTrace, setStoppingTrace] = useState(false)
@@ -110,6 +126,38 @@ export function BeginDrawingScreen({
     a.download = isRegistrationMarks ? 'registration-marks.txt' : 'mural-commands.txt'
     a.click()
     URL.revokeObjectURL(url)
+  }
+
+  async function handleDownloadArchive() {
+    if (!commands || commands.length === 0 || !topDistance) return
+    setExporting(true)
+    try {
+      const { blob, filename } = await createJobArchive({
+        name: archiveName.trim() || 'Mural drawing',
+        topDistance,
+        safeXFraction: state.safeXFraction,
+        safeYFraction: state.safeYFraction,
+        paper: paperLayout ? paperLayout.paper : null,
+        penSpec,
+        penWidthMm,
+        speed,
+        rendererId,
+        inputType,
+        commands: commands.join('\n'),
+        previewDataUrl,
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = filename
+      a.click()
+      URL.revokeObjectURL(url)
+      setExportedFile(filename)
+    } catch (e) {
+      void showErrorAlert(`Failed to create job archive: ${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function handleBegin() {
@@ -206,13 +254,28 @@ export function BeginDrawingScreen({
     location.reload()
   }
 
+  const offlineExport = isMockMode() && !isRegistrationMarks
+  const unit = useMemo(loadSavedPaperUnit, [])
+  const commandBytes = useMemo(
+    () => (commands ? new TextEncoder().encode(commands.join('\n')).byteLength : 0),
+    [commands],
+  )
+
   return (
     <Card
-      title={isRegistrationMarks ? 'Ready to print registration marks' : 'Ready to draw'}
+      title={
+        offlineExport
+          ? 'Export offline job'
+          : isRegistrationMarks
+            ? 'Ready to print registration marks'
+            : 'Ready to draw'
+      }
       subtitle={
-        isRegistrationMarks
-          ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
-          : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
+        offlineExport
+          ? 'Download a .zip archive with your wall setup, paper layout, and drawing instructions, then load it on Mural.'
+          : isRegistrationMarks
+            ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
+            : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
       }
     >
       <Slider label="Speed (steps/s)" min={300} max={MAX_SPEED} step={50} value={speed} onChange={setSpeed} />
@@ -264,17 +327,62 @@ export function BeginDrawingScreen({
       )}
       {isMockMode() ? (
         <>
-          <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
-            Running in <span className="text-ink font-medium">Local mode (no bot)</span>. Preview the drawing path or download the command file below.
-          </div>
+          {topDistance && (
+            <div className="rounded-control border border-line bg-well/50 p-3.5 space-y-2 text-sm">
+              <p className="font-medium text-ink">Included in archive</p>
+              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                <dt className="text-muted">Pin distance</dt>
+                <dd className="text-ink tabular-nums">{formatDual(topDistance, unit)}</dd>
+                <dt className="text-muted">Surface</dt>
+                <dd className="text-ink">
+                  {paperLayout
+                    ? `Paper · ${formatPaperSize(paperLayout.paper, unit)} (${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
+                    : 'Full wall'}
+                </dd>
+                {(penSpec || penWidthMm) && (
+                  <>
+                    <dt className="text-muted">Pen</dt>
+                    <dd className="text-ink">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</dd>
+                  </>
+                )}
+                {commands && (
+                  <>
+                    <dt className="text-muted">Instructions</dt>
+                    <dd className="text-ink tabular-nums">
+                      {commands.length.toLocaleString('en-US')} lines ({Math.max(1, Math.round(commandBytes / 1024))} KB)
+                    </dd>
+                  </>
+                )}
+              </dl>
+            </div>
+          )}
+          <label className="block space-y-1.5">
+            <span className="text-sm text-muted">Job name</span>
+            <input
+              value={archiveName}
+              onChange={(e) => setArchiveName(e.target.value)}
+              placeholder="Mural drawing"
+              className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 placeholder:text-muted"
+            />
+          </label>
+          {commands && commands.length > 0 && topDistance && (
+            <Button onClick={handleDownloadArchive} disabled={controlsDisabled || exporting}>
+              {exporting ? 'Building archive…' : 'Download job archive (.zip)'}
+            </Button>
+          )}
+          {exportedFile && (
+            <p className="text-sm text-ok text-center" role="status">
+              Saved <span className="font-mono">{exportedFile}</span>. Load it on Mural&apos;s landing page to draw.
+            </p>
+          )}
           {commands && topDistance && (
-            <Button onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+            <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
               Preview drawing path
             </Button>
           )}
           {commands && commands.length > 0 && (
-            <Button variant="secondary" onClick={handleDownloadCommands} disabled={controlsDisabled}>
-              Download commands (.txt)
+            <Button variant="quiet" onClick={handleDownloadCommands} disabled={controlsDisabled}>
+              Download commands only (.txt)
             </Button>
           )}
         </>

@@ -908,7 +908,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       </label>}
 
       <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
-        {isMockMode() ? 'Continue (local preview)' : 'Accept'}
+        {isMockMode() ? 'Continue to export (.zip)' : 'Accept'}
       </Button>
       {isMockMode() && (
         <Button variant="secondary" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>

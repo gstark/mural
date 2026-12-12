@@ -6,6 +6,10 @@ RetractBeltsPhase::RetractBeltsPhase(PhaseManager* manager, Movement* movement) 
     this->movement = movement;
 }
 
+void RetractBeltsPhase::handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+    manager->handleCommandUpload(request, filename, index, data, len, final);
+}
+
 void RetractBeltsPhase::doneWithPhase(AsyncWebServerRequest *request) {
     manager->setPhase(PhaseManager::ExtendToHome);
     manager->respondWithState(request);

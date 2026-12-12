@@ -18,6 +18,10 @@ import { useBeltJog } from '../hooks/useBeltJog'
 interface Props {
   /** Distance between the nails that was just set [mm] */
   distance: number | null
+  /** True when commands were already uploaded (e.g. from an offline job archive). */
+  commandsReady?: boolean
+  /** Name of the uploaded job archive, when available. */
+  jobName?: string | null
   onDone: (state: BackendState) => void
 }
 
@@ -57,7 +61,7 @@ function MotorColumn({ label, running, onRun, onPulseIn, onPulseOut }: MotorColu
   )
 }
 
-export function RetractBeltsScreen({ distance, onDone }: Props) {
+export function RetractBeltsScreen({ distance, commandsReady = false, jobName = null, onDone }: Props) {
   const [busy, setBusy] = useState(false)
   const [choice, setChoice] = useState<'home' | 'retract' | null>(null)
   const { leftDir, rightDir, speed, setLeft, setRight, setSpeed, stopBoth } = useBeltJog(choice === 'retract')
@@ -86,6 +90,16 @@ export function RetractBeltsScreen({ distance, onDone }: Props) {
   return (
     <div className="space-y-4">
       <Card title="Where is Mural?" subtitle="Mural needs to know its position before it draws.">
+        {commandsReady && (
+          <div className="rounded-control border border-ok/40 bg-ok/10 px-3.5 py-2.5 text-sm text-ink space-y-0.5" role="status">
+            <p className="font-medium text-ok">
+              {jobName ? `Uploaded "${jobName}"` : 'Drawing uploaded and verified'}
+            </p>
+            <p className="text-xs text-muted">
+              Home Mural (or confirm it is already at home) to load the pen and start drawing.
+            </p>
+          </div>
+        )}
         <div role="radiogroup" aria-label="Where is Mural?" className="space-y-2">
           <ChoiceOption checked={choice === 'home'} onSelect={() => setChoice('home')}>
             <span>
