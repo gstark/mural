@@ -344,7 +344,15 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     savePenSpec(penSpec)
   }, [penSpec])
 
-  const drawingWork = useDrawingWork(result?.commands ?? null, state)
+  // Translate local paper commands into wall coordinates so drawing time and path simulation
+  // measure the true belt loads at the paper's vertical drop.
+  const wallCommands = useMemo(() => {
+    if (!result) return null
+    if (!paperLayout) return result.commands
+    return applyPaperCanvasToCommands(result.commands.join('\n'), paperLayout).split('\n')
+  }, [result, paperLayout])
+
+  const drawingWork = useDrawingWork(wallCommands, state)
   const drawSpeed = savedDrawSpeed()
   const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, drawSpeed) : null), [drawingWork, drawSpeed])
 
@@ -614,9 +622,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           Preview drawing path
         </Button>
       )}
-      {simulating && result && topDist && (
+      {simulating && wallCommands && topDist && (
         <DrawingSimulation
-          commands={result.commands}
+          commands={wallCommands}
           topDistance={topDist}
           pulleyDiameter={state.pulleyDiameter}
           pusherPen={state.pusherPen}

@@ -23,7 +23,7 @@ import { addDebugEntry } from './debugLog'
 import { LibraryEntryScreen } from './screens/LibraryEntryScreen'
 import { DrawingSelectScreen } from './screens/DrawingSelectScreen'
 import { PaperValidateScreen } from './screens/PaperValidateScreen'
-import { currentPlace, loadPlaces, savePlaces } from './places'
+import { currentPlace, loadPlaces, savePlaces, type Place } from './places'
 import {
   applyPaperCanvasToCommands,
   computePaperLayout,
@@ -395,7 +395,10 @@ export default function App() {
   }
 
   // The distance is set, and the board goes to the belts step. The page shows the surface step first.
-  function handleDistanceSet(s: BackendState) {
+  function handleDistanceSet(s: BackendState, chosenPlace?: Place) {
+    if (chosenPlace) {
+      setPaper(chosenPlace.paper ?? null)
+    }
     handleStateUpdate(s)
     if (flowPhase(s) === 'RetractBelts') setUiPhase('DrawingSurface')
   }

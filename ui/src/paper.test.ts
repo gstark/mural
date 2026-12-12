@@ -5,6 +5,7 @@ import {
   computePaperLayout,
   DEFAULT_PAPER,
   DEFAULT_REGISTRATION_MARK_MM,
+  evaluatePaperKinematics,
   fitTransformToCanvas,
   formatDual,
   formatMeasurement,
@@ -14,9 +15,12 @@ import {
   loadSavedPaperUnit,
   MM_PER_INCH,
   mmToUnit,
+  optimalPinDistance,
+  optimalTopOffsetMm,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
+  type PaperConfig,
 } from './paper'
 
 describe('computePaperLayout', () => {
@@ -281,5 +285,38 @@ describe('generateRegistrationMarksCommands', () => {
       expect(y).toBeGreaterThanOrEqual(0)
       expect(y).toBeLessThanOrEqual(60 + 0.1)
     }
+  })
+})
+
+describe('paper kinematics optimization', () => {
+  it('computes optimal pin spacing and top drop for 22x28 landscape and portrait', () => {
+    const landFull: PaperConfig = { widthMm: 28 * MM_PER_INCH, heightMm: 22 * MM_PER_INCH, marginMm: 0, topOffsetMm: 0 }
+    const optLand = optimalPinDistance(landFull)
+    expect(optLand).toBeGreaterThanOrEqual(1500)
+    expect(optLand).toBeLessThanOrEqual(1650)
+
+    const dropLand = optimalTopOffsetMm(landFull, optLand)
+    expect(dropLand).toBeGreaterThan(220)
+    const kinLand = evaluatePaperKinematics({ ...landFull, topOffsetMm: dropLand }, optLand)
+    expect(kinLand.maxLoad).toBeLessThanOrEqual(0.86)
+    expect(kinLand.minLoad).toBeGreaterThanOrEqual(0.35)
+    expect(kinLand.maxTiltDeg).toBeLessThanOrEqual(30.5)
+    expect(kinLand.isOptimalZone).toBe(true)
+
+    const portFull: PaperConfig = { widthMm: 22 * MM_PER_INCH, heightMm: 28 * MM_PER_INCH, marginMm: 0, topOffsetMm: 0 }
+    const optPort = optimalPinDistance(portFull)
+    expect(optPort).toBeGreaterThanOrEqual(1300)
+    expect(optPort).toBeLessThanOrEqual(1450)
+  })
+
+  it('eliminates top-edge >0.85 load throttling on a custom 1550 mm wall when optimal drop is applied', () => {
+    const paper: PaperConfig = { widthMm: 28 * MM_PER_INCH, heightMm: 22 * MM_PER_INCH, marginMm: MM_PER_INCH, topOffsetMm: 0 }
+    const unoptimized = evaluatePaperKinematics(paper, 1550)
+    expect(unoptimized.maxLoad).toBeGreaterThan(0.95)
+    expect(unoptimized.isOptimalZone).toBe(false)
+
+    const optimized = evaluatePaperKinematics({ ...paper, topOffsetMm: unoptimized.optimalTopOffsetMm }, 1550)
+    expect(optimized.maxLoad).toBeLessThanOrEqual(0.86)
+    expect(optimized.isOptimalZone).toBe(true)
   })
 })

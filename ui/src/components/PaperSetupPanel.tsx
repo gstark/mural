@@ -1,20 +1,23 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import {
   cleanDecimal,
   computePaperLayout,
   DEFAULT_PAPER,
+  evaluatePaperKinematics,
   formatDual,
   formatMeasurement,
   formatPaperSize,
   formatUnitValue,
   loadSavedPaperUnit,
   mmToUnit,
+  optimalTopOffsetMm,
   PAPER_PRESETS,
   PAPER_UNITS,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
   type PaperConfig,
+  type PaperKinematicsSummary,
   type PaperLayout,
   type PaperUnit,
 } from '../paper'
@@ -369,7 +372,15 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
   )
 }
 
-export function PaperPlacementInstructions({ layout, unit = 'in' }: { layout: PaperLayout; unit?: PaperUnit }) {
+export function PaperPlacementInstructions({
+  layout,
+  unit = 'in',
+  kinematics,
+}: {
+  layout: PaperLayout
+  unit?: PaperUnit
+  kinematics?: PaperKinematicsSummary | null
+}) {
   return (
     <div className="space-y-2.5 rounded-control border border-line bg-well/40 p-3 text-sm">
       <PaperPlacementDiagram layout={layout} unit={unit} />
@@ -403,6 +414,19 @@ export function PaperPlacementInstructions({ layout, unit = 'in' }: { layout: Pa
           {layout.paper.marginMm > 0 ? ` (${formatDual(layout.paper.marginMm, unit)} border)` : ' (no border)'}
         </li>
       </ul>
+      {kinematics && (
+        kinematics.isOptimalZone ? (
+          <p className="text-ok text-xs">
+            Optimal zone: max belt load {kinematics.maxLoad.toFixed(2)}× (no load speed cap), max tilt{' '}
+            {kinematics.maxTiltDeg.toFixed(0)}°.
+          </p>
+        ) : (
+          <p className="text-warn text-xs">
+            Max belt load {kinematics.maxLoad.toFixed(2)}×, max tilt {kinematics.maxTiltDeg.toFixed(0)}° (optimal pin
+            spacing is {formatDual(kinematics.optimalTopDistance, 'mm')}).
+          </p>
+        )
+      )}
       {!layout.fitsSafeWidth && (
         <p className="text-caution text-xs">
           This sheet is wider than Mural&apos;s safe width ({formatDual(layout.safeWidth, unit)}). Drawings will stay inside the
@@ -472,6 +496,7 @@ export function PaperSetupPanel({
   safeYFraction = 0.25,
 }: Props) {
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
+  const [dropEdited, setDropEdited] = useState(false)
 
   function handleUnitChange(next: PaperUnit) {
     setUnit(next)
@@ -479,10 +504,29 @@ export function PaperSetupPanel({
   }
 
   const safeWidth = topDistance && topDistance > 0 ? topDistance * (1 - 2 * safeXFraction) : null
-  const layout =
-    paper && topDistance && topDistance > 0 && safeWidth !== null
-      ? computePaperLayout(paper, topDistance, safeWidth, safeXFraction, safeYFraction)
-      : null
+  const layout = useMemo(
+    () =>
+      paper && topDistance && topDistance > 0 && safeWidth !== null
+        ? computePaperLayout(paper, topDistance, safeWidth, safeXFraction, safeYFraction)
+        : null,
+    [paper, topDistance, safeWidth, safeXFraction, safeYFraction],
+  )
+  const kinematics = useMemo(
+    () =>
+      paper && topDistance && topDistance > 0
+        ? evaluatePaperKinematics(paper, topDistance, safeXFraction, safeYFraction)
+        : null,
+    [paper, topDistance, safeXFraction, safeYFraction],
+  )
+
+  function withAutoDrop(next: PaperConfig, forceAuto = false): PaperConfig {
+    if (!topDistance || topDistance <= 0) return next
+    if (!forceAuto && dropEdited) return next
+    return {
+      ...next,
+      topOffsetMm: optimalTopOffsetMm(next, topDistance, safeXFraction, safeYFraction),
+    }
+  }
 
   const isLandscape = paper ? paper.widthMm > paper.heightMm : false
 
@@ -495,24 +539,28 @@ export function PaperSetupPanel({
     if (!preset) return
     const w = isLandscape ? Math.max(preset.widthMm, preset.heightMm) : Math.min(preset.widthMm, preset.heightMm)
     const h = isLandscape ? Math.min(preset.widthMm, preset.heightMm) : Math.max(preset.widthMm, preset.heightMm)
-    onChange({
-      widthMm: cleanDecimal(w),
-      heightMm: cleanDecimal(h),
-      marginMm: paper?.marginMm ?? DEFAULT_PAPER.marginMm,
-      topOffsetMm: paper?.topOffsetMm ?? 0,
-      presetId: preset.id,
-    })
+    onChange(
+      withAutoDrop({
+        widthMm: cleanDecimal(w),
+        heightMm: cleanDecimal(h),
+        marginMm: paper?.marginMm ?? DEFAULT_PAPER.marginMm,
+        topOffsetMm: paper?.topOffsetMm ?? 0,
+        presetId: preset.id,
+      }),
+    )
   }
 
   function setOrientation(landscape: boolean) {
     if (!paper) return
     const short = Math.min(paper.widthMm, paper.heightMm)
     const long = Math.max(paper.widthMm, paper.heightMm)
-    onChange({
-      ...paper,
-      widthMm: landscape ? long : short,
-      heightMm: landscape ? short : long,
-    })
+    onChange(
+      withAutoDrop({
+        ...paper,
+        widthMm: landscape ? long : short,
+        heightMm: landscape ? short : long,
+      }),
+    )
   }
 
   const maxMarginMm = paper
@@ -535,7 +583,10 @@ export function PaperSetupPanel({
           </button>
           <button
             type="button"
-            onClick={() => onChange(paper ?? { ...DEFAULT_PAPER })}
+            onClick={() => {
+              setDropEdited(false)
+              onChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
+            }}
             className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
               paper !== null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
             }`}
@@ -615,7 +666,7 @@ export function PaperSetupPanel({
               unit={unit}
               minMm={50}
               maxMm={5000}
-              onChangeMm={(mm) => onChange({ ...paper, widthMm: mm, presetId: 'custom' })}
+              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
             />
             <DimensionInput
               label="Height"
@@ -623,7 +674,7 @@ export function PaperSetupPanel({
               unit={unit}
               minMm={50}
               maxMm={5000}
-              onChangeMm={(mm) => onChange({ ...paper, heightMm: mm, presetId: 'custom' })}
+              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
             />
           </div>
 
@@ -634,7 +685,7 @@ export function PaperSetupPanel({
               unit={unit}
               minMm={0}
               maxMm={maxMarginMm}
-              onChangeMm={(mm) => onChange({ ...paper, marginMm: mm })}
+              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, marginMm: mm }))}
             />
             <DimensionInput
               label="Extra drop from top"
@@ -642,11 +693,33 @@ export function PaperSetupPanel({
               unit={unit}
               minMm={0}
               maxMm={2000}
-              onChangeMm={(mm) => onChange({ ...paper, topOffsetMm: mm })}
+              onChangeMm={(mm) => {
+                setDropEdited(true)
+                onChange({ ...paper, topOffsetMm: mm })
+              }}
             />
           </div>
 
-          {layout && <PaperPlacementInstructions layout={layout} unit={unit} />}
+          {kinematics && Math.abs(paper.topOffsetMm - kinematics.optimalTopOffsetMm) >= 2 && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+              <span>
+                Recommended extra drop for &le; 0.85× load:{' '}
+                <strong className="text-ink tabular-nums">{formatDual(kinematics.optimalTopOffsetMm, unit)}</strong>
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setDropEdited(false)
+                  onChange({ ...paper, topOffsetMm: kinematics.optimalTopOffsetMm })
+                }}
+                className="font-medium text-marker hover:underline"
+              >
+                Use optimal drop
+              </button>
+            </div>
+          )}
+
+          {layout && <PaperPlacementInstructions layout={layout} unit={unit} kinematics={kinematics} />}
         </div>
       )}
     </div>

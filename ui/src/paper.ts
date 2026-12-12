@@ -4,6 +4,7 @@
 
 import type { AffineTransform } from './svgControl'
 import type { DrawingCorner } from './types'
+import { beltLengths, makeGeometry } from './simulation/kinematics'
 
 export const MM_PER_INCH = 25.4
 
@@ -533,4 +534,149 @@ export function generateRegistrationMarksCommands(
 
   const headerHeight = +maxY.toFixed(1)
   return [`d${totalDistance.toFixed(1)}`, `h${headerHeight}`, ...body].join('\n')
+}
+
+export interface PaperKinematicsSummary {
+  /** Recommended pin spacing [mm] (rounded to 10 mm) where belt load, corner tension, and tilt stay in the sweet spot */
+  optimalTopDistance: number
+  /** Extra vertical drop below minSafeY [mm] that keeps top-edge belt load <= 0.85 at the current topDistance */
+  optimalTopOffsetMm: number
+  /** Worst-case belt load across the printable canvas (fraction of bot weight) at the current topOffsetMm */
+  maxLoad: number
+  /** Minimum belt load at the bottom corners (fraction of bot weight) */
+  minLoad: number
+  /** Maximum bot tilt angle across the printable canvas [deg] */
+  maxTiltDeg: number
+  /** True when maxLoad <= 0.86, minLoad >= 0.35, maxTiltDeg <= 31 deg, and paper fits safeWidth */
+  isOptimalZone: boolean
+}
+
+/** Converges Mural's kinematic tilt solver at wall frame point (fx, fy) [mm]. */
+function solveAtFramePoint(topDistance: number, fx: number, fy: number) {
+  const g = makeGeometry(topDistance)
+  const x = fx - g.offsetX
+  const y = fy - g.offsetY
+  const first = beltLengths(g, x, y, 0)
+  return beltLengths(g, x, y, first.gamma)
+}
+
+/** Smallest frameY (>= minSafeY) where peak belt load across a centered horizontal span of widthMm
+ *  stays at or below targetLoad (default 0.85, the firmware's LoadLimit pull speed cap). */
+function optimalDrawTopFrameYMm(
+  topDistance: number,
+  widthMm: number,
+  safeYFraction = 0.25,
+  targetLoad = 0.85,
+): number {
+  const minSafeY = topDistance * safeYFraction
+  const maxDrop = Math.max(minSafeY, topDistance * 1.1)
+  const halfW = Math.max(0, Math.min(widthMm / 2, topDistance / 2 - 60))
+  const cx = topDistance / 2
+
+  const maxLoadAtY = (fy: number) => {
+    let worst = 0
+    for (let i = 0; i <= 8; i++) {
+      const fx = cx - halfW + (2 * halfW * i) / 8
+      const s = solveAtFramePoint(topDistance, fx, fy)
+      worst = Math.max(worst, s.leftLoad, s.rightLoad)
+    }
+    return worst
+  }
+
+  if (maxLoadAtY(minSafeY) <= targetLoad) return Math.ceil(minSafeY)
+  if (maxLoadAtY(maxDrop) > targetLoad) return Math.ceil(maxDrop)
+
+  let lo = minSafeY
+  let hi = maxDrop
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2
+    if (maxLoadAtY(mid) > targetLoad) lo = mid
+    else hi = mid
+  }
+  return Math.ceil(hi)
+}
+
+/** Extra vertical drop below minSafeY (`paper.topOffsetMm`) [mm] that keeps peak belt load across
+ *  the printable top edge at or below targetLoad (0.85) for the given pin spacing. */
+export function optimalTopOffsetMm(
+  paper: PaperConfig,
+  topDistance: number,
+  safeXFraction = 0.2,
+  safeYFraction = 0.25,
+  targetLoad = 0.85,
+): number {
+  const safeWidth = topDistance * (1 - 2 * safeXFraction)
+  const minSafeY = topDistance * safeYFraction
+  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
+  const margin = clamp(paper.marginMm, 0, maxMargin)
+  const drawWidth = Math.max(10, Math.min(paper.widthMm - 2 * margin, safeWidth))
+
+  const drawTopFrameY = optimalDrawTopFrameYMm(topDistance, drawWidth, safeYFraction, targetLoad)
+  const paperTopFrameY = Math.max(minSafeY, drawTopFrameY - margin)
+  return Math.max(0, Math.ceil(paperTopFrameY - minSafeY))
+}
+
+/** Smallest pin distance (rounded to 10 mm) where the full paper fits inside safeWidth, peak belt
+ *  load stays <= 0.85 with optimalTopOffsetMm, bottom-corner load >= 0.36, and max tilt <= 30 deg. */
+export function optimalPinDistance(
+  paper: PaperConfig,
+  safeXFraction = 0.2,
+  safeYFraction = 0.25,
+): number {
+  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
+  const margin = clamp(paper.marginMm, 0, maxMargin)
+  const drawW = Math.max(10, paper.widthMm - 2 * margin)
+  const drawH = Math.max(10, paper.heightMm - 2 * margin)
+  const safeSpan = 1 - 2 * safeXFraction
+  const minD = Math.max(600, Math.ceil(paper.widthMm / safeSpan / 10) * 10)
+  const maxD = Math.max(4000, Math.ceil((paper.widthMm * 4) / 10) * 10)
+
+  for (let d = minD; d <= maxD; d += 10) {
+    const drawTopY = optimalDrawTopFrameYMm(d, drawW, safeYFraction, 0.85)
+    const botY = drawTopY + drawH
+    const corner = solveAtFramePoint(d, d / 2 - drawW / 2, botY)
+    const minLoad = Math.min(corner.leftLoad, corner.rightLoad)
+    const tiltDeg = (Math.abs(corner.gamma) * 180) / Math.PI
+    if (minLoad >= 0.36 && tiltDeg <= 30.0) {
+      return d
+    }
+  }
+  return minD
+}
+
+/** Evaluates belt load, minimum corner tension, max tilt, and optimal pin distance / top drop for a
+ *  paper sheet at the given pin spacing and current `paper.topOffsetMm`. */
+export function evaluatePaperKinematics(
+  paper: PaperConfig,
+  topDistance: number,
+  safeXFraction = 0.2,
+  safeYFraction = 0.25,
+): PaperKinematicsSummary {
+  const safeWidth = topDistance * (1 - 2 * safeXFraction)
+  const layout = computePaperLayout(paper, topDistance, safeWidth, safeXFraction, safeYFraction)
+  const cx = topDistance / 2
+  const halfW = layout.canvasWidth / 2
+  const fyTop = layout.minSafeY + layout.canvasTop
+  const fyBot = fyTop + layout.canvasHeight
+
+  let maxLoad = 0
+  let minLoad = Infinity
+  let maxTiltDeg = 0
+  for (const fy of [fyTop, (fyTop + fyBot) / 2, fyBot]) {
+    for (const fx of [cx - halfW, cx, cx + halfW]) {
+      const s = solveAtFramePoint(topDistance, fx, fy)
+      maxLoad = Math.max(maxLoad, s.leftLoad, s.rightLoad)
+      minLoad = Math.min(minLoad, s.leftLoad, s.rightLoad)
+      maxTiltDeg = Math.max(maxTiltDeg, (Math.abs(s.gamma) * 180) / Math.PI)
+    }
+  }
+
+  return {
+    optimalTopDistance: optimalPinDistance(paper, safeXFraction, safeYFraction),
+    optimalTopOffsetMm: optimalTopOffsetMm(paper, topDistance, safeXFraction, safeYFraction),
+    maxLoad,
+    minLoad,
+    maxTiltDeg,
+    isOptimalZone: layout.fitsSafeWidth && maxLoad <= 0.86 && minLoad >= 0.35 && maxTiltDeg <= 31.0,
+  }
 }

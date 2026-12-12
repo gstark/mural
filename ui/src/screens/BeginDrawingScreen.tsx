@@ -47,7 +47,7 @@ export function BeginDrawingScreen({
 }: Props) {
   const [busy, setBusy] = useState(false)
   const [tracing, setTracing] = useState(state.tracing === true)
-  const [traceMode, setTraceMode] = useState<'frame' | 'marks' | null>(state.tracing ? 'frame' : null)
+  const [traceMode, setTraceMode] = useState<'frame' | 'paper' | 'marks' | null>(state.tracing ? 'frame' : null)
   const [stoppingTrace, setStoppingTrace] = useState(false)
   const [simulating, setSimulating] = useState(false)
   const topDistance = state.topDistance !== undefined && state.topDistance > 0 ? state.topDistance : null
@@ -143,6 +143,28 @@ export function BeginDrawingScreen({
     }
   }
 
+  async function handleTracePaper() {
+    if (!paperLayout) return
+    setTracing(true)
+    setTraceMode('paper')
+    try {
+      const next = await traceFrame({
+        minX: paperLayout.paperCorners.tl.x,
+        minY: paperLayout.paperCorners.tl.y,
+        maxX: paperLayout.paperCorners.br.x,
+        maxY: paperLayout.paperCorners.br.y,
+      })
+      if (!next.tracing && !next.moving) {
+        setTracing(false)
+        setTraceMode(null)
+      }
+    } catch (e) {
+      setTracing(false)
+      setTraceMode(null)
+      void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the paper outline')
+    }
+  }
+
   async function handlePrintRegistrationMarks() {
     if (!paperLayout) return
     setTracing(true)
@@ -218,7 +240,9 @@ export function BeginDrawingScreen({
               ? 'Stopping and going home…'
               : traceMode === 'marks'
                 ? 'Printing paper registration marks (pen down)…'
-                : 'Tracing the drawing frame with the pen up…'}
+                : traceMode === 'paper'
+                  ? 'Tracing the paper outline with the pen up…'
+                  : 'Tracing the drawing frame with the pen up…'}
           </span>
         </div>
       )}
@@ -275,9 +299,20 @@ export function BeginDrawingScreen({
               </p>
             </div>
           )}
-          <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-            {tracing && traceMode !== 'marks' ? 'Tracing frame…' : 'Trace frame (pen up)'}
-          </Button>
+          {paperLayout && !isRegistrationMarks ? (
+            <div className="grid grid-cols-2 gap-2">
+              <Button variant="secondary" onClick={handleTracePaper} disabled={controlsDisabled}>
+                {tracing && traceMode === 'paper' ? 'Tracing paper…' : 'Trace paper (pen up)'}
+              </Button>
+              <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+                {tracing && traceMode === 'frame' ? 'Tracing drawing…' : 'Trace drawing (pen up)'}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+              {tracing && traceMode === 'frame' ? 'Tracing frame…' : 'Trace frame (pen up)'}
+            </Button>
+          )}
           {commands && topDistance && (
             <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
               Preview drawing path
