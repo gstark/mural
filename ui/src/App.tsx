@@ -93,8 +93,14 @@ export default function App() {
   const [quickDrawEntry, setQuickDrawEntry] = useState<LibraryMeta | null>(null)
   // What the person is typing on the distance step, so the wall diagram follows it
   const [draftDistance, setDraftDistance] = useState<number | null>(null)
+  // Surface choice from Step 1 (DrawingSurface) passed into Step 2 (SetTopDistance).
+  const [surfaceMode, setSurfaceMode] = useState<'wall' | 'paper' | null>(null)
+  const [surfaceInitialPhase, setSurfaceInitialPhase] = useState<'choose' | 'paper'>('choose')
   // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
   const [paper, setPaper] = useState<PaperConfig | null>(null)
+  // Tracks the last topDistance whose saved paper we already applied, so the hydration effect
+  // does not clobber a freshly chosen surface/paper.
+  const hydratedDistanceRef = useRef<number | null>(null)
   // True when the uploaded commands are standalone paper registration marks (not a saved drawing).
   const [isRegistrationMarks, setIsRegistrationMarks] = useState(false)
   // Drawing pen tip size / spec the current uploaded/selected job was rendered for.
@@ -127,14 +133,18 @@ export default function App() {
     const entry = entryPhase(flowPhase(backendState), backendState.drawing)
     // While Mural draws, no other screen of the step can do anything.
     if (backendState.drawing) return entry
-    // The surface step is a page-only screen: the board is already at the belts step.
-    if (requested === 'DrawingSurface' && entry === 'RetractBelts') return requested
+    // Surface and Distance both run while the board is at SetTopDistance.
+    if (requested === 'SetTopDistance' && entry === 'DrawingSurface') {
+      return hasInputFor(requested) ? requested : entry
+    }
     if (!requested || stepOf(requested) !== stepOf(entry) || !hasInputFor(requested)) return entry
     return requested
   }
 
   function hasInputFor(phase: UiPhase): boolean {
     switch (phase) {
+      case 'SetTopDistance':
+        return surfaceMode !== null
       case 'ChooseRenderer':
         return inputType !== null
       case 'DrawingPreview':
@@ -187,7 +197,8 @@ export default function App() {
   // Load the saved paper configuration for the current wall whenever topDistance changes.
   const activeTopDistance = backendState?.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null
   useEffect(() => {
-    if (activeTopDistance === null) return
+    if (activeTopDistance === null || hydratedDistanceRef.current === activeTopDistance) return
+    hydratedDistanceRef.current = activeTopDistance
     let cancelled = false
     loadPlaces()
       .then((places) => {
@@ -394,29 +405,53 @@ export default function App() {
     setActivePenSpec(null)
   }
 
-  // The distance is set, and the board goes to the belts step. The page shows the surface step first.
+  // The distance is set, and the board moves to Belts (or Drawing in local mock mode).
   function handleDistanceSet(s: BackendState, chosenPlace?: Place) {
     if (chosenPlace) {
       setPaper(chosenPlace.paper ?? null)
     }
-    handleStateUpdate(s)
-    if (flowPhase(s) === 'RetractBelts') setUiPhase('DrawingSurface')
+    if (s.topDistance && s.topDistance > 0) {
+      hydratedDistanceRef.current = s.topDistance
+    }
+    if (isMockMode()) {
+      void doneWithPhase().then(handleStateUpdate)
+    } else {
+      handleStateUpdate(s)
+    }
   }
 
-  // Going back to Distance or Belts makes the board forget its homing, so ask first.
+  // Going back to Surface, Distance, or Belts makes the board forget its homing, so ask first.
   async function handleGoBack(target: StepKey) {
-    // Only the belts step goes back to the surface step, and the board stays where it is.
-    if (target === 'surface') {
+    // Surface and Distance share the board's SetTopDistance phase. Going back from Distance to
+    // Surface needs no board command.
+    if (target === 'surface' && backendState && flowPhase(backendState) === 'SetTopDistance') {
+      setSurfaceInitialPhase('choose')
       setUiPhase('DrawingSurface')
       return
     }
-    if (!isMockMode() && (target === 'distance' || target === 'belts') && backendState?.homed) {
-      const what = target === 'distance' ? 'Go back to Distance?' : 'Go back to Belts?'
+    if (!isMockMode() && (target === 'surface' || target === 'distance' || target === 'belts') && backendState?.homed) {
+      const what =
+        target === 'surface'
+          ? 'Go back to Surface?'
+          : target === 'distance'
+            ? 'Go back to Distance?'
+            : 'Go back to Belts?'
       if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
     }
     try {
       startNew()
-      handleStateUpdate(await goBack(target))
+      if (target === 'surface') {
+        setSurfaceInitialPhase('choose')
+        handleStateUpdate(await goBack('distance'))
+      } else if (target === 'distance') {
+        setSurfaceMode(paper ? 'paper' : 'wall')
+        const next = await goBack('distance')
+        stateVersion.current++
+        setBackendState(next)
+        setUiPhase('SetTopDistance')
+      } else {
+        handleStateUpdate(await goBack(target))
+      }
     } catch (e) {
       void showErrorAlert(e instanceof Error ? e.message : 'Could not go back')
     }
@@ -655,30 +690,41 @@ export default function App() {
         />
       )
       break
-    case 'SetTopDistance':
-      currentScreen = (
-        <SetTopDistanceScreen
-          savedTopDistance={backendState?.savedTopDistance}
-          onDistanceChange={setDraftDistance}
-          onDone={handleDistanceSet}
-        />
-      )
-      break
     case 'DrawingSurface':
       currentScreen = (
         <DrawingSurfaceScreen
+          key={surfaceInitialPhase}
           paper={paper}
-          onPaperChange={handlePaperChange}
-          topDistance={activeTopDistance}
+          initialPhase={surfaceInitialPhase}
+          onChooseWall={() => {
+            setSurfaceMode('wall')
+            setPaper(null)
+            setDraftDistance(null)
+            setUiPhase('SetTopDistance')
+          }}
+          onChoosePaper={(chosenPaper) => {
+            setSurfaceMode('paper')
+            setPaper(chosenPaper)
+            setDraftDistance(null)
+            setUiPhase('SetTopDistance')
+          }}
+        />
+      )
+      break
+    case 'SetTopDistance':
+      currentScreen = (
+        <SetTopDistanceScreen
+          surfaceMode={surfaceMode ?? (paper ? 'paper' : 'wall')}
+          paper={paper}
+          savedTopDistance={backendState?.savedTopDistance}
           safeXFraction={backendState?.safeXFraction}
           safeYFraction={backendState?.safeYFraction}
-          onDone={() => {
-            if (isMockMode()) {
-              void doneWithPhase().then(handleStateUpdate)
-            } else {
-              setUiPhase('RetractBelts')
-            }
+          onDistanceChange={setDraftDistance}
+          onBack={() => {
+            setSurfaceInitialPhase(surfaceMode === 'paper' ? 'paper' : 'choose')
+            setUiPhase('DrawingSurface')
           }}
+          onDone={handleDistanceSet}
         />
       )
       break
@@ -834,7 +880,7 @@ export default function App() {
   const step = stepOf(uiPhase)
   const boardDistance =
     backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
-  const distance = step === 'distance' ? (draftDistance ?? boardDistance) : boardDistance
+  const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
 
   return (
     <div className="min-h-screen bg-wall">

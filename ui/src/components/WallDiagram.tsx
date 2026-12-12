@@ -70,7 +70,7 @@ export function WallDiagram({ step, distance }: Props) {
   const areaLeft = leftX + (rightX - leftX) * 0.2
   const areaRight = rightX - (rightX - leftX) * 0.2
   const showArea = step === 'drawing' || step === 'pen' || step === 'draw'
-  const placed = step !== 'distance'
+  const placed = step !== 'surface' && step !== 'distance'
   const penDown = step === 'pen' || step === 'draw'
 
   const label =

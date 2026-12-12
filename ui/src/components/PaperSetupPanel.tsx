@@ -29,6 +29,12 @@ interface Props {
   topDistance: number | null
   safeXFraction?: number
   safeYFraction?: number
+  /** Hide the top Full wall / Paper toggle when the parent screen already chose Paper mode */
+  hideModeToggle?: boolean
+  /** Hide the Portrait / Landscape toggle when the parent screen provides orientation action buttons */
+  hideOrientationToggle?: boolean
+  /** Notify parent when the measurement unit changes */
+  onUnitChange?: (unit: PaperUnit) => void
 }
 
 function DimBadge({
@@ -494,6 +500,9 @@ export function PaperSetupPanel({
   topDistance,
   safeXFraction = 0.2,
   safeYFraction = 0.25,
+  hideModeToggle = false,
+  hideOrientationToggle = false,
+  onUnitChange,
 }: Props) {
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
   const [dropEdited, setDropEdited] = useState(false)
@@ -501,6 +510,7 @@ export function PaperSetupPanel({
   function handleUnitChange(next: PaperUnit) {
     setUnit(next)
     savePaperUnit(next)
+    onUnitChange?.(next)
   }
 
   const safeWidth = topDistance && topDistance > 0 ? topDistance * (1 - 2 * safeXFraction) : null
@@ -568,33 +578,35 @@ export function PaperSetupPanel({
     : 150
 
   return (
-    <div className="space-y-3 pt-2 border-t border-line">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sm font-medium text-ink">Drawing surface</span>
-        <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => onChange(null)}
-            className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
-              paper === null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Full wall
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setDropEdited(false)
-              onChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
-            }}
-            className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
-              paper !== null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-            }`}
-          >
-            Paper
-          </button>
+    <div className={hideModeToggle ? 'space-y-3' : 'space-y-3 pt-2 border-t border-line'}>
+      {!hideModeToggle && (
+        <div className="flex items-center justify-between gap-2">
+          <span className="text-sm font-medium text-ink">Drawing surface</span>
+          <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => onChange(null)}
+              className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
+                paper === null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+              }`}
+            >
+              Full wall
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setDropEdited(false)
+                onChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
+              }}
+              className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
+                paper !== null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+              }`}
+            >
+              Paper
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {paper !== null && (
         <div className="space-y-3">
@@ -621,8 +633,8 @@ export function PaperSetupPanel({
             </div>
           </div>
 
-          <div className="grid grid-cols-[1fr_auto] gap-2 items-end">
-            <label className="space-y-1">
+          <div className={hideOrientationToggle ? '' : 'grid grid-cols-[1fr_auto] gap-2 items-end'}>
+            <label className="block space-y-1">
               <span className="text-xs text-muted">Paper size</span>
               <select
                 value={paper.presetId ?? 'custom'}
@@ -637,68 +649,101 @@ export function PaperSetupPanel({
                 <option value="custom">Custom size</option>
               </select>
             </label>
-            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs h-[38px] items-center">
-              <button
-                type="button"
-                onClick={() => setOrientation(false)}
-                className={`px-2.5 py-1.5 rounded-control font-medium ${
-                  !isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                }`}
-              >
-                Portrait
-              </button>
-              <button
-                type="button"
-                onClick={() => setOrientation(true)}
-                className={`px-2.5 py-1.5 rounded-control font-medium ${
-                  isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                }`}
-              >
-                Landscape
-              </button>
+            {!hideOrientationToggle && (
+              <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs h-[38px] items-center">
+                <button
+                  type="button"
+                  onClick={() => setOrientation(false)}
+                  className={`px-2.5 py-1.5 rounded-control font-medium ${
+                    !isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  Portrait
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setOrientation(true)}
+                  className={`px-2.5 py-1.5 rounded-control font-medium ${
+                    isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  }`}
+                >
+                  Landscape
+                </button>
+              </div>
+            )}
+          </div>
+
+          {topDistance && topDistance > 0 ? (
+            <>
+              <div className="grid grid-cols-2 gap-2">
+                <DimensionInput
+                  label="Width"
+                  valueMm={paper.widthMm}
+                  unit={unit}
+                  minMm={50}
+                  maxMm={5000}
+                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
+                />
+                <DimensionInput
+                  label="Height"
+                  valueMm={paper.heightMm}
+                  unit={unit}
+                  minMm={50}
+                  maxMm={5000}
+                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <DimensionInput
+                  label="Border margin"
+                  valueMm={paper.marginMm}
+                  unit={unit}
+                  minMm={0}
+                  maxMm={maxMarginMm}
+                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, marginMm: mm }))}
+                />
+                <DimensionInput
+                  label="Extra drop from top"
+                  valueMm={paper.topOffsetMm}
+                  unit={unit}
+                  minMm={0}
+                  maxMm={2000}
+                  onChangeMm={(mm) => {
+                    setDropEdited(true)
+                    onChange({ ...paper, topOffsetMm: mm })
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="grid grid-cols-3 gap-2 items-end">
+              <DimensionInput
+                label="Width"
+                valueMm={paper.widthMm}
+                unit={unit}
+                minMm={50}
+                maxMm={5000}
+                onChangeMm={(mm) => onChange({ ...paper, widthMm: mm, presetId: 'custom' })}
+              />
+              <DimensionInput
+                label="Height"
+                valueMm={paper.heightMm}
+                unit={unit}
+                minMm={50}
+                maxMm={5000}
+                onChangeMm={(mm) => onChange({ ...paper, heightMm: mm, presetId: 'custom' })}
+              />
+              <DimensionInput
+                label="Margin"
+                valueMm={paper.marginMm}
+                unit={unit}
+                minMm={0}
+                maxMm={maxMarginMm}
+                onChangeMm={(mm) => onChange({ ...paper, marginMm: mm })}
+              />
             </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <DimensionInput
-              label="Width"
-              valueMm={paper.widthMm}
-              unit={unit}
-              minMm={50}
-              maxMm={5000}
-              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
-            />
-            <DimensionInput
-              label="Height"
-              valueMm={paper.heightMm}
-              unit={unit}
-              minMm={50}
-              maxMm={5000}
-              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
-            />
-          </div>
-
-          <div className="grid grid-cols-2 gap-2">
-            <DimensionInput
-              label="Border margin"
-              valueMm={paper.marginMm}
-              unit={unit}
-              minMm={0}
-              maxMm={maxMarginMm}
-              onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, marginMm: mm }))}
-            />
-            <DimensionInput
-              label="Extra drop from top"
-              valueMm={paper.topOffsetMm}
-              unit={unit}
-              minMm={0}
-              maxMm={2000}
-              onChangeMm={(mm) => {
-                setDropEdited(true)
-                onChange({ ...paper, topOffsetMm: mm })
-              }}
-            />
-          </div>
+          )}
 
           {kinematics && Math.abs(paper.topOffsetMm - kinematics.optimalTopOffsetMm) >= 2 && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">

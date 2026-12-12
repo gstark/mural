@@ -2,8 +2,8 @@ import type { Phase, UiPhase } from './types'
 
 // One route per screen. The board's phase decides which step the UI may show.
 export const ROUTES: Record<Exclude<UiPhase, 'loading'>, string> = {
-  SetTopDistance: '/distance',
   DrawingSurface: '/surface',
+  SetTopDistance: '/distance',
   RetractBelts: '/belts',
   ExtendToHome: '/home',
   InputSelect: '/drawing',
@@ -19,11 +19,11 @@ export const ROUTES: Record<Exclude<UiPhase, 'loading'>, string> = {
   DrawingBegan: '/draw/started',
 }
 
-export type StepKey = 'distance' | 'surface' | 'belts' | 'home' | 'drawing' | 'pen' | 'draw'
+export type StepKey = 'surface' | 'distance' | 'belts' | 'home' | 'drawing' | 'pen' | 'draw'
 
 export const STEPS: { key: StepKey; name: string }[] = [
-  { key: 'distance', name: 'Distance' },
   { key: 'surface', name: 'Surface' },
+  { key: 'distance', name: 'Distance' },
   { key: 'belts', name: 'Belts' },
   { key: 'home', name: 'Home' },
   { key: 'drawing', name: 'Drawing' },
@@ -33,10 +33,10 @@ export const STEPS: { key: StepKey; name: string }[] = [
 
 export function stepOf(phase: UiPhase): StepKey | null {
   switch (phase) {
-    case 'SetTopDistance':
-      return 'distance'
     case 'DrawingSurface':
       return 'surface'
+    case 'SetTopDistance':
+      return 'distance'
     case 'RetractBelts':
       return 'belts'
     case 'ExtendToHome':
@@ -53,10 +53,12 @@ export function stepOf(phase: UiPhase): StepKey | null {
   }
 }
 
-/** The screen the board's phase starts on. SvgSelect is the board's "pick a drawing" phase.
+/** The screen the board's phase starts on. SetTopDistance starts with the Surface choice;
+ *  SvgSelect is the board's "pick a drawing" phase.
  *  drawing: a drawing runs, so the step starts on the status screen. */
 export function entryPhase(phase: Phase, drawing = false): UiPhase {
   if (phase === 'BeginDrawing' && drawing) return 'DrawingBegan'
+  if (phase === 'SetTopDistance') return 'DrawingSurface'
   return phase === 'SvgSelect' ? 'InputSelect' : phase
 }
 
