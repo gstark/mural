@@ -94,8 +94,23 @@ void test_parse_command_lines() {
     TEST_ASSERT_DOUBLE_WITHIN(1e-9, 123.4, move.x);
     TEST_ASSERT_DOUBLE_WITHIN(1e-9, 567.8, move.y);
 
+    const ParsedCommand curve = parseCommandLine("c 10.5 20.2 30.8 40.1 50.0 60.5\r");
+    TEST_ASSERT_EQUAL_INT(ParsedCommand::Curve, curve.type);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 10.5, curve.cx1);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 20.2, curve.cy1);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 30.8, curve.cx2);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 40.1, curve.cy2);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 50.0, curve.x);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 60.5, curve.y);
+
     assertCommandThrows("p2");
     assertCommandThrows("p");
+    assertCommandThrows("c");
+    assertCommandThrows("c 1 2 3 4 5");
+    assertCommandThrows("c 1 2 3 4 5 6 7");
+    assertCommandThrows("c 1 2 NaN 4 5 6");
+    assertCommandThrows("c 1 2 3 4 5 inf");
+    assertCommandThrows("c1 2 3 4 5 6");
     assertCommandThrows("123.4");
     assertCommandThrows("abc 10");
     assertCommandThrows("10 xyz");

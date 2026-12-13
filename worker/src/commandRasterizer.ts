@@ -16,6 +16,7 @@ import {
     linearToSrgb,
     parseBgLinearRgb,
 } from './penModel';
+import { flattenCubicAdaptive, parseCurveCommand } from './curveFit';
 
 export interface ParsedCommandStrokes {
     /** Number of pen-down line segments */
@@ -81,16 +82,17 @@ export interface PreviewRenderResult {
  * Parses Mural command strings into compact typed segment & dwell arrays.
  */
 export function parseCommandStrokes(commands: string[]): ParsedCommandStrokes {
-    const cap = Math.max(16, commands.length);
-    const sx0 = new Float32Array(cap);
-    const sy0 = new Float32Array(cap);
-    const sx1 = new Float32Array(cap);
-    const sy1 = new Float32Array(cap);
-    const sStart = new Uint8Array(cap);
+    let segCap = Math.max(16, commands.length);
+    let sx0 = new Float32Array(segCap);
+    let sy0 = new Float32Array(segCap);
+    let sx1 = new Float32Array(segCap);
+    let sy1 = new Float32Array(segCap);
+    let sStart = new Uint8Array(segCap);
 
-    const dxArr = new Float32Array(cap);
-    const dyArr = new Float32Array(cap);
-    const dwArr = new Float32Array(cap);
+    let dwellCap = Math.max(16, commands.length);
+    let dxArr = new Float32Array(dwellCap);
+    let dyArr = new Float32Array(dwellCap);
+    let dwArr = new Float32Array(dwellCap);
 
     let segCount = 0;
     let dwellCount = 0;
@@ -104,12 +106,76 @@ export function parseCommandStrokes(commands: string[]): ParsedCommandStrokes {
     let prevUy = 0;
     let hasPrevDir = false;
 
+    const ensureSegCap = (need: number) => {
+        if (need <= segCap) return;
+        let nextCap = segCap;
+        while (nextCap < need) nextCap *= 2;
+        const growF32 = (src: Float32Array) => {
+            const dst = new Float32Array(nextCap);
+            dst.set(src);
+            return dst;
+        };
+        const nextStart = new Uint8Array(nextCap);
+        nextStart.set(sStart);
+        sx0 = growF32(sx0);
+        sy0 = growF32(sy0);
+        sx1 = growF32(sx1);
+        sy1 = growF32(sy1);
+        sStart = nextStart;
+        segCap = nextCap;
+    };
+
     const pushDwell = (x: number, y: number, weight: number) => {
-        if (weight <= 0.02 || dwellCount >= cap) return;
+        if (weight <= 0.02) return;
+        if (dwellCount >= dwellCap) {
+            const nextCap = dwellCap * 2;
+            const growF32 = (src: Float32Array) => {
+                const dst = new Float32Array(nextCap);
+                dst.set(src);
+                return dst;
+            };
+            dxArr = growF32(dxArr);
+            dyArr = growF32(dyArr);
+            dwArr = growF32(dwArr);
+            dwellCap = nextCap;
+        }
         dxArr[dwellCount] = x;
         dyArr[dwellCount] = y;
         dwArr[dwellCount] = weight;
         dwellCount++;
+    };
+
+    const pushLineTo = (x: number, y: number) => {
+        if (penDown && hasPos) {
+            const vx = x - curX;
+            const vy = y - curY;
+            const len = Math.hypot(vx, vy);
+            if (len > 1e-4) {
+                const ux = vx / len;
+                const uy = vy / len;
+                if (hasPrevDir) {
+                    const cosTurn = Math.max(-1, Math.min(1, prevUx * ux + prevUy * uy));
+                    if (cosTurn < 0.35) {
+                        const turnWeight = Math.pow((1 - cosTurn) * 0.5, 1.4) * 0.85;
+                        pushDwell(curX, curY, turnWeight);
+                    }
+                }
+                ensureSegCap(segCount + 1);
+                sx0[segCount] = curX;
+                sy0[segCount] = curY;
+                sx1[segCount] = x;
+                sy1[segCount] = y;
+                sStart[segCount] = polylineStarted ? 0 : 1;
+                segCount++;
+                polylineStarted = true;
+                prevUx = ux;
+                prevUy = uy;
+                hasPrevDir = true;
+            }
+        }
+        curX = x;
+        curY = y;
+        hasPos = true;
     };
 
     for (let i = 0; i < commands.length; i++) {
@@ -133,41 +199,27 @@ export function parseCommandStrokes(commands: string[]): ParsedCommandStrokes {
             }
             continue;
         }
+        if (c === 99) { // 'c'
+            const curve = parseCurveCommand(line);
+            if (!curve) continue;
+            if (penDown && hasPos) {
+                const pts = flattenCubicAdaptive({ x: curX, y: curY }, curve.c1, curve.c2, curve.end, 0.12);
+                for (let k = 0; k < pts.length; k++) {
+                    pushLineTo(pts[k].x, pts[k].y);
+                }
+            } else {
+                curX = curve.end.x;
+                curY = curve.end.y;
+                hasPos = true;
+            }
+            continue;
+        }
         const space = line.indexOf(' ');
         if (space < 0) continue;
         const x = parseFloat(line.slice(0, space));
         const y = parseFloat(line.slice(space + 1));
         if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
-
-        if (penDown && hasPos) {
-            const vx = x - curX;
-            const vy = y - curY;
-            const len = Math.hypot(vx, vy);
-            if (len > 1e-4) {
-                const ux = vx / len;
-                const uy = vy / len;
-                if (hasPrevDir) {
-                    const cosTurn = Math.max(-1, Math.min(1, prevUx * ux + prevUy * uy));
-                    if (cosTurn < 0.35) {
-                        const turnWeight = Math.pow((1 - cosTurn) * 0.5, 1.4) * 0.85;
-                        pushDwell(curX, curY, turnWeight);
-                    }
-                }
-                sx0[segCount] = curX;
-                sy0[segCount] = curY;
-                sx1[segCount] = x;
-                sy1[segCount] = y;
-                sStart[segCount] = polylineStarted ? 0 : 1;
-                segCount++;
-                polylineStarted = true;
-                prevUx = ux;
-                prevUy = uy;
-                hasPrevDir = true;
-            }
-        }
-        curX = x;
-        curY = y;
-        hasPos = true;
+        pushLineTo(x, y);
     }
 
     return {

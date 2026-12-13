@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { HOME_Y, PULLEY_AXIS_DISTANCE, tangentPoints } from '../simulation/kinematics'
-import { buildTimeline, MOVE, poseAt, type Pose, type Timeline } from '../simulation/timeline'
+import { buildTimeline, CURVE, MOVE, poseAt, type Pose, type Timeline } from '../simulation/timeline'
+import { subCubic } from '../simulation/cubicCurve'
 import { formatDuration } from '../hooks/useDrawingTime'
 
 interface Props {
@@ -369,7 +370,7 @@ function useTimelineStrip(ref: React.RefObject<HTMLCanvasElement>, timeline: Tim
       const cover = new Float32Array(w)
       const scale = w / timeline.total
       for (let i = 0; i < timeline.count; i++) {
-        if (timeline.kind[i] !== MOVE || !timeline.down[i]) continue
+        if ((timeline.kind[i] !== MOVE && timeline.kind[i] !== CURVE) || !timeline.down[i]) continue
         let a = timeline.start[i] * scale
         const b = timeline.start[i + 1] * scale
         while (a < b) {
@@ -806,18 +807,34 @@ function updateInk(layer: Ink, tl: Timeline, pose: Pose, penWidthMm: number, col
   let lastX = NaN
   let lastY = NaN
   for (let i = layer.index; i <= pose.index; i++) {
-    if (tl.kind[i] !== MOVE || !tl.down[i]) continue
+    const k = tl.kind[i]
+    if ((k !== MOVE && k !== CURVE) || !tl.down[i]) continue
     const a = i === layer.index ? layer.fraction : 0
     const b = i === pose.index ? pose.fraction : 1
     if (b <= a) continue
-    const dx = tl.x1[i] - tl.x0[i]
-    const dy = tl.y1[i] - tl.y0[i]
-    const sx = tl.x0[i] + dx * a
-    const sy = tl.y0[i] + dy * a
-    if (sx !== lastX || sy !== lastY) ctx.moveTo(sx, sy)
-    lastX = tl.x0[i] + dx * b
-    lastY = tl.y0[i] + dy * b
-    ctx.lineTo(lastX, lastY)
+    if (k === CURVE) {
+      const [s0, s1, s2, s3] = subCubic(
+        { x: tl.x0[i], y: tl.y0[i] },
+        { x: tl.cx1[i], y: tl.cy1[i] },
+        { x: tl.cx2[i], y: tl.cy2[i] },
+        { x: tl.x1[i], y: tl.y1[i] },
+        a,
+        b,
+      )
+      if (s0.x !== lastX || s0.y !== lastY) ctx.moveTo(s0.x, s0.y)
+      ctx.bezierCurveTo(s1.x, s1.y, s2.x, s2.y, s3.x, s3.y)
+      lastX = s3.x
+      lastY = s3.y
+    } else {
+      const dx = tl.x1[i] - tl.x0[i]
+      const dy = tl.y1[i] - tl.y0[i]
+      const sx = tl.x0[i] + dx * a
+      const sy = tl.y0[i] + dy * a
+      if (sx !== lastX || sy !== lastY) ctx.moveTo(sx, sy)
+      lastX = tl.x0[i] + dx * b
+      lastY = tl.y0[i] + dy * b
+      ctx.lineTo(lastX, lastY)
+    }
     any = true
   }
   if (any) ctx.stroke()

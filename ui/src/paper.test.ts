@@ -320,3 +320,47 @@ describe('paper kinematics optimization', () => {
     expect(optimized.isOptimalZone).toBe(true)
   })
 })
+
+describe('applyPaperCanvasToCommands with cubic Bezier commands', () => {
+  it('translates interior cubic curves natively and clips boundary-crossing curves', () => {
+    const paper: PaperConfig = { widthMm: 200, heightMm: 200, marginMm: 10, topOffsetMm: 50 }
+    const layout = computePaperLayout(paper, 1000, 600, 0.2, 0.25)
+    // Interior curve stays as native 'c ...' shifted by (canvasLeft, canvasTop).
+    const interior = [
+      'd50',
+      'h180',
+      'p0',
+      '10 10',
+      'p1',
+      'c 20 5 40 5 50 10',
+      'p0',
+    ].join('\n')
+    const out = applyPaperCanvasToCommands(interior, layout).split('\n')
+    const curveLine = out.find((l) => l.startsWith('c '))
+    expect(curveLine).toBeDefined()
+    const nums = curveLine!.slice(2).split(' ').map(Number)
+    expect(nums[0]).toBeCloseTo(20 + layout.canvasLeft, 1)
+    expect(nums[1]).toBeCloseTo(5 + layout.canvasTop, 1)
+    expect(nums[4]).toBeCloseTo(50 + layout.canvasLeft, 1)
+    expect(nums[5]).toBeCloseTo(10 + layout.canvasTop, 1)
+
+    // Curve extending past canvasWidth gets flattened and clipped to the printable box.
+    const clipped = [
+      'd100',
+      'h180',
+      'p0',
+      '160 50',
+      'p1',
+      'c 190 40 210 60 220 50',
+      'p0',
+    ].join('\n')
+    const outClipped = applyPaperCanvasToCommands(clipped, layout).split('\n')
+    expect(outClipped.some((l) => l.startsWith('c '))).toBe(false)
+    const coordLines = outClipped.slice(2).filter((l) => l !== 'p0' && l !== 'p1')
+    expect(coordLines.length).toBeGreaterThan(2)
+    for (const l of coordLines) {
+      const [x] = l.split(' ').map(Number)
+      expect(x).toBeLessThanOrEqual(layout.canvasLeft + layout.canvasWidth + 0.15)
+    }
+  })
+})

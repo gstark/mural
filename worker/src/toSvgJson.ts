@@ -1,5 +1,6 @@
 import paper from 'paper';
 import {updateStatusFn} from './types';
+import {flattenCubicAdaptive, parseCurveCommand} from './curveFit';
 
 /** The last step of each renderer: the drawing as Paper.js JSON, for the preview of the page. */
 export const RESULT_STEP = "Rendering result";
@@ -65,8 +66,17 @@ export function renderCommandsToSvgJson(commands: string[], width: number, heigh
             } else if (secondChar === '0') {
                 handlePenChange(true);
             }
-        }
-        else {
+        } else if (firstChar === 'c') {
+            const curve = parseCurveCommand(command);
+            if (curve) {
+                const p0 = pathPoints.length > 0
+                    ? { x: pathPoints[pathPoints.length - 1].x, y: pathPoints[pathPoints.length - 1].y }
+                    : curve.end;
+                for (const pt of flattenCubicAdaptive(p0, curve.c1, curve.c2, curve.end, 0.15)) {
+                    pathPoints.push(new paper.Point(pt.x, pt.y));
+                }
+            }
+        } else {
             const coords = command.split(' ');
             const x = parseFloat(coords[0]);
             const y = parseFloat(coords[1]);

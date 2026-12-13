@@ -79,6 +79,32 @@ ParsedCommand parseCommandLine(const char *line) {
         return cmd;
     }
 
+    if (line[0] == 'c' && line[1] == ' ') {
+        double vals[6];
+        const char *p = line + 2;
+        for (int i = 0; i < 6; i++) {
+            const char *after = nullptr;
+            if (i < 5) {
+                if (!parseStrictDouble(p, vals[i], &after) || !std::isfinite(vals[i]) || *after != ' ') {
+                    throw std::invalid_argument("bad command");
+                }
+                p = after + 1;
+            } else {
+                if (!parseStrictDouble(p, vals[i]) || !std::isfinite(vals[i])) {
+                    throw std::invalid_argument("bad command");
+                }
+            }
+        }
+        cmd.type = ParsedCommand::Curve;
+        cmd.cx1 = vals[0];
+        cmd.cy1 = vals[1];
+        cmd.cx2 = vals[2];
+        cmd.cy2 = vals[3];
+        cmd.x = vals[4];
+        cmd.y = vals[5];
+        return cmd;
+    }
+
     const char *space = std::strchr(line, ' ');
     if (space == nullptr) {
         throw std::invalid_argument("bad command");

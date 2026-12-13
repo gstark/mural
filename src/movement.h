@@ -74,6 +74,27 @@ private:
     MotionProfile::Ramp ramp;
     float rampStart = 0;
     float rampEnd = 0;
+
+    using Lengths = MuralKinematics::BeltLengths;
+
+    // One pre-computed next sub-segment so runSteppers() can hand off immediately at
+    // distanceToGo() == 0 without pausing the motors while kinematics solves.
+    struct PreparedSegment {
+        bool valid = false;
+        double x = 0.0;
+        double y = 0.0;
+        Lengths lengths;
+        MotionProfile::Ramp ramp;
+        float rampStart = 0.0f;
+        float rampEnd = 0.0f;
+    };
+    PreparedSegment prepared;
+    bool stepFiredSincePrepare = false;
+    bool preparedCommitted = false;
+
+    void validateTarget(double x, double y) const;
+    float applyTravel(double x, double y, const Lengths &lengths, float leadSpeed);
+    void commitPreparedTravel();
     float startTravel(double x, double y, float leadSpeed);
     void setTravelSpeed(float leadSpeed);
     void updateRampSpeed();
@@ -86,8 +107,6 @@ private:
 #endif
     Display *display;
     void setOrigin();
-
-    using Lengths = MuralKinematics::BeltLengths;
 
     Lengths getBeltLengths(double x, double y);
 
@@ -167,6 +186,17 @@ public:
     // A straight move that is part of a line with this ramp. The move goes from rampStart to
     // rampEnd steps along the line, and the speed follows the ramp at each step.
     void beginLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd);
+    // Pre-computes belt lengths for the next sub-segment while the current sub-segment is still
+    // stepping. runSteppers() commits it immediately when the current sub-segment finishes.
+    void prepareLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd);
+    bool hasPreparedTravel() const;
+    // Returns true once when runSteppers() committed a prepared segment.
+    bool consumePreparedCommit();
+    // True right after a step has been emitted and while enough steps remain to prepare safely.
+    bool canPrepareNextSegment() const;
+    void clearPreparedTravel();
+    // Current planned target coordinates (available even while moving).
+    Point getTargetCoordinates() const { return Point(X, Y); }
     // The larger of the two belt loads at (x, y). See Kinematics::getMaxBeltLoad.
     double getMaxBeltLoad(double x, double y) const { return kinematics.getMaxBeltLoad(x, y); }
     // The load speed limit for the next moves. The caller must pass a valid limit.

@@ -70,6 +70,10 @@ struct LoadRamp {
     // The limits of a line at this load. speed is the speed of the drawing, base holds its ramp
     // limits, and net is the net fraction of the line. The result is never below base.
     LineLimits limitsAt(double load, double speed, const RampLimits &base, double net) const;
+    // The limits of a smooth cubic Bezier curve at this load. Keeps the gentle base ramp limits
+    // (startSpeed / acceleration) so there are no sharp impulses, while letting light-load curves
+    // cruise up to `speed` (interpolating down to heavySpeed at heavyLoad).
+    LineLimits curveLimitsAt(double load, double speed, const RampLimits &base) const;
 };
 
 // The part of the speed of a line that is net motion, from 0 to 1. (px, py), (dx, dy) and (nx, ny)

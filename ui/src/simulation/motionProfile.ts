@@ -118,10 +118,70 @@ export function planPen(p: Planner) {
   p.lastY = 0
 }
 
-/** One line, the way Runner::getNextTask plans it. Returns its seconds.
- *  (dx, dy) is the line [mm], `load` the larger belt load at its end, and `leadRatio` the steps of
- *  the leading motor for each step of path. `cap` is the lowest load speed limit on the line.
- *  `next` is the next line when the next command is a move. */
+/** LoadRamp::curveLimitsAt: gentle base ramp with full speed at light load down to heavySpeed at heavy load. */
+export function curveLimitsAt(load: number, speed: number): LineLimits {
+  const r = LOAD_RAMP
+  let light = (r.heavyLoad - load) / (r.heavyLoad - r.lightLoad)
+  if (!(light > 0)) light = 0
+  if (light > 1) light = 1
+  const heavyTop = Math.min(speed, r.heavySpeed)
+  return {
+    maxSpeed: heavyTop + light * (speed - heavyTop),
+    startSpeed: START_SPEED,
+    acceleration: ACCELERATION,
+  }
+}
+
+/** Exact 16-span curvature-limited profile duration [seconds], matching CubicCurve::Profile. */
+export function curveProfileSeconds(
+  arcS: Float32Array,
+  kappa: Float32Array,
+  stepsPerMm: number,
+  entrySpeed: number,
+  exitSpeed: number,
+  limits: LineLimits,
+): number {
+  const samples = arcS.length - 1
+  if (samples <= 0 || !(arcS[samples] > 0)) return 0
+  const top = limits.maxSpeed
+  const lowest = Math.min(limits.startSpeed, top)
+  const twoA = 2 * limits.acceleration
+  const v = new Float64Array(samples + 1)
+
+  for (let i = 0; i <= samples; i++) {
+    const k = kappa[i]
+    const cap = k > 1e-9 ? Math.sqrt((limits.acceleration * stepsPerMm) / k) : top
+    v[i] = Math.max(lowest, Math.min(top, cap))
+  }
+  v[0] = Math.max(lowest, Math.min(v[0], entrySpeed, top))
+  v[samples] = Math.max(lowest, Math.min(v[samples], exitSpeed, top))
+
+  for (let i = 1; i <= samples; i++) {
+    const dsSteps = Math.max(0, (arcS[i] - arcS[i - 1]) * stepsPerMm)
+    const reach = Math.sqrt(v[i - 1] * v[i - 1] + twoA * dsSteps)
+    if (reach < v[i]) v[i] = reach
+  }
+  for (let i = samples - 1; i >= 0; i--) {
+    const dsSteps = Math.max(0, (arcS[i + 1] - arcS[i]) * stepsPerMm)
+    const reach = Math.sqrt(v[i + 1] * v[i + 1] + twoA * dsSteps)
+    if (reach < v[i]) v[i] = reach
+  }
+
+  let sec = 0
+  for (let i = 0; i < samples; i++) {
+    const dsSteps = Math.max(0, (arcS[i + 1] - arcS[i]) * stepsPerMm)
+    if (dsSteps <= 0) continue
+    const avgV = 0.5 * (v[i] + v[i + 1])
+    sec += dsSteps / Math.max(lowest, avgV)
+  }
+  return sec
+}
+
+/** One line or curve, the way Runner::getNextTask plans it. Returns its seconds.
+ *  (dx, dy) is the outgoing direction [mm] (line vector for MOVE, scaled end tangent for CURVE),
+ *  `load` the larger belt load, and `leadRatio` the steps of the leading motor per step of path.
+ *  `cap` is the lowest load speed limit on the move. `next` is the next motion command
+ *  (with its incoming tangent). */
 export function planLine(
   p: Planner,
   speed: number,
@@ -131,15 +191,20 @@ export function planLine(
   load: number,
   leadRatio: number,
   cap: number,
-  next: { dx: number; dy: number; load: number } | null,
+  next: { dx: number; dy: number; load: number; isCurve?: boolean } | null,
+  options?: { length?: number; isCurve?: boolean; arcS?: Float32Array; kappa?: Float32Array },
 ): number {
+  const isCurve = Boolean(options?.isCurve)
   const nx = next ? next.dx : 0
   const ny = next ? next.dy : 0
-  const line = limitsAt(Math.max(p.positionLoad, load), speed, netFraction(p.lastX, p.lastY, dx, dy, nx, ny))
+  const line = isCurve
+    ? curveLimitsAt(Math.max(p.positionLoad, load), speed)
+    : limitsAt(Math.max(p.positionLoad, load), speed, netFraction(p.lastX, p.lastY, dx, dy, nx, ny))
   let exitSpeed = line.startSpeed
   if (next) {
-    // The firmware takes the line after the next one as a copy of this line.
-    const after = limitsAt(Math.max(load, next.load), speed, netFraction(dx, dy, nx, ny, dx, dy))
+    const after = next.isCurve
+      ? curveLimitsAt(Math.max(load, next.load), speed)
+      : limitsAt(Math.max(load, next.load), speed, netFraction(dx, dy, nx, ny, dx, dy))
     exitSpeed = junctionSpeed(Math.min(line.maxSpeed, after.maxSpeed), dx, dy, nx, ny, Math.min(line.startSpeed, after.startSpeed))
   }
   const entrySpeed = Math.max(p.lastExitSpeed, line.startSpeed)
@@ -148,10 +213,19 @@ export function planLine(
   p.lastY = dy
   p.positionLoad = load
 
-  const length = Math.hypot(dx, dy)
+  const length = options?.length ?? Math.hypot(dx, dy)
   if (!(length > 0)) return 0
   // Movement::setTravelSpeed holds the speed at the load limit.
   const limits = { ...line, maxSpeed: Math.min(line.maxSpeed, cap) }
+  if (isCurve && options?.arcS && options?.kappa) {
+    // CurveMovementTask pre-prepares subsequent sub-segments while stepping, so only the initial
+    // segment plan blocks the motors.
+    return (
+      leadRatio * curveProfileSeconds(options.arcS, options.kappa, stepsPerMm, entrySpeed, exitSpeed, limits) +
+      SEGMENT_PLAN_SEC +
+      LINE_PLAN_SEC
+    )
+  }
   return (
     leadRatio * rampSeconds(length * stepsPerMm, entrySpeed, exitSpeed, limits) +
     Math.ceil(length) * SEGMENT_PLAN_SEC +

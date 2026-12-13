@@ -1,6 +1,16 @@
 // Worker-side firmware motion timing model (exact port of ui/src/simulation/kinematics.ts,
 // motionProfile.ts, and timeline.ts) plus a fast surrogate for Stage 1 optimizer sweeps.
 
+import {
+    cubicArcLength,
+    cubicCurvature,
+    cubicEndTangent,
+    cubicSpanLength,
+    cubicStartTangent,
+    evalCubic,
+    parseCurveCommand,
+} from './curveFit';
+
 export interface MachineTimingConfig {
     topDistance: number;
     pulleyDiameter?: number;
@@ -204,6 +214,59 @@ function junctionSpeed(maxSpeed: number, ux: number, uy: number, vx: number, vy:
     return Math.min(maxSpeed, Math.max(startSpeed, startSpeed / (2 * sinHalf)));
 }
 
+function curveLimitsAt(load: number, speed: number) {
+    let light = (LOAD_RAMP.heavyLoad - load) / (LOAD_RAMP.heavyLoad - LOAD_RAMP.lightLoad);
+    if (!(light > 0)) light = 0;
+    if (light > 1) light = 1;
+    const heavyTop = Math.min(speed, LOAD_RAMP.heavySpeed);
+    return {
+        maxSpeed: heavyTop + light * (speed - heavyTop),
+        startSpeed: START_SPEED,
+        acceleration: ACCELERATION,
+    };
+}
+
+function curveProfileSeconds(
+    arcS: Float32Array,
+    kappa: Float32Array,
+    stepsPerMm: number,
+    entrySpeed: number,
+    exitSpeed: number,
+    maxSpeed: number,
+    startSpeed: number,
+    acceleration: number,
+): number {
+    const samples = arcS.length - 1;
+    if (samples <= 0 || !(arcS[samples] > 0)) return 0;
+    const lowest = Math.min(startSpeed, maxSpeed);
+    const twoA = 2 * acceleration;
+    const v = new Float64Array(samples + 1);
+    for (let i = 0; i <= samples; i++) {
+        const k = kappa[i];
+        const cap = k > 1e-9 ? Math.sqrt((acceleration * stepsPerMm) / k) : maxSpeed;
+        v[i] = Math.max(lowest, Math.min(maxSpeed, cap));
+    }
+    v[0] = Math.max(lowest, Math.min(v[0], entrySpeed, maxSpeed));
+    v[samples] = Math.max(lowest, Math.min(v[samples], exitSpeed, maxSpeed));
+    for (let i = 1; i <= samples; i++) {
+        const dsSteps = Math.max(0, (arcS[i] - arcS[i - 1]) * stepsPerMm);
+        const reach = Math.sqrt(v[i - 1] * v[i - 1] + twoA * dsSteps);
+        if (reach < v[i]) v[i] = reach;
+    }
+    for (let i = samples - 1; i >= 0; i--) {
+        const dsSteps = Math.max(0, (arcS[i + 1] - arcS[i]) * stepsPerMm);
+        const reach = Math.sqrt(v[i + 1] * v[i + 1] + twoA * dsSteps);
+        if (reach < v[i]) v[i] = reach;
+    }
+    let sec = 0;
+    for (let i = 0; i < samples; i++) {
+        const dsSteps = Math.max(0, (arcS[i + 1] - arcS[i]) * stepsPerMm);
+        if (dsSteps <= 0) continue;
+        sec += dsSteps / Math.max(lowest, 0.5 * (v[i] + v[i + 1]));
+    }
+    return sec;
+}
+
 function rampSeconds(lineSteps: number, entrySpeed: number, exitSpeed: number, maxSpeed: number, startSpeed: number, acceleration: number): number {
     if (!(lineSteps > 0)) return 0;
     const top = maxSpeed;
@@ -240,13 +303,17 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
     const startSol = beltLengths(g, homeX, homeY, 0);
 
     const cap = commands.length + 2;
-    const kind = new Uint8Array(cap); // 0 = MOVE, 1 = PEN
-    const dxArr = new Float32Array(cap);
+    const kind = new Uint8Array(cap); // 0 = MOVE, 1 = PEN, 2 = CURVE
+    const dxArr = new Float32Array(cap);      // outgoing vector (or line vector)
     const dyArr = new Float32Array(cap);
+    const inDxArr = new Float32Array(cap);    // incoming tangent vector
+    const inDyArr = new Float32Array(cap);
+    const lenArr = new Float32Array(cap);     // path length [mm] (chord for MOVE, arc length for CURVE)
     const stepsArr = new Float32Array(cap);
     const loadArr = new Float32Array(cap);
     const capArr = new Float32Array(cap);
     const penSecArr = new Float32Array(cap);
+    const curveProfiles = new Map<number, { arcS: Float32Array; kappa: Float32Array }>();
 
     let count = 0;
     let wx = homeX;
@@ -265,8 +332,13 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
         const ty = rawTy + offsetY;
         const i = count++;
         kind[i] = 0;
-        dxArr[i] = tx - wx;
-        dyArr[i] = ty - wy;
+        const dx = tx - wx;
+        const dy = ty - wy;
+        dxArr[i] = dx;
+        dyArr[i] = dy;
+        inDxArr[i] = dx;
+        inDyArr[i] = dy;
+        lenArr[i] = Math.hypot(dx, dy);
         loadArr[i] = maxBeltLoad(g, tx, ty, gamma);
 
         let steps = 0;
@@ -300,6 +372,61 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
         capArr[i] = speedCap;
     };
 
+    const addCurve = (c1x: number, c1y: number, c2x: number, c2y: number, endX: number, endY: number) => {
+        const p0 = { x: wx, y: wy };
+        const c1 = { x: c1x + offsetX, y: c1y + offsetY };
+        const c2 = { x: c2x + offsetX, y: c2y + offsetY };
+        const p3 = { x: endX + offsetX, y: endY + offsetY };
+        const arcLen = cubicArcLength(p0, c1, c2, p3);
+        const i = count++;
+        kind[i] = 2;
+        const st = cubicStartTangent(p0, c1, c2, p3);
+        const et = cubicEndTangent(p0, c1, c2, p3);
+        const stL = Math.hypot(st.x, st.y);
+        const etL = Math.hypot(et.x, et.y);
+        inDxArr[i] = stL > 1e-9 ? (st.x / stL) * arcLen : p3.x - p0.x;
+        inDyArr[i] = stL > 1e-9 ? (st.y / stL) * arcLen : p3.y - p0.y;
+        dxArr[i] = etL > 1e-9 ? (et.x / etL) * arcLen : p3.x - p0.x;
+        dyArr[i] = etL > 1e-9 ? (et.y / etL) * arcLen : p3.y - p0.y;
+        lenArr[i] = arcLen;
+        const mid = evalCubic(p0, c1, c2, p3, 0.5);
+        loadArr[i] = Math.max(maxBeltLoad(g, p3.x, p3.y, gamma), maxBeltLoad(g, mid.x, mid.y, gamma));
+
+        const samples = Math.max(1, Math.ceil(arcLen));
+        let steps = 0;
+        let speedCap = 1e9;
+        for (let k = 1; k <= samples; k++) {
+            const t = k / samples;
+            const pt = evalCubic(p0, c1, c2, p3, t);
+            wx = pt.x;
+            wy = pt.y;
+            const s = beltLengths(g, wx, wy, gamma);
+            gamma = s.gamma;
+            const dLeft = Math.abs(leftSteps - s.left);
+            const dRight = Math.abs(rightSteps - s.right);
+            const lead = Math.max(dLeft, dRight);
+            steps += lead;
+            if (lead > 0) {
+                const leftLimit = s.left < leftSteps ? loadSpeedLimit(s.leftLoad) * (lead / Math.max(dLeft, 1e-9)) : 1e9;
+                const rightLimit = s.right < rightSteps ? loadSpeedLimit(s.rightLoad) * (lead / Math.max(dRight, 1e-9)) : 1e9;
+                speedCap = Math.min(speedCap, leftLimit, rightLimit);
+            }
+            leftSteps = s.left;
+            rightSteps = s.right;
+        }
+        const profSamples = 16;
+        const arcS = new Float32Array(profSamples + 1);
+        const kappa = new Float32Array(profSamples + 1);
+        for (let k = 0; k <= profSamples; k++) {
+            const t = k / profSamples;
+            if (k > 0) arcS[k] = arcS[k - 1] + cubicSpanLength(p0, c1, c2, p3, (k - 1) / profSamples, t);
+            kappa[k] = cubicCurvature(p0, c1, c2, p3, t);
+        }
+        curveProfiles.set(i, { arcS, kappa });
+        stepsArr[i] = steps;
+        capArr[i] = speedCap;
+    };
+
     const addPen = (lower: boolean) => {
         const i = count++;
         kind[i] = 1;
@@ -314,6 +441,13 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
         if (c === 100 || c === 104) continue; // d, h
         if (c === 112) {
             addPen(line.charCodeAt(1) === 49);
+            continue;
+        }
+        if (c === 99) {
+            const curve = parseCurveCommand(line);
+            if (curve) {
+                addCurve(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.end.x, curve.end.y);
+            }
             continue;
         }
         const space = line.indexOf(' ');
@@ -340,19 +474,24 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
             time += penSecArr[i];
             continue;
         }
+        const isCurve = kind[i] === 2;
         const dx = dxArr[i];
         const dy = dyArr[i];
         const load = loadArr[i];
         const n = i + 1;
-        const hasNext = n < homeIdx && kind[n] === 0;
-        const nx = hasNext ? dxArr[n] : 0;
-        const ny = hasNext ? dyArr[n] : 0;
+        const hasNext = n < homeIdx && kind[n] !== 1;
+        const nx = hasNext ? inDxArr[n] : 0;
+        const ny = hasNext ? inDyArr[n] : 0;
         const nLoad = hasNext ? loadArr[n] : 0;
 
-        const line = limitsAt(Math.max(positionLoad, load), cfg.drawSpeed, netFraction(lastX, lastY, dx, dy, nx, ny));
+        const line = isCurve
+            ? curveLimitsAt(Math.max(positionLoad, load), cfg.drawSpeed)
+            : limitsAt(Math.max(positionLoad, load), cfg.drawSpeed, netFraction(lastX, lastY, dx, dy, nx, ny));
         let exitSpeed = line.startSpeed;
         if (hasNext) {
-            const after = limitsAt(Math.max(load, nLoad), cfg.drawSpeed, netFraction(dx, dy, nx, ny, dx, dy));
+            const after = kind[n] === 2
+                ? curveLimitsAt(Math.max(load, nLoad), cfg.drawSpeed)
+                : limitsAt(Math.max(load, nLoad), cfg.drawSpeed, netFraction(dx, dy, nx, ny, dx, dy));
             exitSpeed = junctionSpeed(
                 Math.min(line.maxSpeed, after.maxSpeed),
                 dx, dy, nx, ny,
@@ -365,13 +504,20 @@ export function measureDrawingSecondsExact(commands: string[], cfg: MachineTimin
         lastY = dy;
         positionLoad = load;
 
-        const length = Math.hypot(dx, dy);
+        const length = lenArr[i];
         if (!(length > 0)) continue;
         const leadRatio = stepsArr[i] / (length * g.stepsPerMm);
         const maxSpeed = Math.min(line.maxSpeed, capArr[i]);
-        time += leadRatio * rampSeconds(length * g.stepsPerMm, entrySpeed, exitSpeed, maxSpeed, line.startSpeed, line.acceleration)
-            + Math.ceil(length) * SEGMENT_PLAN_SEC
-            + LINE_PLAN_SEC;
+        const curveProf = isCurve ? curveProfiles.get(i) : undefined;
+        if (curveProf) {
+            time += leadRatio * curveProfileSeconds(curveProf.arcS, curveProf.kappa, g.stepsPerMm, entrySpeed, exitSpeed, maxSpeed, line.startSpeed, line.acceleration)
+                + SEGMENT_PLAN_SEC
+                + LINE_PLAN_SEC;
+        } else {
+            time += leadRatio * rampSeconds(length * g.stepsPerMm, entrySpeed, exitSpeed, maxSpeed, line.startSpeed, line.acceleration)
+                + Math.ceil(length) * SEGMENT_PLAN_SEC
+                + LINE_PLAN_SEC;
+        }
     }
 
     return time;

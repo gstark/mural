@@ -9,6 +9,14 @@
 
 import { beltLengths, HOME_Y, makeGeometry, maxBeltLoad, stepsPerMm, stepsToMm, type Geometry } from './kinematics'
 import { loadSpeedLimit, makePlanner, planLine, planPen } from './motionProfile'
+import {
+  cubicArcLength,
+  cubicEndTangent,
+  cubicStartTangent,
+  evalCubic,
+  parseCurveCommand,
+  sampleCubicProfile,
+} from './cubicCurve'
 
 const SERVO_DEG_PER_SEC = 90
 const SERVO_SETTLE_SEC = 0.2
@@ -22,6 +30,7 @@ const PUSHER_DOWN_SEC = (63 - 5) / 500 + 20 / 60 + (175 - 83) / 500 + 0.15
 
 export const MOVE = 0
 export const PEN = 1
+export const CURVE = 2
 
 export interface Timeline {
   geometry: Geometry
@@ -29,11 +38,16 @@ export interface Timeline {
   height: number
   count: number
   kind: Uint8Array
-  /** Move: start and end point in image coordinates. Pen: x0, y0 is where it stands. */
+  /** Move/Curve: start and end point in image coordinates. Pen: x0, y0 is where it stands. */
   x0: Float64Array
   y0: Float64Array
   x1: Float64Array
   y1: Float64Array
+  /** Curve: cubic Bezier control points in image coordinates (unused for MOVE/PEN). */
+  cx1: Float64Array
+  cy1: Float64Array
+  cx2: Float64Array
+  cy2: Float64Array
   /** Move: tilt at the start and at the end [rad]. */
   g0: Float64Array
   g1: Float64Array
@@ -131,6 +145,37 @@ function makeWalker(g: Geometry, penTiming: PenTiming) {
       }
       return { steps, cap }
     },
+    /** Follows a cubic Bezier from (w.x, w.y) to (x3, y3) with control points (x1, y1), (x2, y2). */
+    curve(x1: number, y1: number, x2: number, y2: number, x3: number, y3: number): { steps: number; cap: number; arcLength: number } {
+      const p0 = { x: w.x, y: w.y }
+      const c1 = { x: x1, y: y1 }
+      const c2 = { x: x2, y: y2 }
+      const p3 = { x: x3, y: y3 }
+      const arcLength = cubicArcLength(p0, c1, c2, p3)
+      const samples = Math.max(1, Math.ceil(arcLength))
+      let steps = 0
+      let cap = 1e9
+      for (let k = 1; k <= samples; k++) {
+        const t = k / samples
+        const pt = evalCubic(p0, c1, c2, p3, t)
+        w.x = pt.x
+        w.y = pt.y
+        const s = beltLengths(g, w.x, w.y, w.gamma)
+        w.gamma = s.gamma
+        const dLeft = Math.abs(w.leftSteps - s.left)
+        const dRight = Math.abs(w.rightSteps - s.right)
+        const lead = Math.max(dLeft, dRight)
+        steps += lead
+        if (lead > 0) {
+          const leftLimit = s.left < w.leftSteps ? loadSpeedLimit(s.leftLoad) * (lead / Math.max(dLeft, 1e-9)) : 1e9
+          const rightLimit = s.right < w.rightSteps ? loadSpeedLimit(s.rightLoad) * (lead / Math.max(dRight, 1e-9)) : 1e9
+          cap = Math.min(cap, leftLimit, rightLimit)
+        }
+        w.leftSteps = s.left
+        w.rightSteps = s.right
+      }
+      return { steps, cap, arcLength }
+    },
     /** Lifts or lowers the pen. Returns the seconds for the servo. */
     pen(lower: boolean): number {
       const seconds = lower === w.penDown ? 0 : lower ? penTiming.downSec : penTiming.upSec
@@ -146,14 +191,19 @@ function makeWalker(g: Geometry, penTiming: PenTiming) {
 export interface DrawingWork {
   count: number
   kind: Uint8Array
-  /** Move: its vector [mm]. */
+  /** Move/Curve: outgoing direction vector [mm] (line vector or scaled end tangent). */
   dx: Float32Array
   dy: Float32Array
+  /** Move/Curve: incoming direction vector [mm] (line vector or scaled start tangent). */
+  inDx: Float32Array
+  inDy: Float32Array
+  /** Move/Curve: path length [mm] (chord for MOVE, arc length for CURVE). */
+  length: Float32Array
   /** Move: motor steps of the longer belt change, summed over the increments. */
   steps: Float32Array
   /** Move: the larger belt load at its end, as a fraction of the weight of the bot. */
   load: Float32Array
-  /** Move: the lowest load speed limit of its increments [steps/s]. */
+  /** Move: the lowest load/curvature speed limit of its increments [steps/s]. */
   cap: Float32Array
   /** Pen: seconds for the servo. */
   penSec: Float32Array
@@ -161,6 +211,8 @@ export interface DrawingWork {
   homeLoad: number
   /** Motor steps for each mm of belt. */
   stepsPerMm: number
+  /** Pre-sampled 16-span curvature profiles for CURVE events, keyed by event index. */
+  curves: Map<number, { arcS: Float32Array; kappa: Float32Array }>
 }
 
 function makeWork(capacity: number, g: Geometry, w: ReturnType<typeof makeWalker>): DrawingWork {
@@ -169,12 +221,16 @@ function makeWork(capacity: number, g: Geometry, w: ReturnType<typeof makeWalker
     kind: new Uint8Array(capacity),
     dx: new Float32Array(capacity),
     dy: new Float32Array(capacity),
+    inDx: new Float32Array(capacity),
+    inDy: new Float32Array(capacity),
+    length: new Float32Array(capacity),
     steps: new Float32Array(capacity),
     load: new Float32Array(capacity),
     cap: new Float32Array(capacity),
     penSec: new Float32Array(capacity),
     homeLoad: maxBeltLoad(g, w.home.x, w.home.y, w.gamma),
     stepsPerMm: stepsPerMm(g),
+    curves: new Map(),
   }
 }
 
@@ -182,13 +238,53 @@ function makeWork(capacity: number, g: Geometry, w: ReturnType<typeof makeWalker
 function addWorkMove(work: DrawingWork, g: Geometry, w: ReturnType<typeof makeWalker>, tx: number, ty: number) {
   const i = work.count++
   work.kind[i] = MOVE
-  work.dx[i] = tx - w.x
-  work.dy[i] = ty - w.y
+  const dx = tx - w.x
+  const dy = ty - w.y
+  work.dx[i] = dx
+  work.dy[i] = dy
+  work.inDx[i] = dx
+  work.inDy[i] = dy
+  work.length[i] = Math.hypot(dx, dy)
   // The firmware reads the load of the target before the move, with the tilt of the start.
   work.load[i] = maxBeltLoad(g, tx, ty, w.gamma)
   const m = w.move(tx, ty)
   work.steps[i] = m.steps
   work.cap[i] = m.cap
+}
+
+function addWorkCurve(
+  work: DrawingWork,
+  g: Geometry,
+  w: ReturnType<typeof makeWalker>,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  x3: number,
+  y3: number,
+): number {
+  const p0 = { x: w.x, y: w.y }
+  const c1 = { x: x1, y: y1 }
+  const c2 = { x: x2, y: y2 }
+  const p3 = { x: x3, y: y3 }
+  const i = work.count++
+  work.kind[i] = CURVE
+  const mid = evalCubic(p0, c1, c2, p3, 0.5)
+  work.load[i] = Math.max(maxBeltLoad(g, x3, y3, w.gamma), maxBeltLoad(g, mid.x, mid.y, w.gamma))
+  const m = w.curve(x1, y1, x2, y2, x3, y3)
+  const st = cubicStartTangent(p0, c1, c2, p3)
+  const et = cubicEndTangent(p0, c1, c2, p3)
+  const stL = Math.hypot(st.x, st.y)
+  const etL = Math.hypot(et.x, et.y)
+  work.inDx[i] = stL > 1e-9 ? (st.x / stL) * m.arcLength : x3 - p0.x
+  work.inDy[i] = stL > 1e-9 ? (st.y / stL) * m.arcLength : y3 - p0.y
+  work.dx[i] = etL > 1e-9 ? (et.x / etL) * m.arcLength : x3 - p0.x
+  work.dy[i] = etL > 1e-9 ? (et.y / etL) * m.arcLength : y3 - p0.y
+  work.length[i] = m.arcLength
+  work.steps[i] = m.steps
+  work.cap[i] = m.cap
+  work.curves.set(i, sampleCubicProfile(p0, c1, c2, p3))
+  return m.arcLength
 }
 
 function addWorkPen(work: DrawingWork, w: ReturnType<typeof makeWalker>, lower: boolean) {
@@ -210,12 +306,22 @@ export function eventSeconds(work: DrawingWork, speed: number, start?: Float64Ar
       time += work.penSec[i]
       continue
     }
-    const length = Math.hypot(work.dx[i], work.dy[i])
+    const isCurve = work.kind[i] === CURVE
+    const length = work.length[i]
     // The firmware looks one command ahead. The move back home is not a command.
     const n = i + 1
-    const next = n < home && work.kind[n] === MOVE ? { dx: work.dx[n], dy: work.dy[n], load: work.load[n] } : null
+    const next =
+      n < home && work.kind[n] !== PEN
+        ? { dx: work.inDx[n], dy: work.inDy[n], load: work.load[n], isCurve: work.kind[n] === CURVE }
+        : null
     const leadRatio = length > 0 ? work.steps[i] / (length * work.stepsPerMm) : 0
-    time += planLine(p, speed, work.stepsPerMm, work.dx[i], work.dy[i], work.load[i], leadRatio, work.cap[i], next)
+    const curveProfile = isCurve ? work.curves.get(i) : undefined
+    time += planLine(p, speed, work.stepsPerMm, work.dx[i], work.dy[i], work.load[i], leadRatio, work.cap[i], next, {
+      length,
+      isCurve,
+      arcS: curveProfile?.arcS,
+      kappa: curveProfile?.kappa,
+    })
   }
   if (start) start[work.count] = time
   return time
@@ -248,6 +354,11 @@ export async function measureDrawing(input: Omit<TimelineInput, 'speed'>, signal
       addWorkPen(work, w, line[1] === '1')
       continue
     }
+    if (c === 'c') {
+      const curve = parseCurveCommand(line)
+      if (curve) addWorkCurve(work, g, w, curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.end.x, curve.end.y)
+      continue
+    }
     const space = line.indexOf(' ')
     addWorkMove(work, g, w, parseFloat(line.slice(0, space)), parseFloat(line.slice(space + 1)))
   }
@@ -274,6 +385,10 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     y0: new Float64Array(cap),
     x1: new Float64Array(cap),
     y1: new Float64Array(cap),
+    cx1: new Float64Array(cap),
+    cy1: new Float64Array(cap),
+    cx2: new Float64Array(cap),
+    cy2: new Float64Array(cap),
     g0: new Float64Array(cap),
     g1: new Float64Array(cap),
     left: new Float64Array(cap),
@@ -306,6 +421,27 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
     t.progress[i] = totalDistance > 0 ? Math.min(100, Math.floor((distance / totalDistance) * 100)) : 0
   }
 
+  const addCurve = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, counted: boolean) => {
+    const i = n++
+    t.kind[i] = CURVE
+    t.x0[i] = w.x
+    t.y0[i] = w.y
+    t.cx1[i] = x1
+    t.cy1[i] = y1
+    t.cx2[i] = x2
+    t.cy2[i] = y2
+    t.g0[i] = w.gamma
+    t.down[i] = w.penDown ? 1 : 0
+    const arcLen = addWorkCurve(work, g, w, x1, y1, x2, y2, x3, y3)
+    if (counted) distance += arcLen
+    t.x1[i] = w.x
+    t.y1[i] = w.y
+    t.g1[i] = w.gamma
+    t.left[i] = stepsToMm(g, w.leftSteps)
+    t.right[i] = stepsToMm(g, w.rightSteps)
+    t.progress[i] = totalDistance > 0 ? Math.min(100, Math.floor((distance / totalDistance) * 100)) : 0
+  }
+
   for (let li = 0; li < lines.length; li++) {
     const line = lines[li]
     if (li % 400 === 0) {
@@ -327,6 +463,11 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
       t.progress[i] = n > 1 ? t.progress[i - 1] : 0
       t.left[i] = stepsToMm(g, w.leftSteps)
       t.right[i] = stepsToMm(g, w.rightSteps)
+      continue
+    }
+    if (c === 'c') {
+      const curve = parseCurveCommand(line)
+      if (curve) addCurve(curve.c1.x, curve.c1.y, curve.c2.x, curve.c2.y, curve.end.x, curve.end.y, true)
       continue
     }
     const space = line.indexOf(' ')
@@ -388,8 +529,22 @@ export function poseAt(tl: Timeline, time: number): Pose {
   const i = eventAt(tl, Math.min(Math.max(time, 0), tl.total))
   const duration = tl.start[i + 1] - tl.start[i]
   const f = duration > 0 ? Math.min(1, Math.max(0, (time - tl.start[i]) / duration)) : 1
-  const x = tl.x0[i] + (tl.x1[i] - tl.x0[i]) * f
-  const y = tl.y0[i] + (tl.y1[i] - tl.y0[i]) * f
+  let x: number
+  let y: number
+  if (tl.kind[i] === CURVE) {
+    const pt = evalCubic(
+      { x: tl.x0[i], y: tl.y0[i] },
+      { x: tl.cx1[i], y: tl.cy1[i] },
+      { x: tl.cx2[i], y: tl.cy2[i] },
+      { x: tl.x1[i], y: tl.y1[i] },
+      f,
+    )
+    x = pt.x
+    y = pt.y
+  } else {
+    x = tl.x0[i] + (tl.x1[i] - tl.x0[i]) * f
+    y = tl.y0[i] + (tl.y1[i] - tl.y0[i]) * f
+  }
   const gamma = tl.g0[i] + (tl.g1[i] - tl.g0[i]) * f
   let lift: number
   let penMoving: Pose['penMoving'] = null
@@ -441,7 +596,7 @@ export function remainingSeconds(tl: Timeline, commandIndex: number, live?: Live
   if (live?.returningHome) return rest(tl.count - 1, live)
 
   const i = Math.min(Math.max(0, Math.floor(commandIndex)), tl.count)
-  if (i < tl.count && live && tl.kind[i] === MOVE) return tl.total - tl.start[i + 1] + rest(i, live)
+  if (i < tl.count && live && (tl.kind[i] === MOVE || tl.kind[i] === CURVE)) return tl.total - tl.start[i + 1] + rest(i, live)
   return tl.total - tl.start[i]
 }
 
@@ -465,16 +620,31 @@ function strokesPathUpTo(tl: Timeline, limit: number, partialTo?: { x: number; y
     penY = y1
   }
 
+  const appendCurve = (x0: number, y0: number, cx1: number, cy1: number, cx2: number, cy2: number, x1: number, y1: number) => {
+    if (y0 > maxY) maxY = y0
+    if (cy1 > maxY) maxY = cy1
+    if (cy2 > maxY) maxY = cy2
+    if (y1 > maxY) maxY = y1
+    if (x0 !== penX || y0 !== penY) {
+      parts.push(`M${x0.toFixed(1)} ${y0.toFixed(1)}`)
+    }
+    parts.push(`C${cx1.toFixed(1)} ${cy1.toFixed(1)} ${cx2.toFixed(1)} ${cy2.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}`)
+    penX = x1
+    penY = y1
+  }
+
   for (let i = 0; i < end; i++) {
     if (tl.kind[i] === MOVE && tl.down[i] === 1) {
       appendSeg(tl.x0[i], tl.y0[i], tl.x1[i], tl.y1[i])
+    } else if (tl.kind[i] === CURVE && tl.down[i] === 1) {
+      appendCurve(tl.x0[i], tl.y0[i], tl.cx1[i], tl.cy1[i], tl.cx2[i], tl.cy2[i], tl.x1[i], tl.y1[i])
     } else {
       penX = NaN
       penY = NaN
     }
   }
 
-  if (partialTo && end < tl.count && tl.kind[end] === MOVE && tl.down[end] === 1) {
+  if (partialTo && end < tl.count && (tl.kind[end] === MOVE || tl.kind[end] === CURVE) && tl.down[end] === 1) {
     appendSeg(tl.x0[end], tl.y0[end], partialTo.x, partialTo.y)
   }
 
@@ -531,6 +701,20 @@ export function drawingBounds(commands: string[]): FrameBounds | null {
     if (line[0] === 'p') {
       penDown = line[1] === '1'
       if (penDown && hasCur) addPen(curX, curY)
+      continue
+    }
+    if (line[0] === 'c') {
+      const curve = parseCurveCommand(line)
+      if (!curve) continue
+      const p0 = hasCur ? { x: curX, y: curY } : curve.end
+      for (let k = 1; k <= 8; k++) {
+        const pt = evalCubic(p0, curve.c1, curve.c2, curve.end, k / 8)
+        addAll(pt.x, pt.y)
+        if (penDown) addPen(pt.x, pt.y)
+      }
+      curX = curve.end.x
+      curY = curve.end.y
+      hasCur = true
       continue
     }
     const space = line.indexOf(' ')

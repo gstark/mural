@@ -8,6 +8,8 @@ import { beltLengths, makeGeometry } from './simulation/kinematics'
 
 export const MM_PER_INCH = 25.4
 
+import { cubicArcLength, flattenCubicAdaptive, parseCurveCommand } from './simulation/cubicCurve'
+
 export type PaperUnit = 'in' | 'mm' | 'cm'
 
 export const PAPER_UNITS: readonly PaperUnit[] = ['in', 'mm', 'cm']
@@ -387,12 +389,57 @@ export function applyPaperCanvasToCommands(commandsText: string, layout: PaperLa
     }
   }
 
+  const pushCurve = (c1Local: PaperPoint, c2Local: PaperPoint, endLocal: PaperPoint) => {
+    const mapPt = (p: PaperPoint): PaperPoint => ({
+      x: Math.round(clamp(p.x + canvasLeft, canvasLeft, canvasLeft + canvasWidth) * 10) / 10,
+      y: Math.round(clamp(p.y + canvasTop, canvasTop, canvasTop + canvasHeight) * 10) / 10,
+    })
+    const gc1 = mapPt(c1Local)
+    const gc2 = mapPt(c2Local)
+    const gend = mapPt(endLocal)
+    const startPt = lastGlobal ?? gend
+    totalDistance += cubicArcLength(startPt, gc1, gc2, gend)
+    body.push(
+      `c ${fmtCoord(gc1.x)} ${fmtCoord(gc1.y)} ${fmtCoord(gc2.x)} ${fmtCoord(gc2.y)} ${fmtCoord(gend.x)} ${fmtCoord(gend.y)}`,
+    )
+    lastGlobal = gend
+  }
+
   const ensurePenUp = () => {
     if (penDownAt !== null) {
       body.push('p0')
       penDownAt = null
     }
   }
+
+  const pushClippedLine = (a: PaperPoint, b: PaperPoint) => {
+    const clipped = clipSegmentToBox(a, b, canvasWidth, canvasHeight)
+    if (!clipped) {
+      ensurePenUp()
+      return
+    }
+    const [start, end] = clipped
+    if (penDownAt === null) {
+      pushPoint(start)
+      body.push('p1')
+      pushPoint(end)
+      penDownAt = end
+    } else {
+      const gap = Math.hypot(start.x - penDownAt.x, start.y - penDownAt.y)
+      if (gap > 0.5) {
+        body.push('p0')
+        pushPoint(start)
+        body.push('p1')
+      } else if (start.x !== penDownAt.x || start.y !== penDownAt.y) {
+        pushPoint(start)
+      }
+      pushPoint(end)
+      penDownAt = end
+    }
+  }
+
+  const insideCanvas = (p: PaperPoint) =>
+    p.x >= -1e-6 && p.x <= canvasWidth + 1e-6 && p.y >= -1e-6 && p.y <= canvasHeight + 1e-6
 
   body.push('p0')
 
@@ -406,6 +453,40 @@ export function applyPaperCanvasToCommands(commandsText: string, layout: PaperLa
     }
     if (line === 'p1') {
       penDown = true
+      continue
+    }
+    if (line.startsWith('c ')) {
+      const curve = parseCurveCommand(line)
+      if (!curve) continue
+      if (!penDown || prevLocal === null) {
+        prevLocal = curve.end
+        continue
+      }
+      const p0 = prevLocal
+      prevLocal = curve.end
+      if (insideCanvas(p0) && insideCanvas(curve.c1) && insideCanvas(curve.c2) && insideCanvas(curve.end)) {
+        if (penDownAt === null) {
+          pushPoint(p0)
+          body.push('p1')
+        } else {
+          const gap = Math.hypot(p0.x - penDownAt.x, p0.y - penDownAt.y)
+          if (gap > 0.5) {
+            body.push('p0')
+            pushPoint(p0)
+            body.push('p1')
+          } else if (p0.x !== penDownAt.x || p0.y !== penDownAt.y) {
+            pushPoint(p0)
+          }
+        }
+        pushCurve(curve.c1, curve.c2, curve.end)
+        penDownAt = curve.end
+      } else {
+        let cur = p0
+        for (const pt of flattenCubicAdaptive(p0, curve.c1, curve.c2, curve.end, 0.15)) {
+          pushClippedLine(cur, pt)
+          cur = pt
+        }
+      }
       continue
     }
     const parts = line.split(/\s+/)
@@ -425,31 +506,9 @@ export function applyPaperCanvasToCommands(commandsText: string, layout: PaperLa
       continue
     }
 
-    const clipped = clipSegmentToBox(prevLocal, nextLocal, canvasWidth, canvasHeight)
+    const from = prevLocal
     prevLocal = nextLocal
-    if (!clipped) {
-      ensurePenUp()
-      continue
-    }
-
-    const [start, end] = clipped
-    if (penDownAt === null) {
-      pushPoint(start)
-      body.push('p1')
-      pushPoint(end)
-      penDownAt = end
-    } else {
-      const gap = Math.hypot(start.x - penDownAt.x, start.y - penDownAt.y)
-      if (gap > 0.5) {
-        body.push('p0')
-        pushPoint(start)
-        body.push('p1')
-      } else if (start.x !== penDownAt.x || start.y !== penDownAt.y) {
-        pushPoint(start)
-      }
-      pushPoint(end)
-      penDownAt = end
-    }
+    pushClippedLine(from, nextLocal)
   }
 
   ensurePenUp()

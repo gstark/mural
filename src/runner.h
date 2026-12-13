@@ -25,6 +25,7 @@ class Runner {
     double lastExitSpeed;                   // the speed at the end of the last line [steps/s]; 0 after a stop
     // Each line gets the limits of the larger belt load at its two ends.
     MotionProfile::LineLimits lineLimits(double loadA, double loadB, double net) const;
+    MotionProfile::LineLimits curveLimits(double load) const;
     double lastLineX = 0;                   // the last line as a vector [mm]; (0, 0) after a stop
     double lastLineY = 0;
     double positionLoad = 0;                // the belt load where the motors stand

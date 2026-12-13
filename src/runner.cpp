@@ -3,7 +3,9 @@
 #include "commandheader.h"
 #include "tasks/movementtask.h"
 #include "tasks/interpolatingmovementtask.h"
+#include "tasks/curvemovementtask.h"
 #include "tasks/pentask.h"
+#include "cubiccurve.h"
 #include "pen.h"
 #include "display.h"
 #include "commandstore.h"
@@ -56,6 +58,10 @@ void Runner::initTaskProvider() {
 
 MotionProfile::LineLimits Runner::lineLimits(double loadA, double loadB, double net) const {
     return loadRamp.limitsAt(std::max(loadA, loadB), speed, limits, net);
+}
+
+MotionProfile::LineLimits Runner::curveLimits(double load) const {
+    return loadRamp.curveLimitsAt(load, speed, limits);
 }
 
 uint32_t Runner::start(int speed, const MotionProfile::RampLimits &limits, const MotionProfile::LoadRamp &loadRamp) {
@@ -144,6 +150,8 @@ Task *Runner::getNextTask()
         char text[sizeof(commandText)];
         if (cmd.type == ParsedCommand::Pen) {
             snprintf(text, sizeof(text), "Command %lu\nPen %s", number, cmd.penUp ? "up" : "down");
+        } else if (cmd.type == ParsedCommand::Curve) {
+            snprintf(text, sizeof(text), "Command %lu\nCurve X%.1f Y%.1f", number, cmd.x, cmd.y);
         } else {
             snprintf(text, sizeof(text), "Command %lu\nMove X%.1f Y%.1f", number, cmd.x, cmd.y);
         }
@@ -155,41 +163,90 @@ Task *Runner::getNextTask()
             lastLineY = 0;
             return new PenTask(cmd.penUp, pen);
         }
-        // The motors stand at the end of the last line, so this line starts here.
+        // The motors stand at the end of the last move, so this command starts here.
         const Movement::Point from = movement->getCoordinates();
         targetPosition = Movement::Point(cmd.x, cmd.y);
         // The last command looked ahead to this one and has its load already.
         const double targetLoad = havePeekedLoad ? peekedLoad : movement->getMaxBeltLoad(cmd.x, cmd.y);
         havePeekedLoad = false;
-        const double lineX = cmd.x - from.x;
-        const double lineY = cmd.y - from.y;
+
+        const bool isCurve = (cmd.type == ParsedCommand::Curve);
+        CubicCurve::Bezier bezier{from.x, from.y, cmd.cx1, cmd.cy1, cmd.cx2, cmd.cy2, cmd.x, cmd.y};
+        double cmdLoad = std::max(positionLoad, targetLoad);
+        // Outgoing tangent vector (scaled to command length) for junction & netFraction checks.
+        double outDirX = cmd.x - from.x;
+        double outDirY = cmd.y - from.y;
+        double chordX = cmd.x - from.x;
+        double chordY = cmd.y - from.y;
+        if (isCurve) {
+            const CubicCurve::Vec2 mid = bezier.pointAt(0.5);
+            cmdLoad = std::max(cmdLoad, movement->getMaxBeltLoad(mid.x, mid.y));
+            const CubicCurve::Vec2 endTan = bezier.endTangent();
+            const double tanLen = std::hypot(endTan.x, endTan.y);
+            const double arcLen = bezier.arcLength();
+            if (tanLen > 1e-9 && arcLen > 1e-9) {
+                outDirX = (endTan.x / tanLen) * arcLen;
+                outDirY = (endTan.y / tanLen) * arcLen;
+            }
+        }
+
         const ParsedCommand *next = peekCommand();
-        const bool nextIsMove = next != nullptr && next->type == ParsedCommand::Move;
-        const double nextX = nextIsMove ? next->x - cmd.x : 0.0;
-        const double nextY = nextIsMove ? next->y - cmd.y : 0.0;
-        const MotionProfile::LineLimits line = lineLimits(positionLoad, targetLoad,
-            MotionProfile::netFraction(lastLineX, lastLineY, lineX, lineY, nextX, nextY, loadRamp.longLine));
-        // Full speed through a straight join, startSpeed at a corner, a pen move or the end. A join
-        // takes the lower limits of its two lines.
+        const bool nextIsMotion = next != nullptr &&
+                                  (next->type == ParsedCommand::Move || next->type == ParsedCommand::Curve);
+        double nextInX = 0.0;
+        double nextInY = 0.0;
+        double nextChordX = 0.0;
+        double nextChordY = 0.0;
+        if (nextIsMotion) {
+            nextChordX = next->x - cmd.x;
+            nextChordY = next->y - cmd.y;
+            if (next->type == ParsedCommand::Curve) {
+                const CubicCurve::Bezier nextBez{cmd.x, cmd.y, next->cx1, next->cy1, next->cx2, next->cy2, next->x, next->y};
+                const CubicCurve::Vec2 startTan = nextBez.startTangent();
+                const double tanLen = std::hypot(startTan.x, startTan.y);
+                const double chordLen = std::hypot(nextChordX, nextChordY);
+                if (tanLen > 1e-9) {
+                    const double scale = chordLen > 1e-9 ? chordLen : 1.0;
+                    nextInX = (startTan.x / tanLen) * scale;
+                    nextInY = (startTan.y / tanLen) * scale;
+                }
+            } else {
+                nextInX = nextChordX;
+                nextInY = nextChordY;
+            }
+        }
+
+        // Smooth cubic curves keep gentle base ramp limits and curvature-limited slowing, so at
+        // light belt load they can cruise up to the full requested speed without sharp impulses.
+        const MotionProfile::LineLimits line = isCurve
+            ? curveLimits(cmdLoad)
+            : lineLimits(cmdLoad, cmdLoad,
+                         MotionProfile::netFraction(lastLineX, lastLineY, chordX, chordY, nextChordX, nextChordY, loadRamp.longLine));
+
+        // Full speed through a straight/C1 join, startSpeed at a corner, a pen move or the end.
+        // A join takes the lower limits of its two commands.
         double exitSpeed = line.ramp.startSpeed;
-        if (nextIsMove) {
+        if (nextIsMotion) {
             peekedLoad = movement->getMaxBeltLoad(next->x, next->y);
             havePeekedLoad = true;
-            // The line after the next one is not read yet. Take it as a copy of this line, which
-            // is correct in a zig-zag.
-            const MotionProfile::LineLimits after = lineLimits(targetLoad, peekedLoad,
-                MotionProfile::netFraction(lineX, lineY, nextX, nextY, lineX, lineY, loadRamp.longLine));
+            const MotionProfile::LineLimits after = (next->type == ParsedCommand::Curve)
+                ? curveLimits(std::max(targetLoad, peekedLoad))
+                : lineLimits(targetLoad, peekedLoad,
+                             MotionProfile::netFraction(chordX, chordY, nextChordX, nextChordY, chordX, chordY, loadRamp.longLine));
             exitSpeed = MotionProfile::junctionSpeed(std::min(line.maxSpeed, after.maxSpeed),
-                                                     lineX, lineY, nextX, nextY,
+                                                     outDirX, outDirY, nextInX, nextInY,
                                                      std::min(line.ramp.startSpeed, after.ramp.startSpeed));
         }
-        // After a stop, and after a corner into a line with higher limits, the line starts at its
+        // After a stop, and after a corner into a line with higher limits, the command starts at its
         // own start speed.
         const double entrySpeed = std::max(lastExitSpeed, line.ramp.startSpeed);
         lastExitSpeed = exitSpeed;
-        lastLineX = lineX;
-        lastLineY = lineY;
+        lastLineX = outDirX;
+        lastLineY = outDirY;
         positionLoad = targetLoad;
+        if (isCurve) {
+            return new CurveMovementTask(movement, bezier, line.maxSpeed, entrySpeed, exitSpeed, line.ramp);
+        }
         return new InterpolatingMovementTask(movement, targetPosition, line.maxSpeed, entrySpeed, exitSpeed, line.ramp);
     }
     // All commands are done: lift the pen and go home.
@@ -253,6 +310,12 @@ void IRAM_ATTR Runner::run()
             return;
         }
 
+        // Cancel any pre-planned sub-segment when a pause or stop is pending so the motors stop
+        // cleanly at the end of the current <= 1 mm segment.
+        if ((pauseRequested && !paused) || stopRequested) {
+            movement->clearPreparedTravel();
+        }
+
         // Pause and stop act between two moves of at most 1 mm.
         if (!movement->isMoving()) {
             if (stopRequested && !returningHome) {
@@ -269,9 +332,11 @@ void IRAM_ATTR Runner::run()
             }
             if (paused && !pauseRequested) {
                 paused = false;
-                // The motors stopped in the middle of a line: ramp up again from a stop.
+                // The motors stopped in the middle of a move: ramp up again from a stop.
                 if (currentTask->name() == InterpolatingMovementTask::NAME) {
                     static_cast<InterpolatingMovementTask *>(currentTask)->restartFromStop();
+                } else if (currentTask->name() == CurveMovementTask::NAME) {
+                    static_cast<CurveMovementTask *>(currentTask)->restartFromStop();
                 }
                 if (penDownBeforePause) pen->slowDown();
                 dlog("Drawing resumed");
@@ -285,8 +350,12 @@ void IRAM_ATTR Runner::run()
 
         if (currentTask->isDone())
         {
-            if (currentTask->name() == InterpolatingMovementTask::NAME && !returningHome) {
-                auto distanceCovered = Movement::distanceBetweenPoints(startPosition, targetPosition);
+            const bool isMoveTask = currentTask->name() == InterpolatingMovementTask::NAME;
+            const bool isCurveTask = currentTask->name() == CurveMovementTask::NAME;
+            if ((isMoveTask || isCurveTask) && !returningHome) {
+                const double distanceCovered = isCurveTask
+                    ? static_cast<CurveMovementTask *>(currentTask)->arcLength()
+                    : Movement::distanceBetweenPoints(startPosition, targetPosition);
                 distanceSoFar += distanceCovered;
                 startPosition = targetPosition;
                 // Clamp before the conversion: a tiny total distance gives a ratio too large for an int.

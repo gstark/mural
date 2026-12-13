@@ -50,6 +50,19 @@ function validateMuralCommands(commands: string[], widthMm: number, heightMm: nu
       penDown = false
     } else if (line === 'p1') {
       penDown = true
+    } else if (line.startsWith('c ')) {
+      const parts = line.slice(2).split(' ')
+      expect(parts).toHaveLength(6)
+      for (let k = 0; k < 6; k += 2) {
+        const x = Number(parts[k])
+        const y = Number(parts[k + 1])
+        expect(Number.isFinite(x)).toBe(true)
+        expect(Number.isFinite(y)).toBe(true)
+        expect(x).toBeGreaterThanOrEqual(0)
+        expect(x).toBeLessThanOrEqual(widthMm + 0.05)
+        expect(y).toBeGreaterThanOrEqual(0)
+        expect(y).toBeLessThanOrEqual(heightMm + 0.05)
+      }
     } else {
       const parts = line.split(' ')
       expect(parts).toHaveLength(2)
@@ -149,7 +162,12 @@ describe('Copperplate Flow renderer', () => {
     const resMarker = generateCopperplateFlow(source, marker, baseParams(140, 140))
     const resFine = generateCopperplateFlow(source, finePen, baseParams(140, 140))
 
+    validateMuralCommands(resMarker.commands, 140, 140)
+    validateMuralCommands(resFine.commands, 140, 140)
     expect(resFine.drawDistance).toBeGreaterThan(resMarker.drawDistance * 1.4)
+    // Smooth shaded sphere produces curved engraving ribbons emitted as native cubic Beziers.
+    const curveCmds = resFine.commands.filter((c) => c.startsWith('c '))
+    expect(curveCmds.length).toBeGreaterThan(10)
   })
 
   it('clips strictly to Paper-mode bounds and supports renderCopperplateFlow worker entrypoint', () => {

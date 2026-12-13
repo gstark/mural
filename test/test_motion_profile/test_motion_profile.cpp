@@ -344,8 +344,32 @@ void test_invalid_load_ramps() {
     TEST_ASSERT_FALSE(r.isValid());
 }
 
+void test_curve_limits_cruise_at_light_load_with_gentle_ramp() {
+    const LoadRamp d;
+    const RampLimits base;
+    // Light load: curves cruise at full requested speed (2000) with gentle base startSpeed/acceleration.
+    LineLimits l = d.curveLimitsAt(0.60, 2000, base);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 2000.0, l.maxSpeed);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, base.startSpeed, l.ramp.startSpeed);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, base.acceleration, l.ramp.acceleration);
+    // Heavy load: curves fall back to heavySpeed (1500).
+    l = d.curveLimitsAt(d.heavyLoad, 2000, base);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.heavySpeed, l.maxSpeed);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, base.startSpeed, l.ramp.startSpeed);
+    // Mid load: linear interpolation between 2000 and 1500.
+    l = d.curveLimitsAt((d.lightLoad + d.heavyLoad) / 2.0, 2000, base);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-6, (2000.0 + d.heavySpeed) / 2.0, l.maxSpeed);
+    // Slower drawing speed is never exceeded.
+    l = d.curveLimitsAt(0.55, 650, base);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, 650.0, l.maxSpeed);
+    // NaN load falls back to heavySpeed.
+    l = d.curveLimitsAt(std::nan(""), 2000, base);
+    TEST_ASSERT_DOUBLE_WITHIN(1e-9, d.heavySpeed, l.maxSpeed);
+}
+
 int main(int, char **) {
     UNITY_BEGIN();
+    RUN_TEST(test_curve_limits_cruise_at_light_load_with_gentle_ramp);
     RUN_TEST(test_straight_join_keeps_full_speed);
     RUN_TEST(test_corner_drops_to_start_speed);
     RUN_TEST(test_bend_limits_the_speed_jump);

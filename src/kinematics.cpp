@@ -81,36 +81,38 @@ double Kinematics::solveTorqueEquilibrium(const double phi_L, const double phi_R
     const double s_L = d_t / 2.0;
     const double s_R = d_t / 2.0;
 
-    double gamma_best = 99999999;
-    double T_delta_best = 99999999;
-
     constexpr double gamma_step = 0.20 * kPi / 180.0;
     constexpr double gamma_min = -90.0 * kPi / 180.0;
     constexpr double gamma_max = 90.0 * kPi / 180.0;
-    constexpr double gamma_search_window = 2.0 * kPi / 180.0;
+    constexpr int max_steps = 10; // gamma_init +- 2.0 deg in 0.20 deg steps
     const double F_G = mass_bot * g_constant;
+    const double s_L_F_L = s_L * F_L;
+    const double s_R_F_R = s_R * F_R;
+    const double d_m_F_G = d_m * F_G;
 
-    for (double gamma = gamma_init - gamma_search_window;
-         gamma > gamma_min &&
-         gamma < gamma_max &&
-         gamma <= gamma_init + gamma_search_window;
-         gamma += gamma_step) {
-        const double alpha = phi_L - gamma;
-        const double beta = phi_R + gamma;
+    auto torqueAt = [&](double gamma) -> double {
+        // d_m * tan(gamma) * F_G * cos(gamma) == d_m * F_G * sin(gamma).
+        return s_R_F_R * std::sin(phi_R + gamma) - s_L_F_L * std::sin(phi_L - gamma) + d_m_F_G * std::sin(gamma);
+    };
 
-        const double T_L = s_L * std::sin(alpha) * F_L;
-        const double T_R = s_R * std::sin(beta) * F_R;
+    // Start at gamma_init (where the previous 1 mm point was) and walk toward zero torque
+    // on the same 0.20 deg grid. Since torque rises monotonically with gamma, this reaches the
+    // optimum in 1-2 evaluations instead of scanning up from gamma_init - 2 deg every time.
+    double gamma_best = gamma_init;
+    double T_best = torqueAt(gamma_init);
+    double abs_best = std::fabs(T_best);
+    const int dir = (T_best > 0.0) ? -1 : 1;
 
-        const double s_m = d_m * std::tan(gamma);
-        const double F_m = F_G * std::cos(gamma);
-        const double T_m = s_m * F_m;
-
-        const double T_delta = T_R - T_L + T_m;
-        if (std::fabs(T_delta) < std::fabs(T_delta_best)) {
-            T_delta_best = T_delta;
+    for (int step = 1; step <= max_steps; step++) {
+        const double gamma = gamma_init + dir * step * gamma_step;
+        if (gamma <= gamma_min || gamma >= gamma_max) break;
+        const double T_delta = torqueAt(gamma);
+        const double abs_delta = std::fabs(T_delta);
+        if (abs_delta < abs_best) {
+            abs_best = abs_delta;
             gamma_best = gamma;
         } else {
-            return gamma_best;
+            break;
         }
     }
 

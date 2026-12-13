@@ -45,6 +45,18 @@ LineLimits LoadRamp::limitsAt(double load, double speed, const RampLimits &base,
     return out;
 }
 
+LineLimits LoadRamp::curveLimitsAt(double load, double speed, const RampLimits &base) const {
+    // 1 at lightLoad and below, 0 at heavyLoad and above. A load that is not a number counts as heavy.
+    double light = (heavyLoad - load) / (heavyLoad - lightLoad);
+    if (!(light > 0.0)) light = 0.0;
+    if (light > 1.0) light = 1.0;
+    const double heavyTop = std::min(speed, heavySpeed);
+    LineLimits out;
+    out.maxSpeed = heavyTop + light * (speed - heavyTop);
+    out.ramp = base;
+    return out;
+}
+
 double netFraction(double px, double py, double dx, double dy, double nx, double ny, double longLine) {
     const double length = std::hypot(dx, dy);
     if (!(length > 0.0)) {

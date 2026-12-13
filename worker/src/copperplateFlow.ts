@@ -22,6 +22,7 @@ import { gaussianBlurInPlace } from './commandRasterizer';
 import { ScoreBounds, evaluatePrintScore } from './printScore';
 import { commandByteSize } from './zigzagCore';
 import { RenderOutput } from './strokes';
+import { cubicArcLength, fitStrokeToSegments } from './curveFit';
 
 export const COPPERPLATE_STEPS = [
     'Analyzing structure',
@@ -863,49 +864,20 @@ function traceStreamline(
 // Simplification, Travel Optimization (Spatial NN + 2-opt), & Mural Command Emission
 // ---------------------------------------------------------------------------
 
-function rdpSimplify(pts: Pt[], tol: number): Pt[] {
-    const n = pts.length;
-    if (n < 3) return pts;
-    const keep = new Uint8Array(n);
-    keep[0] = 1;
-    keep[n - 1] = 1;
-    const stack: [number, number][] = [[0, n - 1]];
-    while (stack.length > 0) {
-        const [a, b] = stack.pop()!;
-        const ax = pts[a].x;
-        const ay = pts[a].y;
-        const dx = pts[b].x - ax;
-        const dy = pts[b].y - ay;
-        const len = Math.hypot(dx, dy);
-        let worst = -1;
-        let worstIdx = -1;
-        for (let i = a + 1; i < b; i++) {
-            const d = len < 1e-9
-                ? Math.hypot(pts[i].x - ax, pts[i].y - ay)
-                : Math.abs(dy * (pts[i].x - ax) - dx * (pts[i].y - ay)) / len;
-            if (d > worst) {
-                worst = d;
-                worstIdx = i;
-            }
-        }
-        if (worst > tol && worstIdx !== -1) {
-            keep[worstIdx] = 1;
-            stack.push([a, worstIdx], [worstIdx, b]);
-        }
-    }
-    const out: Pt[] = [];
-    for (let i = 0; i < n; i++) {
-        if (keep[i]) out.push(pts[i]);
-    }
-    return out;
-}
-
-function orderStrokesOptimized(strokes: Pt[][], homeX: number, homeY: number): Pt[][] {
+function orderStrokesOptimized(
+    strokes: Pt[][],
+    homeX: number,
+    homeY: number,
+    canJoin?: (a: Pt, b: Pt) => boolean,
+    maxJoinDist = 0,
+): Pt[][] {
     const valid = strokes.filter((s) => s.length >= 2);
     const n = valid.length;
     if (n <= 1) return valid;
 
-    // Fast greedy nearest-endpoint ordering using flat Float32Arrays
+    // Fast greedy nearest-endpoint ordering using flat Float32Arrays.
+    // When canJoin is provided, prefer any pen-down joinable neighbor within maxJoinDist over a
+    // pen-up jump (avoiding a ~1.25 s servo lift is worth far more than a few mm of travel).
     const sx = new Float32Array(n);
     const sy = new Float32Array(n);
     const ex = new Float32Array(n);
@@ -922,16 +894,35 @@ function orderStrokesOptimized(strokes: Pt[][], homeX: number, homeY: number): P
     const ordered: Pt[][] = new Array(n);
     let cx = homeX;
     let cy = homeY;
+    const maxJoinD2 = maxJoinDist * maxJoinDist;
+    const curPt: Pt = { x: cx, y: cy };
+    const candPt: Pt = { x: 0, y: 0 };
 
     for (let step = 0; step < n; step++) {
+        let bestJoinD2 = Infinity;
+        let bestJoinIdx = -1;
+        let bestJoinRev = false;
         let bestD2 = Infinity;
         let bestIdx = 0;
         let bestRev = false;
+        curPt.x = cx;
+        curPt.y = cy;
+        const allowJoin = step > 0 && canJoin !== undefined && maxJoinD2 > 0;
+
         for (let i = 0; i < n; i++) {
             if (used[i]) continue;
             const d0x = sx[i] - cx;
             const d0y = sy[i] - cy;
             const d0 = d0x * d0x + d0y * d0y;
+            if (allowJoin && d0 <= maxJoinD2 && d0 < bestJoinD2) {
+                candPt.x = sx[i];
+                candPt.y = sy[i];
+                if (canJoin!(curPt, candPt)) {
+                    bestJoinD2 = d0;
+                    bestJoinIdx = i;
+                    bestJoinRev = false;
+                }
+            }
             if (d0 < bestD2) {
                 bestD2 = d0;
                 bestIdx = i;
@@ -940,26 +931,40 @@ function orderStrokesOptimized(strokes: Pt[][], homeX: number, homeY: number): P
             const d1x = ex[i] - cx;
             const d1y = ey[i] - cy;
             const d1 = d1x * d1x + d1y * d1y;
+            if (allowJoin && d1 <= maxJoinD2 && d1 < bestJoinD2) {
+                candPt.x = ex[i];
+                candPt.y = ey[i];
+                if (canJoin!(curPt, candPt)) {
+                    bestJoinD2 = d1;
+                    bestJoinIdx = i;
+                    bestJoinRev = true;
+                }
+            }
             if (d1 < bestD2) {
                 bestD2 = d1;
                 bestIdx = i;
                 bestRev = true;
             }
         }
-        used[bestIdx] = 1;
-        const s = bestRev ? [...valid[bestIdx]].reverse() : valid[bestIdx];
+        const pickIdx = bestJoinIdx !== -1 ? bestJoinIdx : bestIdx;
+        const pickRev = bestJoinIdx !== -1 ? bestJoinRev : bestRev;
+        used[pickIdx] = 1;
+        const s = pickRev ? [...valid[pickIdx]].reverse() : valid[pickIdx];
         ordered[step] = s;
         cx = s[s.length - 1].x;
         cy = s[s.length - 1].y;
     }
 
-    // Local 2-opt refinement on pen-up travel jumps (> 5 mm)
+    // Local 2-opt refinement on pen-up travel jumps (> max(5 mm, maxJoinDist))
+    const jumpThresh = Math.max(5, maxJoinDist + 0.5);
     const distPts = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
     for (let iter = 0; iter < 5; iter++) {
         let improved = false;
         const jumps: number[] = [];
         for (let i = 0; i < n - 1; i++) {
-            if (distPts(ordered[i][ordered[i].length - 1], ordered[i + 1][0]) > 5) {
+            const a = ordered[i][ordered[i].length - 1];
+            const b = ordered[i + 1][0];
+            if (distPts(a, b) > jumpThresh && (!canJoin || !canJoin(a, b))) {
                 jumps.push(i);
             }
         }
@@ -1271,49 +1276,15 @@ export function generateCopperplateFlow(
     }
 
     // -----------------------------------------------------------------------
-    // Curvature/Salience-Adaptive RDP + Travel Optimization + Dark-Ink Chaining
+    // Join-Aware Travel Optimization + Salience-Adaptive Cubic Bezier Fitting
     // -----------------------------------------------------------------------
     updateStatus(COPPERPLATE_STEPS[3], 0);
-    const simplified: Pt[][] = [];
-    for (let i = 0; i < allStrokes.length; i++) {
-        const st = allStrokes[i];
-        let maxSal = 0;
-        for (let k = 0; k < st.length; k += 3) {
-            const gx = Math.max(0, Math.min(gw - 1, Math.floor(st[k].x * ppm)));
-            const gy = Math.max(0, Math.min(gh - 1, Math.floor(st[k].y * ppm)));
-            const s = salience[gy * gw + gx];
-            if (s > maxSal) maxSal = s;
-        }
-        const tol = maxSal > 0.30 ? 0.10 : 0.22;
-        const simp = rdpSimplify(st, tol);
-        if (simp.length >= 2) simplified.push(simp);
-    }
 
-    const ordered = orderStrokesOptimized(simplified, params.homeX, params.homeY);
-
-    if (params.plateBorder) {
-        const b = 0.6;
-        const bl = Math.max(b, params.bounds.left + b);
-        const br = Math.min(params.widthMm - b, params.bounds.right - b);
-        const bt = Math.max(b, params.bounds.top + b);
-        const bb = Math.min(params.heightMm - b, params.bounds.bottom - b);
-        if (br > bl + 2 && bb > bt + 2) {
-            ordered.push([
-                { x: bl, y: bt },
-                { x: br, y: bt },
-                { x: br, y: bb },
-                { x: bl, y: bb },
-                { x: bl, y: bt },
-            ]);
-        }
-    }
-
-    updateStatus(COPPERPLATE_STEPS[3], 0.7);
-
-    // Emit Mural command stream with invisible dark-ink turnaround chaining
-    const joinMidMm = Math.max(2.0, wEff * 1.35);
-    const joinDarkMm = Math.max(4.5, wEff * 3.1);
-    const maxJoinPasses = Math.min(1.95, physics.maxPasses * 0.76);
+    // Invisible dark-ink turnaround chaining rules (shared by ordering & emission).
+    const joinShortMm = Math.max(2.2, wEff * 1.8);
+    const joinMidMm = Math.max(3.5, wEff * 2.6);
+    const joinDarkMm = Math.max(5.5, wEff * 4.0);
+    const maxJoinPasses = Math.min(2.15, physics.maxPasses * 0.80);
 
     const canJoin = (a: Pt, b: Pt): boolean => {
         const d = Math.hypot(b.x - a.x, b.y - a.y);
@@ -1333,8 +1304,33 @@ export function generateCopperplateFlow(
             if (canvas.physicalPasses[gi] > maxP) maxP = canvas.physicalPasses[gi];
         }
         if (maxP > maxJoinPasses) return false;
-        return d <= joinMidMm ? minCov >= 0.40 : minCov >= 0.78;
+        if (d <= joinShortMm) return minCov >= 0.28;
+        if (d <= joinMidMm) return minCov >= 0.45;
+        return minCov >= 0.72;
     };
+
+    const ordered = orderStrokesOptimized(allStrokes, params.homeX, params.homeY, canJoin, joinDarkMm);
+
+    let borderStrokeIdx = -1;
+    if (params.plateBorder) {
+        const b = 0.6;
+        const bl = Math.max(b, params.bounds.left + b);
+        const br = Math.min(params.widthMm - b, params.bounds.right - b);
+        const bt = Math.max(b, params.bounds.top + b);
+        const bb = Math.min(params.heightMm - b, params.bounds.bottom - b);
+        if (br > bl + 2 && bb > bt + 2) {
+            borderStrokeIdx = ordered.length;
+            ordered.push([
+                { x: bl, y: bt },
+                { x: br, y: bt },
+                { x: br, y: bb },
+                { x: bl, y: bb },
+                { x: bl, y: bt },
+            ]);
+        }
+    }
+
+    updateStatus(COPPERPLATE_STEPS[3], 0.7);
 
     const body: string[] = ['p0'];
     let lastX = Math.round(params.homeX * 10) / 10;
@@ -1347,9 +1343,12 @@ export function generateCopperplateFlow(
     let penLiftCount = 0;
     let lastEnd: Pt | null = null;
 
+    const roundX = (v: number) => Math.round(Math.max(0, Math.min(params.widthMm, v)) * 10) / 10;
+    const roundY = (v: number) => Math.round(Math.max(0, Math.min(params.heightMm, v)) * 10) / 10;
+
     const moveTo = (rawX: number, rawY: number) => {
-        const rx = Math.round(Math.max(0, Math.min(params.widthMm, rawX)) * 10) / 10;
-        const ry = Math.round(Math.max(0, Math.min(params.heightMm, rawY)) * 10) / 10;
+        const rx = roundX(rawX);
+        const ry = roundY(rawY);
         if (rx === lastX && ry === lastY) return;
         const d = Math.hypot(rx - lastX, ry - lastY);
         totalDistance += d;
@@ -1357,6 +1356,32 @@ export function generateCopperplateFlow(
         body.push(`${fmtCoord(rx)} ${fmtCoord(ry)}`);
         lastX = rx;
         lastY = ry;
+    };
+
+    const curveTo = (rawX1: number, rawY1: number, rawX2: number, rawY2: number, rawX3: number, rawY3: number) => {
+        const x1 = roundX(rawX1);
+        const y1 = roundY(rawY1);
+        const x2 = roundX(rawX2);
+        const y2 = roundY(rawY2);
+        const x3 = roundX(rawX3);
+        const y3 = roundY(rawY3);
+        if (x3 === lastX && y3 === lastY && x1 === lastX && y1 === lastY && x2 === lastX && y2 === lastY) {
+            return;
+        }
+        const d = cubicArcLength({ x: lastX, y: lastY }, { x: x1, y: y1 }, { x: x2, y: y2 }, { x: x3, y: y3 });
+        if (d < 1e-4) return;
+        totalDistance += d;
+        if (penDown) drawDistance += d;
+        body.push(`c ${fmtCoord(x1)} ${fmtCoord(y1)} ${fmtCoord(x2)} ${fmtCoord(y2)} ${fmtCoord(x3)} ${fmtCoord(y3)}`);
+        lastX = x3;
+        lastY = y3;
+    };
+
+    const fitBounds = {
+        minX: Math.max(0, params.bounds.left),
+        minY: Math.max(0, params.bounds.top),
+        maxX: Math.min(params.widthMm, params.bounds.right),
+        maxY: Math.min(params.heightMm, params.bounds.bottom),
     };
 
     for (let i = 0; i < ordered.length; i++) {
@@ -1374,8 +1399,28 @@ export function generateCopperplateFlow(
             body.push('p1');
             penDown = true;
         }
-        for (let k = 1; k < st.length; k++) {
-            moveTo(st[k].x, st[k].y);
+        if (i === borderStrokeIdx) {
+            for (let k = 1; k < st.length; k++) {
+                moveTo(st[k].x, st[k].y);
+            }
+        } else {
+            let maxSal = 0;
+            for (let k = 0; k < st.length; k += 3) {
+                const gx = Math.max(0, Math.min(gw - 1, Math.floor(st[k].x * ppm)));
+                const gy = Math.max(0, Math.min(gh - 1, Math.floor(st[k].y * ppm)));
+                const s = salience[gy * gw + gx];
+                if (s > maxSal) maxSal = s;
+            }
+            const tol = maxSal > 0.30 ? 0.10 : 0.20;
+            const segs = fitStrokeToSegments(st, tol, { bounds: fitBounds });
+            for (let k = 0; k < segs.length; k++) {
+                const seg = segs[k];
+                if (seg.kind === 'cubic') {
+                    curveTo(seg.c1.x, seg.c1.y, seg.c2.x, seg.c2.y, seg.end.x, seg.end.y);
+                } else {
+                    moveTo(seg.end.x, seg.end.y);
+                }
+            }
         }
         lastEnd = st[st.length - 1];
     }

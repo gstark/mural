@@ -47,11 +47,13 @@ void InterpolatingMovementTask::startRunning() {
 }
 
 void InterpolatingMovementTask::restartFromStop() {
+    movement->clearPreparedTravel();
     lineStart = movement->getCoordinates();
     entrySpeed = limits.startSpeed;
 }
 
 void InterpolatingMovementTask::stopSoon() {
+    movement->clearPreparedTravel();
     const auto current = movement->getCoordinates();
     const double stepsPerMm = movement->getStepsPerMm();
     const double lineSteps = Movement::distanceBetweenPoints(lineStart, target) * stepsPerMm;
@@ -68,7 +70,20 @@ void InterpolatingMovementTask::stopSoon() {
 }
 
 bool IRAM_ATTR InterpolatingMovementTask::isDone() {
+    movement->consumePreparedCommit();
     if (movement->isMoving()) {
+        if (movement->canPrepareNextSegment()) {
+            const auto currentTarget = movement->getTargetCoordinates();
+            if (!arePointsEqual(currentTarget, target)) {
+                const auto next = getNextIncrement(currentTarget, target);
+                const double stepsPerMm = movement->getStepsPerMm();
+                const double lineSteps = Movement::distanceBetweenPoints(lineStart, target) * stepsPerMm;
+                const double segmentStart = Movement::distanceBetweenPoints(lineStart, currentTarget) * stepsPerMm;
+                const double segmentEnd = Movement::distanceBetweenPoints(lineStart, next) * stepsPerMm;
+                const MotionProfile::Ramp ramp(maxSpeed, entrySpeed, exitSpeed, lineSteps, limits);
+                movement->prepareLinearTravel(next.x, next.y, ramp, segmentStart, segmentEnd);
+            }
+        }
         return false;
     }
 

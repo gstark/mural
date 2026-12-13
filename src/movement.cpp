@@ -105,6 +105,9 @@ void Movement::resumeTopDistance(int distance /* = d_pin in mm */) {
     rightMotor->setCurrentPosition(lengths.right);
 
     moving = false;
+    prepared.valid = false;
+    preparedCommitted = false;
+    stepFiredSincePrepare = false;
 }
 
 void Movement::setOrigin()
@@ -203,6 +206,7 @@ void IRAM_ATTR Movement::updateJog(Jog &jog, AccelStepper *motor, const char *la
 
     if (apply)
     {
+        prepared.valid = false;
         if (dir > 0)
         {
             motor->move(INFINITE_STEPS);
@@ -245,6 +249,8 @@ void Movement::rightStepper(const int dir, const int speed)
 
 void Movement::beltPulse(bool left, int dir)
 {
+    prepared.valid = false;
+    preparedCommitted = false;
     clearJog(left ? leftJog : rightJog);
     AccelStepper *motor = left ? leftMotor : rightMotor;
     const long steps = long((beltPulseMM / kinematics.getCircumference()) * stepsPerRotation);
@@ -334,15 +340,26 @@ void IRAM_ATTR Movement::runSteppers()
             }
         }
         lastRunMicros = now;
-        leftMotor->runSpeedToPosition();
-        rightMotor->runSpeedToPosition();
+        const bool leftStepped = leftMotor->runSpeedToPosition();
+        const bool rightStepped = rightMotor->runSpeedToPosition();
+        if (leftStepped || rightStepped) {
+            stepFiredSincePrepare = true;
+        }
 
         if (leftMotor->distanceToGo() == 0 && rightMotor->distanceToGo() == 0)
         {
-            moving = false;
-            ramped = false;
-            if (verbose) {
-                dlog("Move done: left=%ld right=%ld steps", leftMotor->currentPosition(), rightMotor->currentPosition());
+            if (prepared.valid)
+            {
+                commitPreparedTravel();
+            }
+            else
+            {
+                moving = false;
+                ramped = false;
+                stepFiredSincePrepare = false;
+                if (verbose) {
+                    dlog("Move done: left=%ld right=%ld steps", leftMotor->currentPosition(), rightMotor->currentPosition());
+                }
             }
         }
         else if (ramped)
@@ -364,6 +381,8 @@ Movement::Lengths Movement::getBeltLengths(const double x, const double y) {
 
 float Movement::beginLinearTravel(double x, double y, int speed)
 {
+    prepared.valid = false;
+    preparedCommitted = false;
     ramped = false;
     return startTravel(x, y, speed);
 }
@@ -371,18 +390,19 @@ float Movement::beginLinearTravel(double x, double y, int speed)
 void Movement::beginLinearTravel(double x, double y, const MotionProfile::Ramp &ramp, float rampStart, float rampEnd)
 {
     // Set the ramp only after startTravel(): a throw must leave no ramp for the next move.
+    prepared.valid = false;
+    preparedCommitted = false;
     ramped = false;
     startTravel(x, y, ramp.speedAt(rampStart));
     this->ramp = ramp;
     this->rampStart = rampStart;
     this->rampEnd = rampEnd;
     ramped = true;
+    stepFiredSincePrepare = false;
 }
 
-float Movement::startTravel(double x, double y, float leadSpeed)
+void Movement::validateTarget(double x, double y) const
 {
-    const unsigned long planStart = micros();
-    // Check before X and Y change: after a throw, they must still be the position of the motors.
     if (kinematics.getTopDistance() == -1 || !homed) {
         Serial.println("Not ready");
         throw std::invalid_argument("not ready");
@@ -399,10 +419,73 @@ float Movement::startTravel(double x, double y, float leadSpeed)
         Serial.println("Invalid y");
         throw std::invalid_argument("Invalid y");
     }
+}
 
+void Movement::prepareLinearTravel(double x, double y, const MotionProfile::Ramp &nextRamp, float nextRampStart, float nextRampEnd)
+{
+    const unsigned long planStart = micros();
+    validateTarget(x, y);
+    PreparedSegment seg;
+    seg.valid = true;
+    seg.x = x;
+    seg.y = y;
+    seg.lengths = getBeltLengths(x, y);
+    seg.ramp = nextRamp;
+    seg.rampStart = nextRampStart;
+    seg.rampEnd = nextRampEnd;
+    prepared = seg;
+    stepFiredSincePrepare = false;
+
+    const unsigned long planMicros = micros() - planStart;
+    stepTiming.plans++;
+    stepTiming.planSumMicros += planMicros;
+    if (planMicros > stepTiming.maxPlanMicros) stepTiming.maxPlanMicros = planMicros;
+}
+
+bool IRAM_ATTR Movement::hasPreparedTravel() const
+{
+    return prepared.valid;
+}
+
+bool IRAM_ATTR Movement::consumePreparedCommit()
+{
+    if (!preparedCommitted) {
+        return false;
+    }
+    preparedCommitted = false;
+    return true;
+}
+
+bool IRAM_ATTR Movement::canPrepareNextSegment() const
+{
+    if (!moving || prepared.valid || !stepFiredSincePrepare) {
+        return false;
+    }
+    return leadMotor != nullptr && labs(leadMotor->distanceToGo()) >= 2;
+}
+
+void IRAM_ATTR Movement::clearPreparedTravel()
+{
+    prepared.valid = false;
+}
+
+void IRAM_ATTR Movement::commitPreparedTravel()
+{
+    const PreparedSegment seg = prepared;
+    prepared.valid = false;
+    preparedCommitted = true;
+    applyTravel(seg.x, seg.y, seg.lengths, seg.ramp.speedAt(seg.rampStart));
+    this->ramp = seg.ramp;
+    this->rampStart = seg.rampStart;
+    this->rampEnd = seg.rampEnd;
+    ramped = true;
+    stepFiredSincePrepare = false;
+}
+
+float IRAM_ATTR Movement::applyTravel(double x, double y, const Lengths &lengths, float leadSpeed)
+{
     X = x;
     Y = y;
-    auto lengths = getBeltLengths(x, y);
     auto leftLegSteps = lengths.left;
     auto rightLegSteps = lengths.right;
 
@@ -449,6 +532,16 @@ float Movement::startTravel(double x, double y, float leadSpeed)
     }
 
     moving = true;
+    return moveTime;
+}
+
+float Movement::startTravel(double x, double y, float leadSpeed)
+{
+    const unsigned long planStart = micros();
+    // Check before X and Y change: after a throw, they must still be the position of the motors.
+    validateTarget(x, y);
+    auto lengths = getBeltLengths(x, y);
+    const float moveTime = applyTravel(x, y, lengths, leadSpeed);
     const unsigned long planMicros = micros() - planStart;
     stepTiming.plans++;
     stepTiming.planSumMicros += planMicros;
@@ -497,6 +590,8 @@ Movement::Point Movement::getCoordinates() {
 }
 
 void Movement::extendBelts(int distanceMm) {
+    prepared.valid = false;
+    preparedCommitted = false;
     clearJog(leftJog);
     clearJog(rightJog);
     const int steps = int((distanceMm / kinematics.getCircumference()) * stepsPerRotation);
