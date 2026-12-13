@@ -73,110 +73,125 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
           : 'Enable Paper mode to lock drawings to a physical sheet and check its four corners.'
       }
     >
-      {layout && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink">Move pen to corner</span>
-            {layout.paper.marginMm > 0 && (
-              <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
-                <button
-                  type="button"
-                  onClick={() => setTargetMode('paper')}
-                  disabled={busy}
-                  className={`px-2.5 py-1 rounded-control font-medium ${
-                    targetMode === 'paper' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  Paper edge
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setTargetMode('canvas')}
-                  disabled={busy}
-                  className={`px-2.5 py-1 rounded-control font-medium ${
-                    targetMode === 'canvas' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  Printable margin
-                </button>
+      <div
+        className={
+          layout
+            ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] lg:gap-8 lg:items-start'
+            : 'max-w-lg mx-auto w-full space-y-5'
+        }
+      >
+        {layout && (
+          <div className="min-w-0 space-y-3 lg:order-2 lg:sticky lg:top-6 lg:border-l lg:border-line lg:pl-7">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium text-ink">Move pen to corner</span>
+              {layout.paper.marginMm > 0 && (
+                <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setTargetMode('paper')}
+                    disabled={busy}
+                    className={`px-2.5 py-1 rounded-control font-medium ${
+                      targetMode === 'paper' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    Paper edge
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setTargetMode('canvas')}
+                    disabled={busy}
+                    className={`px-2.5 py-1 rounded-control font-medium ${
+                      targetMode === 'canvas' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    Printable margin
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-control border border-line bg-well/40 p-3 space-y-2">
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={() => handleCorner('tl')} disabled={busy || !state.homed}>
+                  ↖ Top-left
+                </Button>
+                <Button variant="secondary" onClick={() => handleCorner('tr')} disabled={busy || !state.homed}>
+                  Top-right ↗
+                </Button>
               </div>
-            )}
-          </div>
-
-          <div className="rounded-control border border-line bg-well/40 p-3 space-y-2">
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => handleCorner('tl')} disabled={busy || !state.homed}>
-                ↖ Top-left
-              </Button>
-              <Button variant="secondary" onClick={() => handleCorner('tr')} disabled={busy || !state.homed}>
-                Top-right ↗
-              </Button>
+              <div className="grid grid-cols-2 gap-2">
+                <Button
+                  variant="quiet"
+                  onClick={() => moveTo('Center', () => botToPoint(layout.canvasCenter.x, layout.canvasCenter.y))}
+                  disabled={busy || !state.homed}
+                >
+                  Center
+                </Button>
+                <Button
+                  variant="quiet"
+                  onClick={() => moveTo('Home', () => botToHome())}
+                  disabled={busy || !state.homed}
+                >
+                  Return home
+                </Button>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={() => handleCorner('bl')} disabled={busy || !state.homed}>
+                  ↙ Bottom-left
+                </Button>
+                <Button variant="secondary" onClick={() => handleCorner('br')} disabled={busy || !state.homed}>
+                  Bottom-right ↘
+                </Button>
+              </div>
+              {movingTo && (
+                <p className="text-xs text-muted text-center" role="status">
+                  Moving pen up to {movingTo}…
+                </p>
+              )}
+              {!movingTo && activeCorner && (
+                <p className="text-xs text-muted text-center">
+                  Last position: <span className="text-ink font-medium">{activeCorner}</span>
+                </p>
+              )}
+              {!state.homed && (
+                <p className="text-xs text-caution text-center">Home Mural first before moving the pen to corners.</p>
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+
+            <div className="rounded-control border border-line bg-well/40 p-3 space-y-2">
               <Button
-                variant="quiet"
-                onClick={() => moveTo('Center', () => botToPoint(layout.canvasCenter.x, layout.canvasCenter.y))}
+                variant="secondary"
+                onClick={() => onPrintRegistrationMarks(layout)}
                 disabled={busy || !state.homed}
               >
-                Center
+                Print registration marks (pen down)
               </Button>
-              <Button
-                variant="quiet"
-                onClick={() => moveTo('Home', () => botToHome())}
-                disabled={busy || !state.homed}
-              >
-                Return home
-              </Button>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={() => handleCorner('bl')} disabled={busy || !state.homed}>
-                ↙ Bottom-left
-              </Button>
-              <Button variant="secondary" onClick={() => handleCorner('br')} disabled={busy || !state.homed}>
-                Bottom-right ↘
-              </Button>
-            </div>
-            {movingTo && (
-              <p className="text-xs text-muted text-center" role="status">
-                Moving pen up to {movingTo}…
+              <p className="text-xs text-muted">
+                Draws 4 corner L-marks and 4 side center marks on the wall (or painter&apos;s tape) at the paper edges so you can align and hang the sheet before printing.
               </p>
-            )}
-            {!movingTo && activeCorner && (
-              <p className="text-xs text-muted text-center">
-                Last position: <span className="text-ink font-medium">{activeCorner}</span>
-              </p>
-            )}
-            {!state.homed && (
-              <p className="text-xs text-caution text-center">Home Mural first before moving the pen to corners.</p>
-            )}
-          </div>
+            </div>
 
-          <div className="rounded-control border border-line bg-well/40 p-3 space-y-2">
-            <Button
-              variant="secondary"
-              onClick={() => onPrintRegistrationMarks(layout)}
-              disabled={busy || !state.homed}
-            >
-              Print registration marks (pen down)
+            <Button onClick={onDone} disabled={busy}>
+              Done — choose a drawing
             </Button>
-            <p className="text-xs text-muted">
-              Draws 4 corner L-marks and 4 side center marks on the wall (or painter&apos;s tape) at the paper edges so you can align and hang the sheet before printing.
-            </p>
           </div>
+        )}
+
+        <div className={layout ? 'min-w-0 lg:order-1' : 'min-w-0 space-y-5'}>
+          <PaperSetupPanel
+            paper={paper}
+            onChange={onPaperChange}
+            topDistance={topDistance}
+            safeXFraction={state.safeXFraction}
+            safeYFraction={state.safeYFraction}
+          />
+          {!layout && (
+            <Button onClick={onDone} disabled={busy}>
+              Done — choose a drawing
+            </Button>
+          )}
         </div>
-      )}
-
-      <PaperSetupPanel
-        paper={paper}
-        onChange={onPaperChange}
-        topDistance={topDistance}
-        safeXFraction={state.safeXFraction}
-        safeYFraction={state.safeYFraction}
-      />
-
-      <Button onClick={onDone} disabled={busy}>
-        Done — choose a drawing
-      </Button>
+      </div>
     </Card>
   )
 }

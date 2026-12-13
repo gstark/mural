@@ -1,3 +1,5 @@
+import { UndoControls } from './UndoControls'
+
 type NudgeDir = 'up' | 'down' | 'left' | 'right'
 type ZoomDir = 'in' | 'out' | 'reset'
 
@@ -5,9 +7,13 @@ interface DPadProps {
   onNudge: (dir: NudgeDir) => void
   onZoom: (dir: ZoomDir) => void
   transformText?: string
+  canUndo?: boolean
+  onUndo?: () => void
+  canRedo?: boolean
+  onRedo?: () => void
 }
 
-export function DPad({ onNudge, onZoom, transformText }: DPadProps) {
+export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, canRedo = false, onRedo }: DPadProps) {
   return (
     <div className="space-y-2">
       <div className="flex gap-3 items-center justify-center">
@@ -104,8 +110,13 @@ export function DPad({ onNudge, onZoom, transformText }: DPadProps) {
 
       </div>
 
-      {transformText && (
-        <p className="text-center text-sm text-muted tabular-nums">{transformText}</p>
+      {(transformText || onUndo) && (
+        <div className="flex items-center justify-center gap-3">
+          {transformText && (
+            <p className="text-center text-sm text-muted tabular-nums">{transformText}</p>
+          )}
+          {onUndo && <UndoControls canUndo={canUndo} onUndo={onUndo} canRedo={canRedo} onRedo={onRedo} />}
+        </div>
       )}
     </div>
   )

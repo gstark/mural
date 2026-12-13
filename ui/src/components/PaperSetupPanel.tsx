@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { UndoControls } from './UndoControls'
 import {
   cleanDecimal,
   computePaperLayout,
@@ -506,6 +507,53 @@ export function PaperSetupPanel({
 }: Props) {
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
   const [dropEdited, setDropEdited] = useState(false)
+  const [undoStack, setUndoStack] = useState<(PaperConfig | null)[]>([])
+  const [redoStack, setRedoStack] = useState<(PaperConfig | null)[]>([])
+
+  function applyChange(next: PaperConfig | null) {
+    setUndoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    setRedoStack([])
+    onChange(next)
+  }
+
+  function handleUndo() {
+    if (undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]
+    setUndoStack((prev) => prev.slice(0, -1))
+    setRedoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    onChange(previous)
+  }
+
+  function handleRedo() {
+    if (redoStack.length === 0) return
+    const next = redoStack[redoStack.length - 1]
+    setRedoStack((prev) => prev.slice(0, -1))
+    setUndoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    onChange(next)
+  }
+
+  const undoRef = useRef(handleUndo)
+  undoRef.current = handleUndo
+  const redoRef = useRef(handleRedo)
+  redoRef.current = handleRedo
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undoRef.current()
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        redoRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   function handleUnitChange(next: PaperUnit) {
     setUnit(next)
@@ -542,14 +590,14 @@ export function PaperSetupPanel({
 
   function selectPreset(presetId: string) {
     if (presetId === 'custom') {
-      onChange({ ...(paper ?? DEFAULT_PAPER), presetId: 'custom' })
+      applyChange({ ...(paper ?? DEFAULT_PAPER), presetId: 'custom' })
       return
     }
     const preset = PAPER_PRESETS.find((p) => p.id === presetId)
     if (!preset) return
     const w = isLandscape ? Math.max(preset.widthMm, preset.heightMm) : Math.min(preset.widthMm, preset.heightMm)
     const h = isLandscape ? Math.min(preset.widthMm, preset.heightMm) : Math.max(preset.widthMm, preset.heightMm)
-    onChange(
+    applyChange(
       withAutoDrop({
         widthMm: cleanDecimal(w),
         heightMm: cleanDecimal(h),
@@ -564,7 +612,7 @@ export function PaperSetupPanel({
     if (!paper) return
     const short = Math.min(paper.widthMm, paper.heightMm)
     const long = Math.max(paper.widthMm, paper.heightMm)
-    onChange(
+    applyChange(
       withAutoDrop({
         ...paper,
         widthMm: landscape ? long : short,
@@ -585,7 +633,7 @@ export function PaperSetupPanel({
           <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
             <button
               type="button"
-              onClick={() => onChange(null)}
+              onClick={() => applyChange(null)}
               className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
                 paper === null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
               }`}
@@ -596,7 +644,7 @@ export function PaperSetupPanel({
               type="button"
               onClick={() => {
                 setDropEdited(false)
-                onChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
+                applyChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
               }}
               className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
                 paper !== null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
@@ -611,26 +659,34 @@ export function PaperSetupPanel({
       {paper !== null && (
         <div className="space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs text-muted">Units</span>
-            <div
-              role="group"
-              aria-label="Measurement units"
-              className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
-            >
-              {PAPER_UNITS.map((u) => (
-                <button
-                  key={u}
-                  type="button"
-                  aria-pressed={unit === u}
-                  onClick={() => handleUnitChange(u)}
-                  className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                    unit === u ? 'bg-marker text-white' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {u}
-                </button>
-              ))}
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted">Units</span>
+              <div
+                role="group"
+                aria-label="Measurement units"
+                className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
+              >
+                {PAPER_UNITS.map((u) => (
+                  <button
+                    key={u}
+                    type="button"
+                    aria-pressed={unit === u}
+                    onClick={() => handleUnitChange(u)}
+                    className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                      unit === u ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    {u}
+                  </button>
+                ))}
+              </div>
             </div>
+            <UndoControls
+              canUndo={undoStack.length > 0}
+              onUndo={handleUndo}
+              canRedo={redoStack.length > 0}
+              onRedo={handleRedo}
+            />
           </div>
 
           <div className={hideOrientationToggle ? '' : 'grid grid-cols-[1fr_auto] gap-2 items-end'}>
@@ -682,7 +738,7 @@ export function PaperSetupPanel({
                   unit={unit}
                   minMm={50}
                   maxMm={5000}
-                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
+                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
                 />
                 <DimensionInput
                   label="Height"
@@ -690,7 +746,7 @@ export function PaperSetupPanel({
                   unit={unit}
                   minMm={50}
                   maxMm={5000}
-                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
+                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
                 />
               </div>
 
@@ -701,7 +757,7 @@ export function PaperSetupPanel({
                   unit={unit}
                   minMm={0}
                   maxMm={maxMarginMm}
-                  onChangeMm={(mm) => onChange(withAutoDrop({ ...paper, marginMm: mm }))}
+                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, marginMm: mm }))}
                 />
                 <DimensionInput
                   label="Extra drop from top"
@@ -711,7 +767,7 @@ export function PaperSetupPanel({
                   maxMm={2000}
                   onChangeMm={(mm) => {
                     setDropEdited(true)
-                    onChange({ ...paper, topOffsetMm: mm })
+                    applyChange({ ...paper, topOffsetMm: mm })
                   }}
                 />
               </div>
@@ -724,7 +780,7 @@ export function PaperSetupPanel({
                 unit={unit}
                 minMm={50}
                 maxMm={5000}
-                onChangeMm={(mm) => onChange({ ...paper, widthMm: mm, presetId: 'custom' })}
+                onChangeMm={(mm) => applyChange({ ...paper, widthMm: mm, presetId: 'custom' })}
               />
               <DimensionInput
                 label="Height"
@@ -732,7 +788,7 @@ export function PaperSetupPanel({
                 unit={unit}
                 minMm={50}
                 maxMm={5000}
-                onChangeMm={(mm) => onChange({ ...paper, heightMm: mm, presetId: 'custom' })}
+                onChangeMm={(mm) => applyChange({ ...paper, heightMm: mm, presetId: 'custom' })}
               />
               <DimensionInput
                 label="Margin"
@@ -740,7 +796,7 @@ export function PaperSetupPanel({
                 unit={unit}
                 minMm={0}
                 maxMm={maxMarginMm}
-                onChangeMm={(mm) => onChange({ ...paper, marginMm: mm })}
+                onChangeMm={(mm) => applyChange({ ...paper, marginMm: mm })}
               />
             </div>
           )}
@@ -755,7 +811,7 @@ export function PaperSetupPanel({
                 type="button"
                 onClick={() => {
                   setDropEdited(false)
-                  onChange({ ...paper, topOffsetMm: kinematics.optimalTopOffsetMm })
+                  applyChange({ ...paper, topOffsetMm: kinematics.optimalTopOffsetMm })
                 }}
                 className="font-medium text-marker hover:underline"
               >

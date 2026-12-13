@@ -84,6 +84,10 @@ export function CommandPreviewCanvas({
   const [mode, setMode] = useState<PreviewMode>('wall')
   const [showOriginal, setShowOriginal] = useState(false)
   const [viewingDistanceM, setViewingDistanceM] = useState(() => defaultViewingDistanceM(widthMm, heightMm))
+  const [draftViewingDistanceM, setDraftViewingDistanceM] = useState<number | null>(null)
+  const draftViewingRef = useRef<number | null>(null)
+  const viewingDraggingRef = useRef(false)
+  const viewingCleanupRef = useRef<(() => void) | null>(null)
   const [enlarged, setEnlarged] = useState(false)
   const [zoom, setZoom] = useState<number>(1)
   const [panCenter, setPanCenter] = useState<{ x: number; y: number }>({ x: 0.5, y: 0.5 })
@@ -114,7 +118,25 @@ export function CommandPreviewCanvas({
 
   useEffect(() => {
     setViewingDistanceM(defaultViewingDistanceM(widthMm, heightMm))
+    setDraftViewingDistanceM(null)
+    draftViewingRef.current = null
   }, [widthMm, heightMm])
+
+  useEffect(() => {
+    return () => {
+      viewingCleanupRef.current?.()
+    }
+  }, [])
+
+  function commitViewingDistance() {
+    viewingDraggingRef.current = false
+    viewingCleanupRef.current?.()
+    viewingCleanupRef.current = null
+    const pending = draftViewingRef.current
+    draftViewingRef.current = null
+    setDraftViewingDistanceM(null)
+    if (pending !== null) setViewingDistanceM(pending)
+  }
 
   useEffect(() => {
     onPreviewBusyChange?.(previewBusy)
@@ -469,7 +491,7 @@ export function CommandPreviewCanvas({
 
       {/* Main preview frame */}
       <div
-        className="relative w-full max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh] overflow-hidden rounded-lg border border-line bg-plaster"
+        className="relative w-full max-h-64 sm:max-h-80 lg:max-h-[min(52dvh,500px)] overflow-hidden rounded-[min(1vw,12px)] border border-line bg-plaster"
         style={{ aspectRatio: `${widthMm} / ${heightMm}`, ...wallStyle }}
       >
         {showOriginal && sourceUrl ? (
@@ -574,7 +596,10 @@ export function CommandPreviewCanvas({
       {!showOriginal && mode === 'wall' && (
         <div className="flex items-center gap-3 text-xs text-muted">
           <label htmlFor="viewingDistance" className="whitespace-nowrap">
-            Viewing distance: <span className="text-ink font-medium">{viewingDistanceM.toFixed(1)} m</span>
+            Viewing distance:{' '}
+            <span className="text-ink font-medium tabular-nums">
+              {(draftViewingDistanceM ?? viewingDistanceM).toFixed(1)} m
+            </span>
           </label>
           <input
             id="viewingDistance"
@@ -582,9 +607,41 @@ export function CommandPreviewCanvas({
             min={0.3}
             max={4.0}
             step={0.1}
-            value={viewingDistanceM}
-            onChange={(e) => setViewingDistanceM(parseFloat(e.target.value))}
-            className="flex-1 accent-marker"
+            value={draftViewingDistanceM ?? viewingDistanceM}
+            onPointerDown={() => {
+              viewingDraggingRef.current = true
+              viewingCleanupRef.current?.()
+              const onRelease = () => commitViewingDistance()
+              window.addEventListener('pointerup', onRelease, { once: true })
+              window.addEventListener('pointercancel', onRelease, { once: true })
+              viewingCleanupRef.current = () => {
+                window.removeEventListener('pointerup', onRelease)
+                window.removeEventListener('pointercancel', onRelease)
+              }
+            }}
+            onKeyDown={(e) => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                viewingDraggingRef.current = true
+              }
+            }}
+            onKeyUp={(e) => {
+              if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key)) {
+                commitViewingDistance()
+              }
+            }}
+            onBlur={() => {
+              if (viewingDraggingRef.current || draftViewingRef.current !== null) commitViewingDistance()
+            }}
+            onChange={(e) => {
+              const next = parseFloat(e.target.value)
+              if (viewingDraggingRef.current) {
+                draftViewingRef.current = next
+                setDraftViewingDistanceM(next)
+                return
+              }
+              setViewingDistanceM(next)
+            }}
+            className="flex-1 accent-marker cursor-pointer"
           />
         </div>
       )}

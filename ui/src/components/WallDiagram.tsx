@@ -5,6 +5,8 @@ interface Props {
   step: StepKey
   /** Distance between the nails [mm], or null when not known yet */
   distance: number | null
+  /** Slightly shorter cap on wide desktop workspace screens so split preview + controls fit above the fold. */
+  compact?: boolean
 }
 
 // The wall the Mural hangs on: two nails, two belts, the Mural and its pen. It is also the
@@ -57,7 +59,7 @@ function useTween(target: number, ms = 650) {
   return value
 }
 
-export function WallDiagram({ step, distance }: Props) {
+export function WallDiagram({ step, distance, compact = false }: Props) {
   const spread = useTween(nailSpread(distance), 400)
   const y = useTween(muralY(step))
 
@@ -77,7 +79,12 @@ export function WallDiagram({ step, distance }: Props) {
     distance === null ? 'Distance not set' : `${distance.toLocaleString('en-US')} mm between the nails`
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-auto max-h-[200px] block" role="img" aria-label={label}>
+    <svg
+      viewBox={`0 0 ${W} ${H}`}
+      className={`w-full h-auto block ${compact ? 'max-h-[180px] lg:max-h-[120px]' : 'max-h-[200px]'}`}
+      role="img"
+      aria-label={label}
+    >
       {/* dimension line between the nails */}
       <g className={step === 'distance' ? 'text-marker' : 'text-nail'}>
         <line x1={leftX} y1={12} x2={rightX} y2={12} stroke="currentColor" strokeWidth={1.5} />

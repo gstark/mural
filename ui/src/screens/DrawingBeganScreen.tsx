@@ -135,55 +135,59 @@ export function DrawingBeganScreen({ drawingId, state, commands, speed, onContin
   return (
     <Card title={returningHome ? 'Mural goes home' : paused ? 'The drawing is paused' : 'Mural is drawing'}>
       {status ? (
-        <>
-          <div className="flex items-baseline justify-between gap-4">
-            <div>
-              <p className="text-[2.5rem] font-semibold leading-none tabular-nums text-ink">{status.progress}%</p>
-              {remainingSec !== null && (
-                <p className="mt-1 text-sm text-muted tabular-nums">
-                  about {formatDuration(remainingSec)} left
-                </p>
-              )}
-            </div>
-            <p className="flex items-center gap-2 text-sm font-medium text-ink" role="status">
-              <span
-                className={`h-3 w-3 rounded-full border-2 border-marker ${status.penDown ? 'bg-marker' : 'bg-transparent'}`}
-              />
-              {status.penDown ? 'Pen down: drawing' : paused ? 'Pen up: paused' : 'Pen up: moving'}
-            </p>
+        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
+          <div className="min-w-0 order-2 lg:order-1">
+            <DrawingMap view={view} timeline={timeline} planned={planned} />
           </div>
-          <ProgressBar value={status.progress} />
-          <DrawingMap view={view} timeline={timeline} planned={planned} />
-          {!returningHome && (
-            <div className="flex gap-3">
-              {paused ? (
-                <Button onClick={() => void send(() => resumeDrawing(status.id))} disabled={sending}>
-                  Resume
-                </Button>
-              ) : (
-                <Button variant="secondary" onClick={() => void send(() => pauseDrawing(status.id))} disabled={sending}>
-                  Pause
-                </Button>
-              )}
-              <Button variant="danger" onClick={handleStop} disabled={sending}>
-                Stop
-              </Button>
+          <div className="min-w-0 space-y-5 order-1 lg:order-2 lg:border-l lg:border-line lg:pl-7">
+            <div className="flex items-baseline justify-between gap-4">
+              <div>
+                <p className="text-[2.5rem] font-semibold leading-none tabular-nums text-ink">{status.progress}%</p>
+                {remainingSec !== null && (
+                  <p className="mt-1 text-sm text-muted tabular-nums">
+                    about {formatDuration(remainingSec)} left
+                  </p>
+                )}
+              </div>
+              <p className="flex items-center gap-2 text-sm font-medium text-ink" role="status">
+                <span
+                  className={`h-3 w-3 rounded-full border-2 border-marker ${status.penDown ? 'bg-marker' : 'bg-transparent'}`}
+                />
+                {status.penDown ? 'Pen down: drawing' : paused ? 'Pen up: paused' : 'Pen up: moving'}
+              </p>
             </div>
-          )}
-          {paused && (
-            <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
-              The pen is up and the motors hold the position. Do not move Mural.
-            </p>
-          )}
-        </>
+            <ProgressBar value={status.progress} />
+            {!returningHome && (
+              <div className="flex gap-3">
+                {paused ? (
+                  <Button onClick={() => void send(() => resumeDrawing(status.id))} disabled={sending}>
+                    Resume
+                  </Button>
+                ) : (
+                  <Button variant="secondary" onClick={() => void send(() => pauseDrawing(status.id))} disabled={sending}>
+                    Pause
+                  </Button>
+                )}
+                <Button variant="danger" onClick={handleStop} disabled={sending}>
+                  Stop
+                </Button>
+              </div>
+            )}
+            {paused && (
+              <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
+                The pen is up and the motors hold the position. Do not move Mural.
+              </p>
+            )}
+            {!hasPlannedProgress && (
+              <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
+                The lines appear from the moment this page started to listen.
+              </p>
+            )}
+          </div>
+        </div>
       ) : (
         <p className="text-muted leading-relaxed" role="status">
           Waiting for the first status from Mural…
-        </p>
-      )}
-      {!hasPlannedProgress && (
-        <p className="text-sm text-muted leading-relaxed max-w-[60ch]">
-          The lines appear from the moment this page started to listen.
         </p>
       )}
     </Card>

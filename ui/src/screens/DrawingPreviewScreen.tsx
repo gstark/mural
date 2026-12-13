@@ -12,6 +12,7 @@ import { formatDuration, savedDrawSpeed, useDrawingWork } from '../hooks/useDraw
 import { drawingSeconds } from '../simulation/timeline'
 import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
+import { UndoControls } from '../components/UndoControls'
 import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { ZigZagOptimize } from '../components/ZigZagOptimize'
@@ -159,6 +160,7 @@ function renderLeaf(
         step={param.step}
         value={Number(params[param.id] ?? param.default)}
         onChange={(v) => onChange(param.id, v)}
+        commitOnRelease
         disabled={disabled}
         labelAdornment={lockButton}
       />
@@ -204,6 +206,13 @@ function renderLeaf(
   return null
 }
 
+interface PreviewSnapshot {
+  params: Record<string, RendererParamValue>
+  penSpec: PenSpec
+}
+
+const MAX_UNDO_HISTORY = 50
+
 export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, autoAccept = false, paperLayout = null }: Props) {
   const [saveToLibrary, setSaveToLibrary] = useState(!autoAccept)
   const [params, setParams] = useState<Record<string, RendererParamValue>>(() => {
@@ -237,6 +246,8 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [busySince, setBusySince] = useState(Date.now)
   const [showContext, setShowContext] = useState(false)
   const [penSpec, setPenSpec] = useState<PenSpec>(loadSavedPenSpec)
+  const [undoStack, setUndoStack] = useState<PreviewSnapshot[]>([])
+  const [redoStack, setRedoStack] = useState<PreviewSnapshot[]>([])
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
@@ -382,6 +393,11 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const maxStorageBytes = (state.freeKb ?? 2600) * 1024
   const exceedsStorage = Boolean(result?.exceedsByteLimit) || (finalUploadBytes !== null && finalUploadBytes > maxStorageBytes)
 
+  function pushUndoSnapshot(snapshot: PreviewSnapshot) {
+    setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), { params: { ...snapshot.params }, penSpec: { ...snapshot.penSpec } }])
+    setRedoStack([])
+  }
+
   function triggerRender(p: Record<string, RendererParamValue>, nextPen = penSpec) {
     setBusySince(Date.now())
     render(renderer, { svgState, imageState }, p, nextPen.tipWidthMm, state, nextPen, paperLayout)
@@ -389,6 +405,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   function updatePenSpec(next: PenSpec) {
     const clean = normalizePenSpec(next)
+    pushUndoSnapshot({ params, penSpec })
     setBusySince(Date.now())
     setPenSpec(clean)
     if (renderer.usesPenWidth) triggerRender(params, clean)
@@ -416,6 +433,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   function handleOptimized(found: Record<string, RendererParamValue>, optimizedResult?: RenderResult) {
     const clean = renderer.id === 'rasterZigZag' ? normalizeZigZagParams(found) : found
+    pushUndoSnapshot({ params, penSpec })
     setParams(clean)
     if (optimizedResult) {
       adoptResult(optimizedResult)
@@ -425,10 +443,57 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   }
 
   function handleParamChange(id: string, value: RendererParamValue) {
+    if (params[id] === value) return
+    pushUndoSnapshot({ params, penSpec })
     const newParams = { ...params, [id]: value }
     setParams(newParams)
     triggerRender(newParams, penSpec)
   }
+
+  function handleUndo() {
+    if (optimizing || undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]
+    setUndoStack((prev) => prev.slice(0, -1))
+    setRedoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), { params: { ...params }, penSpec: { ...penSpec } }])
+    setParams(previous.params)
+    setPenSpec(previous.penSpec)
+    triggerRender(previous.params, previous.penSpec)
+  }
+
+  function handleRedo() {
+    if (optimizing || redoStack.length === 0) return
+    const next = redoStack[redoStack.length - 1]
+    setRedoStack((prev) => prev.slice(0, -1))
+    setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), { params: { ...params }, penSpec: { ...penSpec } }])
+    setParams(next.params)
+    setPenSpec(next.penSpec)
+    triggerRender(next.params, next.penSpec)
+  }
+
+  const undoRef = useRef(handleUndo)
+  undoRef.current = handleUndo
+  const redoRef = useRef(handleRedo)
+  redoRef.current = handleRedo
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type === 'text'))) {
+        return
+      }
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undoRef.current()
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        redoRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   function handleDownloadCommands() {
     if (!commandsText) return
@@ -465,6 +530,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   function handleReset() {
     const defaults = defaultParams(renderer)
+    pushUndoSnapshot({ params, penSpec })
     setParams(defaults)
     triggerRender(defaults, penSpec)
   }
@@ -511,132 +577,138 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   return (
     <Card title="Drawing preview">
-      <CommandPreviewCanvas
-        commands={result?.commands ?? null}
-        widthMm={previewWidth}
-        heightMm={previewHeight}
-        penSpec={penSpec}
-        wallColor={wallColor}
-        sourceUrl={sourceCompareUrl}
-        rendering={isRendering}
-        contextActive={contextActive}
-        onPreviewDataUrl={handlePreviewDataUrl}
-        onPreviewBusyChange={handlePreviewBusy}
-        onPreviewError={handlePreviewError}
-        contextSlot={(url, pBusy, onEnlarge) =>
-          url ? (
-            <div
-              className={`absolute inset-0 flex items-center justify-center ${pBusy ? 'cursor-wait' : 'cursor-zoom-in'}`}
-              style={{ ...hatchStyle, containerType: 'size' }}
-              onClick={onEnlarge}
-            >
-              <div
-                className="relative"
-                style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
-              >
-                <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
-                <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
-                <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
-                <img
-                  src={url}
-                  alt="Render preview in wall context"
-                  className={`transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
-                  style={contextDrawingStyle}
-                />
-                <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
-                <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
-                <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxDrawingTopPct}%` }} />
-                <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxDrawingTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
-                <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxDrawingLeftPct}%`, top: `${ctxMidYPct}%` }} />
-                <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
-                <DimLabel left={`${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`} top={`max(calc(${ctxDrawingTopPct}% - 9px), 25px)`}>{fmtMm(previewWidth)}</DimLabel>
-                <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
-                <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
-              </div>
-              {pBusy && (
-                <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                  <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(22rem,1fr)] xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,1fr)] lg:gap-8 lg:items-start">
+        {/* Preview column — sticky on desktop so slider edits are visible live without scrolling */}
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+          <CommandPreviewCanvas
+            commands={result?.commands ?? null}
+            widthMm={previewWidth}
+            heightMm={previewHeight}
+            penSpec={penSpec}
+            wallColor={wallColor}
+            sourceUrl={sourceCompareUrl}
+            rendering={isRendering}
+            contextActive={contextActive}
+            onPreviewDataUrl={handlePreviewDataUrl}
+            onPreviewBusyChange={handlePreviewBusy}
+            onPreviewError={handlePreviewError}
+            contextSlot={(url, pBusy, onEnlarge) =>
+              url ? (
+                <div
+                  className={`absolute inset-0 flex items-center justify-center ${pBusy ? 'cursor-wait' : 'cursor-zoom-in'}`}
+                  style={{ ...hatchStyle, containerType: 'size' }}
+                  onClick={onEnlarge}
+                >
+                  <div
+                    className="relative"
+                    style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
+                  >
+                    <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
+                    <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
+                    <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
+                    <img
+                      src={url}
+                      alt="Render preview in wall context"
+                      className={`transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
+                      style={contextDrawingStyle}
+                    />
+                    <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
+                    <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
+                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxDrawingTopPct}%` }} />
+                    <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxDrawingTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
+                    <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxDrawingLeftPct}%`, top: `${ctxMidYPct}%` }} />
+                    <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
+                    <DimLabel left={`${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`} top={`max(calc(${ctxDrawingTopPct}% - 9px), 25px)`}>{fmtMm(previewWidth)}</DimLabel>
+                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
+                    <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
+                  </div>
+                  {pBusy && (
+                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                      <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
-          ) : null
-        }
-      />
+              ) : null
+            }
+          />
 
-      {/* Status row: progress, error, or metrics */}
-      <div className="flex min-h-[2.5rem] flex-col justify-center">
-        {optimizing ? null : busy ? (
-          <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
-        ) : renderError ? (
-          <p className="text-center text-xs text-caution" role="alert">
-            Render failed: {renderError}
-          </p>
-        ) : result ? (
-          <div className="text-center text-xs 2xl:text-sm text-muted">
-            <p>
-              Total:{' '}
-              <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
-              {' '}/ Draw:{' '}
-              <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
-              {' '}/ Lifts:{' '}
-              <span className="text-ink font-medium">{result.penLiftCount}</span>
-              {result.toneError !== undefined && (
-                <>
-                  {' '}/ Error:{' '}
-                  <span className="text-ink font-medium whitespace-nowrap">{(result.toneError * 100).toFixed(1)}%</span>
-                </>
-              )}
-            </p>
-            {result.scoreBreakdown && (
-              <p className="text-[11px] text-muted">
-                Tone {((1 - result.scoreBreakdown.toneFar) * 100).toFixed(0)}%
-                {' · '}Structure {((1 - result.scoreBreakdown.ssim) * 100).toFixed(0)}%
-                {' · '}Highlights {((1 - result.scoreBreakdown.highlight) * 100).toFixed(0)}%
-                {' · '}Peak {result.scoreBreakdown.maxDose.toFixed(1)}×
+          {/* Status row: progress, error, or metrics */}
+          <div className="flex min-h-[2.5rem] flex-col justify-center">
+            {optimizing ? null : busy ? (
+              <RenderProgressView progress={isRendering ? progress : PREVIEW_STEP} since={busySince} />
+            ) : renderError ? (
+              <p className="text-center text-xs text-caution" role="alert">
+                Render failed: {renderError}
               </p>
-            )}
-            {previewErrorForResult && (
-              <p className="text-xs text-warn" role="status">
-                Preview could not render ({previewErrorForResult}), but the generated commands are valid and ready to accept.
-              </p>
-            )}
-            {topDist && (
-              <p role="status">
-                Drawing time:{' '}
-                {drawingSec !== null ? (
-                  <>
-                    <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
-                    {' '}at {drawSpeed} steps/s
-                  </>
-                ) : (
-                  'calculating…'
+            ) : result ? (
+              <div className="text-center text-xs 2xl:text-sm text-muted">
+                <p>
+                  Total:{' '}
+                  <span className="text-ink font-medium">{(result.distance / 1000).toFixed(1)}m</span>
+                  {' '}/ Draw:{' '}
+                  <span className="text-ink font-medium">{(result.drawDistance / 1000).toFixed(1)}m</span>
+                  {' '}/ Lifts:{' '}
+                  <span className="text-ink font-medium">{result.penLiftCount}</span>
+                  {result.toneError !== undefined && (
+                    <>
+                      {' '}/ Error:{' '}
+                      <span className="text-ink font-medium whitespace-nowrap">{(result.toneError * 100).toFixed(1)}%</span>
+                    </>
+                  )}
+                </p>
+                {result.scoreBreakdown && (
+                  <p className="text-[11px] text-muted">
+                    Tone {((1 - result.scoreBreakdown.toneFar) * 100).toFixed(0)}%
+                    {' · '}Structure {((1 - result.scoreBreakdown.ssim) * 100).toFixed(0)}%
+                    {' · '}Highlights {((1 - result.scoreBreakdown.highlight) * 100).toFixed(0)}%
+                    {' · '}Peak {result.scoreBreakdown.maxDose.toFixed(1)}×
+                  </p>
                 )}
-              </p>
-            )}
+                {previewErrorForResult && (
+                  <p className="text-xs text-warn" role="status">
+                    Preview could not render ({previewErrorForResult}), but the generated commands are valid and ready to accept.
+                  </p>
+                )}
+                {topDist && (
+                  <p role="status">
+                    Drawing time:{' '}
+                    {drawingSec !== null ? (
+                      <>
+                        <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
+                        {' '}at {drawSpeed} steps/s
+                      </>
+                    ) : (
+                      'calculating…'
+                    )}
+                  </p>
+                )}
+              </div>
+            ) : null}
           </div>
-        ) : null}
-      </div>
 
-      {topDist && (
-        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || busy}>
-          Preview drawing path
-        </Button>
-      )}
-      {simulating && wallCommands && topDist && (
-        <DrawingSimulation
-          commands={wallCommands}
-          topDistance={topDist}
-          pulleyDiameter={state.pulleyDiameter}
-          pusherPen={state.pusherPen}
-          penDownAngle={state.savedPenDistance}
-          speed={drawSpeed}
-          penWidthMm={penWidthMm}
-          onClose={() => setSimulating(false)}
-        />
-      )}
+          {topDist && (
+            <Button variant="secondary" onClick={() => setSimulating(true)} disabled={!result || busy}>
+              Preview drawing path
+            </Button>
+          )}
+        </div>
 
-      {/* Physical Pen Tip & Style Card */}
-      <div className={`space-y-3 border-t border-line pt-3 ${optimizing ? 'opacity-40 pointer-events-none' : ''}`}>
+        {/* Controls column */}
+        <div className="min-w-0 space-y-5 border-t border-line pt-4 lg:border-t-0 lg:pt-0 lg:border-l lg:border-line lg:pl-8">
+          {/* History toolbar */}
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium uppercase tracking-wider text-muted">Controls</span>
+            <UndoControls
+              canUndo={undoStack.length > 0}
+              onUndo={handleUndo}
+              canRedo={redoStack.length > 0}
+              onRedo={handleRedo}
+              disabled={optimizing}
+            />
+          </div>
+
+          {/* Physical Pen Tip & Style Card */}
+          <div className={`space-y-3 ${optimizing ? 'opacity-40 pointer-events-none' : ''}`}>
         <div className="space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-ink">Pen tip style</span>
@@ -694,6 +766,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           step={PEN_WIDTH_STEP_MM}
           value={penWidthMm}
           onChange={handlePenWidthChange}
+          commitOnRelease
           disabled={optimizing}
         />
 
@@ -729,6 +802,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               step={0.1}
               value={penSpec.minorWidthMm ?? Math.min(penWidthMm, Math.max(Math.min(0.3, penWidthMm), Math.round(penWidthMm * 0.32 * 10) / 10))}
               onChange={(v) => updatePenSpec({ ...penSpec, minorWidthMm: v })}
+              commitOnRelease
               disabled={optimizing}
             />
             <Slider
@@ -739,6 +813,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               step={5}
               value={penSpec.nibAngleDeg ?? 35}
               onChange={(v) => updatePenSpec({ ...penSpec, nibAngleDeg: v })}
+              commitOnRelease
               disabled={optimizing}
             />
           </div>
@@ -846,9 +921,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               : undefined
             if (param.type === 'row') {
               return (
-                <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, 1fr)` }}>
+                <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, minmax(0, 1fr))` }}>
                   {param.items.map((item) => (
-                    <div key={item.id} className={item.type === 'checkbox' ? 'flex items-end pb-1' : ''}>
+                    <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
                       {renderLeaf(item, params, handleParamChange, lockOptions)}
                     </div>
                   ))}
@@ -907,17 +982,34 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         {editingName ? `Save these settings to "${editingName}"` : 'Save to the library'}
       </label>}
 
-      <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
-        {isMockMode() ? 'Continue to export (.zip)' : 'Accept'}
-      </Button>
-      {isMockMode() && (
-        <Button variant="secondary" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
-          Download commands (.txt)
+      <div className="space-y-3 pt-1">
+        <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
+          {isMockMode() ? 'Continue to export (.zip)' : 'Accept'}
         </Button>
+        {isMockMode() && (
+          <Button variant="secondary" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
+            Download commands (.txt)
+          </Button>
+        )}
+        <Button variant="secondary" onClick={onBack}>
+          Back
+        </Button>
+      </div>
+        </div>
+      </div>
+
+      {simulating && wallCommands && topDist && (
+        <DrawingSimulation
+          commands={wallCommands}
+          topDistance={topDist}
+          pulleyDiameter={state.pulleyDiameter}
+          pusherPen={state.pusherPen}
+          penDownAngle={state.savedPenDistance}
+          speed={drawSpeed}
+          penWidthMm={penWidthMm}
+          onClose={() => setSimulating(false)}
+        />
       )}
-      <Button variant="secondary" onClick={onBack}>
-        Back
-      </Button>
     </Card>
   )
 }

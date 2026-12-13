@@ -953,23 +953,30 @@ export default function App() {
   }, [connectionLost])
 
   const step = stepOf(uiPhase)
+  const wideScreen =
+    uiPhase === 'DrawingPreview' ||
+    uiPhase === 'RasterSelect' ||
+    uiPhase === 'SvgSelect' ||
+    uiPhase === 'PaperValidate' ||
+    uiPhase === 'DrawingBegan'
   const boardDistance =
     backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
   const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
 
   return (
-    <div className="min-h-screen bg-wall">
+    <div className="min-h-dvh bg-wall">
       <div ref={content}>
         {step ? (
           <StepFrame
             step={step}
             distance={distance}
+            wide={wideScreen}
             onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
           >
             {currentScreen}
           </StepFrame>
         ) : (
-          <div className="min-h-screen flex items-center justify-center p-4">{currentScreen}</div>
+          <div className="min-h-dvh flex items-center justify-center p-4">{currentScreen}</div>
         )}
         <a
           href="https://github.com/nikivanov/mural"

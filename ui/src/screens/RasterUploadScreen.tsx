@@ -20,6 +20,8 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
   const [imageState, setImageState] = useState<RasterImageState | null>(initialState ?? null)
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
   const [txText, setTxText] = useState(initialState ? transformText(initialState.transform) : '')
+  const [undoStack, setUndoStack] = useState<AffineTransform[]>([])
+  const [redoStack, setRedoStack] = useState<AffineTransform[]>([])
   const fileRef = useRef<HTMLInputElement>(null)
 
   // Revoke raw file object URL when imageState changes or component unmounts
@@ -62,6 +64,8 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
     if (!file) {
       setImageState(null)
       setTxText('')
+      setUndoStack([])
+      setRedoStack([])
       return
     }
     try {
@@ -73,16 +77,58 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
       const parsed = { ...parsedBase, transform: initialTransform }
       setImageState(parsed)
       setTxText(transformText(parsed.transform))
+      setUndoStack([])
+      setRedoStack([])
     } catch (err) {
       await showAlert(`Failed to load image: ${err}`)
     }
   }
 
-  function applyTransform(t: AffineTransform) {
+  function applyTransform(t: AffineTransform, recordUndo = true) {
     if (!imageState) return
+    if (recordUndo) {
+      setUndoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
+      setRedoStack([])
+    }
     setImageState({ ...imageState, transform: t })
     setTxText(transformText(t))
   }
+
+  function handleUndo() {
+    if (!imageState || undoStack.length === 0) return
+    const previous = undoStack[undoStack.length - 1]
+    setUndoStack((prev) => prev.slice(0, -1))
+    setRedoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
+    applyTransform(previous, false)
+  }
+
+  function handleRedo() {
+    if (!imageState || redoStack.length === 0) return
+    const next = redoStack[redoStack.length - 1]
+    setRedoStack((prev) => prev.slice(0, -1))
+    setUndoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
+    applyTransform(next, false)
+  }
+
+  const undoRef = useRef(handleUndo)
+  undoRef.current = handleUndo
+  const redoRef = useRef(handleRedo)
+  redoRef.current = handleRedo
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undoRef.current()
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        redoRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   function handleNudge(dir: Parameters<typeof nudge>[0]) {
     if (!imageState) return
@@ -96,42 +142,69 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
 
   return (
     <Card title="Select Raster Image" subtitle="Use high-contrast images for best results">
-      {previewDataUrl && (
-        <img
-          src={previewDataUrl}
-          alt="Image preview"
-          className="w-full rounded-lg border border-line object-contain max-h-56 sm:max-h-72 lg:max-h-96 2xl:max-h-[60vh]"
-        />
-      )}
-
-      {imageState && (
-        <>
-          <div className="flex justify-center py-1">
-            <DPad onNudge={handleNudge} onZoom={handleZoom} transformText={txText} />
+      {previewDataUrl && imageState ? (
+        <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
+          <div className="min-w-0 space-y-2 lg:sticky lg:top-6">
+            <img
+              src={previewDataUrl}
+              alt="Image preview"
+              className="w-full rounded-[min(1vw,12px)] border border-line object-contain max-h-64 sm:max-h-80 lg:max-h-[min(58dvh,560px)]"
+            />
+            <p className="text-center text-xs text-muted">
+              {imageState.naturalWidth} × {imageState.naturalHeight}px →{' '}
+              <span className="text-ink">
+                {imageState.width.toFixed(0)} × {imageState.height.toFixed(0)} mm
+              </span>
+            </p>
           </div>
-          <p className="text-center text-xs text-muted">
-            {imageState.naturalWidth} × {imageState.naturalHeight}px →{' '}
-            <span className="text-ink">
-              {imageState.width.toFixed(0)} × {imageState.height.toFixed(0)} mm
-            </span>
-          </p>
-        </>
+
+          <div className="min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-7">
+            <div className="flex justify-center py-1">
+              <DPad
+                onNudge={handleNudge}
+                onZoom={handleZoom}
+                transformText={txText}
+                canUndo={undoStack.length > 0}
+                onUndo={handleUndo}
+                canRedo={redoStack.length > 0}
+                onRedo={handleRedo}
+              />
+            </div>
+
+            <input
+              ref={fileRef}
+              type="file"
+              accept=".png,.jpg,.jpeg"
+              onChange={handleFileChange}
+              className="w-full text-sm text-muted file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-well file:text-ink hover:file:bg-line cursor-pointer"
+            />
+
+            <Button onClick={() => onPreview(imageState)}>
+              Preview drawing
+            </Button>
+            <Button variant="secondary" onClick={onBack}>
+              Back
+            </Button>
+          </div>
+        </div>
+      ) : (
+        <div className="max-w-lg mx-auto w-full space-y-4">
+          <input
+            ref={fileRef}
+            type="file"
+            accept=".png,.jpg,.jpeg"
+            onChange={handleFileChange}
+            className="w-full text-sm text-muted file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-well file:text-ink hover:file:bg-line cursor-pointer"
+          />
+
+          <Button onClick={() => imageState && onPreview(imageState)} disabled={!imageState}>
+            Preview drawing
+          </Button>
+          <Button variant="secondary" onClick={onBack}>
+            Back
+          </Button>
+        </div>
       )}
-
-      <input
-        ref={fileRef}
-        type="file"
-        accept=".png,.jpg,.jpeg"
-        onChange={handleFileChange}
-        className="w-full text-sm text-muted file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-well file:text-ink hover:file:bg-line cursor-pointer"
-      />
-
-      <Button onClick={() => imageState && onPreview(imageState)} disabled={!imageState}>
-        Preview drawing
-      </Button>
-      <Button variant="secondary" onClick={onBack}>
-        Back
-      </Button>
     </Card>
   )
 }

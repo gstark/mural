@@ -1,4 +1,5 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { UndoControls } from '../components/UndoControls'
 import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState, isMockMode } from '../api'
 import type { BackendState } from '../types'
 import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSize, loadSavedPaperUnit, type PaperLayout } from '../paper'
@@ -70,6 +71,54 @@ export function BeginDrawingScreen({
   const [speed, setSpeed] = useState<number>(() =>
     parseInt(localStorage.getItem('muralSpeed') ?? '650', 10)
   )
+  const [speedUndoStack, setSpeedUndoStack] = useState<number[]>([])
+  const [speedRedoStack, setSpeedRedoStack] = useState<number[]>([])
+
+  function handleSpeedChange(next: number) {
+    if (next === speed) return
+    setSpeedUndoStack((prev) => [...prev.slice(-49), speed])
+    setSpeedRedoStack([])
+    setSpeed(next)
+  }
+
+  function handleUndoSpeed() {
+    if (speedUndoStack.length === 0) return
+    const previous = speedUndoStack[speedUndoStack.length - 1]
+    setSpeedUndoStack((prev) => prev.slice(0, -1))
+    setSpeedRedoStack((prev) => [...prev.slice(-49), speed])
+    setSpeed(previous)
+  }
+
+  function handleRedoSpeed() {
+    if (speedRedoStack.length === 0) return
+    const next = speedRedoStack[speedRedoStack.length - 1]
+    setSpeedRedoStack((prev) => prev.slice(0, -1))
+    setSpeedUndoStack((prev) => [...prev.slice(-49), speed])
+    setSpeed(next)
+  }
+
+  const undoSpeedRef = useRef(handleUndoSpeed)
+  undoSpeedRef.current = handleUndoSpeed
+  const redoSpeedRef = useRef(handleRedoSpeed)
+  redoSpeedRef.current = handleRedoSpeed
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
+      const target = e.target as HTMLElement | null
+      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
+      const key = e.key.toLowerCase()
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault()
+        undoSpeedRef.current()
+      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
+        e.preventDefault()
+        redoSpeedRef.current()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [])
 
   useEffect(() => {
     localStorage.setItem('muralSpeed', String(speed))
@@ -278,7 +327,26 @@ export function BeginDrawingScreen({
             : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
       }
     >
-      <Slider label="Speed (steps/s)" min={300} max={MAX_SPEED} step={50} value={speed} onChange={setSpeed} />
+      <div className="space-y-2">
+        <div className="flex justify-end">
+          <UndoControls
+            canUndo={speedUndoStack.length > 0}
+            onUndo={handleUndoSpeed}
+            canRedo={speedRedoStack.length > 0}
+            onRedo={handleRedoSpeed}
+            disabled={controlsDisabled}
+          />
+        </div>
+        <Slider
+          label="Speed (steps/s)"
+          min={300}
+          max={MAX_SPEED}
+          step={50}
+          value={speed}
+          onChange={handleSpeedChange}
+          commitOnRelease
+        />
+      </div>
       {commands && topDistance && (
         <p className="text-sm text-muted" role="status">
           Drawing time:{' '}
