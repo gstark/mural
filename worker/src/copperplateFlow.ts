@@ -19,11 +19,12 @@ import { RequestTypes, updateStatusFn } from './types';
 import { LinearSourceField, createLinearSourceField } from './rasterField';
 import { PenPhysics, linearToSrgb, resolvePenPhysics, srgbToLinear } from './penModel';
 import { gaussianBlurInPlace } from './commandRasterizer';
-import { ScoreBounds, evaluatePrintScore } from './printScore';
+import { ScoreBounds, evaluateMultiLayerPrintScore, evaluatePrintScore } from './printScore';
 import { commandByteSize } from './zigzagCore';
 import { RenderOutput } from './strokes';
 import { cubicArcLength, fitStrokeToSegments } from './curveFit';
 import { mergeJoinableStrokes, optimizeOrientedOrder, OrientedItem } from './travelOptimizer';
+import { COPPERPLATE_COLOR_STEPS, generateMultiPenCopperplateFlow } from './copperplateColor';
 
 export const COPPERPLATE_STEPS = [
     'Analyzing structure',
@@ -69,13 +70,13 @@ export interface GeneratedCopperplateFlow {
     exceedsByteLimit: boolean;
 }
 
-type Pt = { x: number; y: number };
+export type Pt = { x: number; y: number };
 
 // ---------------------------------------------------------------------------
 // Fast Typed-Array Spatial Hash Grid (Zero GC Allocations in Inner RK2 Loop)
 // ---------------------------------------------------------------------------
 
-class FastSpatialGrid {
+export class FastSpatialGrid {
     private readonly cellMm: number;
     private readonly invCell: number;
     private readonly nx: number;
@@ -343,7 +344,7 @@ class LiveInkCanvas {
 // Image Processing Helpers (Sobel, Percentile, Multi-Scale Structure Tensor)
 // ---------------------------------------------------------------------------
 
-function sobelGradients(src: Float32Array, w: number, h: number): { gx: Float32Array; gy: Float32Array } {
+export function sobelGradients(src: Float32Array, w: number, h: number): { gx: Float32Array; gy: Float32Array } {
     const gx = new Float32Array(w * h);
     const gy = new Float32Array(w * h);
     for (let y = 0; y < h; y++) {
@@ -368,7 +369,7 @@ function sobelGradients(src: Float32Array, w: number, h: number): { gx: Float32A
     return { gx, gy };
 }
 
-function approxPercentile(data: Float32Array, q: number): number {
+export function approxPercentile(data: Float32Array, q: number): number {
     // Subsample up to ~16,000 points for O(1) percentile computation.
     const n = data.length;
     if (n === 0) return 0;
@@ -380,7 +381,7 @@ function approxPercentile(data: Float32Array, q: number): number {
     return sample[idx];
 }
 
-function dilateMask3x3(mask: Uint8Array, w: number, h: number): Uint8Array {
+export function dilateMask3x3(mask: Uint8Array, w: number, h: number): Uint8Array {
     const out = new Uint8Array(w * h);
     for (let y = 0; y < h; y++) {
         const y0 = Math.max(0, y - 1);
@@ -702,7 +703,7 @@ function analyzeImageFields(
 // Streamline RK2 Integrator & Jobard-Lefer Perpendicular Seeding
 // ---------------------------------------------------------------------------
 
-function sampleVec(
+export function sampleVec(
     tx: Float32Array,
     ty: Float32Array,
     xMm: number,
@@ -745,7 +746,7 @@ function sampleVec(
     return mag < 1e-6 ? [1, 0] : [vx / mag, vy / mag];
 }
 
-function traceStreamline(
+export function traceStreamline(
     seedX: number,
     seedY: number,
     tx: Float32Array,
@@ -865,7 +866,7 @@ function traceStreamline(
 // Simplification, Travel Optimization (Spatial NN + 2-opt), & Mural Command Emission
 // ---------------------------------------------------------------------------
 
-function orderStrokesOptimized(
+export function orderStrokesOptimized(
     strokes: Pt[][],
     homeX: number,
     homeY: number,
@@ -917,7 +918,7 @@ function orderStrokesOptimized(
     return ordered;
 }
 
-function fmtCoord(v: number): string {
+export function fmtCoord(v: number): string {
     const r = Math.round(v * 10) / 10;
     return Object.is(r, -0) ? '0' : String(r);
 }
@@ -1370,7 +1371,6 @@ export function renderCopperplateFlow(
     request: RequestTypes.RenderCopperplateFlowRequest,
     updateStatus: updateStatusFn,
 ): RenderOutput {
-    const physics = resolvePenPhysics(request.penSpec, request.penWidthMm);
     const source = createLinearSourceField(request.imageData, request.widthMm, request.heightMm);
     const bounds: ScoreBounds = {
         left: request.imageLeft,
@@ -1379,6 +1379,59 @@ export function renderCopperplateFlow(
         bottom: request.imageBottom,
     };
 
+    if (request.penSpecs && request.penSpecs.length > 0) {
+        const specs = request.penSpecs.map((s) => resolvePenPhysics(s, request.penWidthMm).spec);
+        const generated = generateMultiPenCopperplateFlow(
+            source,
+            specs,
+            {
+                widthMm: request.widthMm,
+                heightMm: request.heightMm,
+                homeX: request.homeX,
+                homeY: request.homeY,
+                bounds,
+                brightness: request.brightness,
+                contrast: request.contrast,
+                blackPoint: request.blackPoint,
+                whitePoint: request.whitePoint,
+                gamma: request.gamma,
+                detailBoost: request.detailBoost,
+                densityScale: request.densityScale,
+                flowSmoothness: request.flowSmoothness,
+                backgroundAngleDeg: request.backgroundAngleDeg,
+                protectHighlights: request.protectHighlights,
+                plateBorder: request.plateBorder,
+                penSelectionMode: request.penSelectionMode ?? 'auto',
+                maxPens: request.maxPens ?? 4,
+                colorSaturation: request.colorSaturation ?? 1.05,
+                maxBytes: request.maxBytes,
+            },
+            updateStatus,
+        );
+
+        updateStatus(COPPERPLATE_COLOR_STEPS[4]);
+        const scoreBreakdown = evaluateMultiLayerPrintScore(
+            generated.layers.map((l) => ({ commands: l.commands, physics: resolvePenPhysics(l.pen) })),
+            source,
+            { bounds, maxGridPx: 560 },
+        );
+
+        const primaryCommands = generated.layers[0]?.commands ?? ['d0.0', `h${fmtCoord(request.heightMm)}`, 'p0'];
+        return {
+            commands: primaryCommands,
+            svgJson: '',
+            distance: generated.distance,
+            drawDistance: generated.drawDistance,
+            penLiftCount: generated.penLiftCount,
+            layers: generated.layers,
+            toneError: scoreBreakdown.total,
+            scoreBreakdown,
+            commandBytes: generated.maxLayerBytes,
+            exceedsByteLimit: generated.exceedsByteLimit,
+        };
+    }
+
+    const physics = resolvePenPhysics(request.penSpec, request.penWidthMm);
     const generated = generateCopperplateFlow(
         source,
         physics,

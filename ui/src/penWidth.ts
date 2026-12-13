@@ -1,7 +1,12 @@
 export type PenStyle = 'fine' | 'ballpoint' | 'marker' | 'chisel'
 export type SurfaceAbsorbency = 'smooth' | 'paper' | 'wall'
+export type InkType = 'translucent' | 'opaque'
+
+export const DEFAULT_INK_COLOR = '#181818'
 
 export interface PenSpec {
+  id?: string
+  name?: string
   style: PenStyle
   /** Nominal tip width [mm]. For chisel tips, this is the broad (major) nib width. */
   tipWidthMm: number
@@ -11,6 +16,10 @@ export interface PenSpec {
   nibAngleDeg?: number
   /** Surface absorbency: controls ink wicking/bleed and dwell pooling. */
   surface: SurfaceAbsorbency
+  /** Ink color as CSS hex (#rrggbb). Defaults to matte black (#181818). */
+  color?: string
+  /** Ink optical behavior: 'translucent' (fineliners/dye markers) or 'opaque' (paint pens). */
+  inkType?: InkType
 }
 
 export const PEN_WIDTH_STORAGE_KEY = 'muralPenWidthMm'
@@ -51,6 +60,15 @@ export function clampPenWidth(mm: number): number {
   return parseFloat(Math.max(MIN_PEN_WIDTH_MM, Math.min(MAX_PEN_WIDTH_MM, snapped)).toFixed(1))
 }
 
+export function normalizeHexColor(input?: string | null, fallback = DEFAULT_INK_COLOR): string {
+  if (typeof input !== 'string') return fallback
+  const m = input.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i)
+  if (!m) return fallback
+  let hex = m[1].toLowerCase()
+  if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2]
+  return `#${hex}`
+}
+
 export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthMm = DEFAULT_PEN_WIDTH_MM): PenSpec {
   const tipWidthMm = clampPenWidth(input?.tipWidthMm ?? fallbackWidthMm)
   const style: PenStyle =
@@ -61,6 +79,18 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
     input?.surface === 'smooth' || input?.surface === 'paper' || input?.surface === 'wall'
       ? input.surface
       : 'paper'
+  const color = input?.color ? normalizeHexColor(input.color, DEFAULT_INK_COLOR) : undefined
+  const inkType: InkType | undefined =
+    input?.inkType === 'translucent' || input?.inkType === 'opaque' ? input.inkType : undefined
+  const base: PenSpec = {
+    ...(input?.id ? { id: input.id } : {}),
+    ...(input?.name ? { name: input.name } : {}),
+    style,
+    tipWidthMm,
+    surface,
+    ...(color ? { color } : {}),
+    ...(inkType ? { inkType } : {}),
+  }
 
   if (style === 'chisel') {
     const minAllowed = Math.min(0.3, tipWidthMm)
@@ -71,10 +101,10 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
       : defaultMinor
     const rawAngle = input?.nibAngleDeg ?? 35
     const nibAngleDeg = Number.isFinite(rawAngle) ? Math.max(-90, Math.min(90, Math.round(rawAngle))) : 35
-    return { style, tipWidthMm, minorWidthMm, nibAngleDeg, surface }
+    return { ...base, minorWidthMm, nibAngleDeg }
   }
 
-  return { style, tipWidthMm, surface }
+  return base
 }
 
 export function loadSavedPenWidth(): number {

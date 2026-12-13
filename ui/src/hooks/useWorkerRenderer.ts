@@ -4,6 +4,7 @@ import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 import type { RendererDefinition, RendererParamValue } from '../renderers/index'
 import type { PenSpec } from '../penWidth'
+import type { PenKitConfig } from '../penKit'
 import type { PaperLayout } from '../paper'
 
 export interface WorkerRendererState {
@@ -66,6 +67,7 @@ export function useWorkerRenderer() {
       backendState: BackendState,
       penSpec?: PenSpec,
       paperLayout?: PaperLayout | null,
+      penKit?: PenKitConfig,
     ) => {
       const gen = ++genRef.current
       if (workerRef.current) {
@@ -85,6 +87,7 @@ export function useWorkerRenderer() {
           params,
           penWidthMm,
           penSpec,
+          penKit,
           paperLayout,
           backendState,
           onProgress: (progress) => {

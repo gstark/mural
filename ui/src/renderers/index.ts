@@ -2,6 +2,7 @@ import type { BackendState, InfillDensity, RenderProgress, RenderResult } from '
 import type { SvgState } from '../svgControl'
 import type { RasterImageState } from '../rasterControl'
 import type { PenSpec } from '../penWidth'
+import type { PenKitConfig } from '../penKit'
 import type { PaperLayout } from '../paper'
 
 export type RendererParamValue = number | boolean | string
@@ -38,6 +39,8 @@ export interface ExecuteOpts {
   penWidthMm: number
   /** Full physical pen specification (style, tip width, chisel nib, surface absorbency). */
   penSpec?: PenSpec
+  /** Multi-pen / color kit configuration for color-capable renderers. */
+  penKit?: PenKitConfig
   /** Active Paper-mode layout when printing on paper (null on full wall). */
   paperLayout?: PaperLayout | null
   backendState: BackendState
@@ -53,6 +56,8 @@ export interface RendererDefinition {
   params: RendererParam[]
   /** The render depends on the pen width, so a new pen width needs a new render. */
   usesPenWidth?: boolean
+  /** Renderer can plan multi-color / mixed-tip passes from the Pen Kit. */
+  supportsMultiPen?: boolean
   execute(opts: ExecuteOpts): Promise<RenderResult>
 }
 

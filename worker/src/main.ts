@@ -3,10 +3,16 @@ import { renderSvgJsonToCommands } from "./toCommands";
 import { vectorizeImageData } from './vectorizer';
 import { renderRasterZigZag, ZIGZAG_STEPS } from './zigzag';
 import { optimizeRasterZigZag } from './zigZagOptimizer';
-import { ParsedCommandStrokes, parseCommandStrokes, renderCommandPreview } from './commandRasterizer';
+import {
+    ParsedCommandStrokes,
+    parseCommandStrokes,
+    renderCommandPreview,
+    renderMultiLayerCommandPreview,
+} from './commandRasterizer';
 import { resolvePenPhysics } from './penModel';
 import { renderFiniteCurve, FINITE_CURVE_STEPS } from './finiteCurve';
 import { renderCopperplateFlow, COPPERPLATE_STEPS } from './copperplateFlow';
+import { COPPERPLATE_COLOR_STEPS } from './copperplateColor';
 import { RASTER_STYLE_STEPS, renderRasterStyle } from './rasterStyles';
 import { svgSteps } from "./toCommands";
 import { RESULT_STEP } from "./toSvgJson";
@@ -37,6 +43,8 @@ function progressReporter(steps: string[]): updateStatusFn {
 // pen styles, viewing distances, or panning 1:1 close-up doesn't re-parse 200k command strings.
 let cachedPreviewKey: string | null = null;
 let cachedParsedStrokes: ParsedCommandStrokes | null = null;
+let cachedMultiLayerKey: string | null = null;
+let cachedLayerStrokes: Map<string, ParsedCommandStrokes> = new Map();
 
 self.onmessage = async (e: MessageEvent<any>) => {
     if (isVectorizeRequest(e.data)) {
@@ -99,6 +107,7 @@ function postResult(result: RenderOutput) {
             distance: result.distance,
             drawDistance: result.drawDistance,
             penLiftCount: result.penLiftCount,
+            layers: result.layers,
             toneError: result.toneError,
             scoreBreakdown: result.scoreBreakdown,
             commandBytes: result.commandBytes,
@@ -170,6 +179,65 @@ function runOptimizeZigZag(request: RequestTypes.OptimizeRasterZigZagRequest) {
 
 function runCommandPreview(request: RequestTypes.RenderCommandPreviewRequest) {
     try {
+        if (request.layers && request.layers.length > 0) {
+            if (request.cacheKey !== cachedMultiLayerKey) {
+                cachedLayerStrokes = new Map();
+                cachedMultiLayerKey = request.cacheKey;
+            }
+            const visibleInputs: { parsed: ParsedCommandStrokes; physics: ReturnType<typeof resolvePenPhysics> }[] = [];
+            for (const layer of request.layers) {
+                let parsed = cachedLayerStrokes.get(layer.id);
+                if (!parsed) {
+                    if (!layer.commands) {
+                        self.postMessage({
+                            type: 'previewError',
+                            payload: { requestId: request.requestId, error: `Preview cache miss for layer ${layer.id}` },
+                        });
+                        return;
+                    }
+                    parsed = parseCommandStrokes(layer.commands);
+                    cachedLayerStrokes.set(layer.id, parsed);
+                }
+                if (layer.visible !== false) {
+                    visibleInputs.push({
+                        parsed,
+                        physics: resolvePenPhysics(layer.penSpec, layer.penWidthMm),
+                    });
+                }
+            }
+
+            const rendered = renderMultiLayerCommandPreview(
+                visibleInputs,
+                request.widthMm,
+                request.heightMm,
+                {
+                    outWidth: request.outWidth,
+                    outHeight: request.outHeight,
+                    background: request.background,
+                    mode: request.mode,
+                    viewingDistanceM: request.viewingDistanceM,
+                    viewport: request.viewport,
+                },
+            );
+
+            const buffer = rendered.rgba.buffer;
+            (self as unknown as { postMessage(msg: unknown, transfer: Transferable[]): void }).postMessage(
+                {
+                    type: 'commandPreview',
+                    payload: {
+                        requestId: request.requestId,
+                        width: rendered.width,
+                        height: rendered.height,
+                        rgba: buffer,
+                        maxDose: rendered.maxDose,
+                        soakFraction: rendered.soakFraction,
+                    },
+                },
+                [buffer],
+            );
+            return;
+        }
+
         if (request.commands && request.cacheKey !== cachedPreviewKey) {
             cachedParsedStrokes = parseCommandStrokes(request.commands);
             cachedPreviewKey = request.cacheKey;
@@ -222,6 +290,10 @@ function runCommandPreview(request: RequestTypes.RenderCommandPreviewRequest) {
             cachedParsedStrokes = null;
             cachedPreviewKey = null;
         }
+        if (request.layers) {
+            cachedLayerStrokes = new Map();
+            cachedMultiLayerKey = null;
+        }
         self.postMessage({
             type: 'previewError',
             payload: { requestId: request.requestId, error: err instanceof Error ? err.message : String(err) },
@@ -234,7 +306,8 @@ async function renderFiniteCurveRequest(request: RequestTypes.RenderFiniteCurveR
 }
 
 function renderCopperplateFlowRequest(request: RequestTypes.RenderCopperplateFlowRequest) {
-    postResult(renderCopperplateFlow(request, progressReporter(COPPERPLATE_STEPS)));
+    const steps = request.penSpecs && request.penSpecs.length > 0 ? COPPERPLATE_COLOR_STEPS : COPPERPLATE_STEPS;
+    postResult(renderCopperplateFlow(request, progressReporter(steps)));
 }
 
 function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {

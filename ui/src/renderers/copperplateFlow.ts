@@ -1,4 +1,5 @@
 import { rasterizeImage } from '../rasterControl'
+import { enabledKitPenSpecs } from '../penKit'
 import {
   computeImageBoundsMm,
   listenForRendererResult,
@@ -26,6 +27,7 @@ async function execute({
   params,
   penWidthMm,
   penSpec,
+  penKit,
   paperLayout,
   backendState,
   onProgress,
@@ -45,6 +47,9 @@ async function execute({
   const maxBytes = Math.round((backendState.freeKb ?? 2600) * 1024 * 0.94)
 
   const num = (id: string, fallback: number) => Number(params[id] ?? fallback)
+  const surface = penSpec?.surface ?? 'paper'
+  const kitSpecs = penKit?.multiPenEnabled ? enabledKitPenSpecs(penKit, surface) : []
+  const useMultiPen = Boolean(penKit?.multiPenEnabled && kitSpecs.length > 0)
 
   worker.postMessage(
     {
@@ -63,6 +68,14 @@ async function execute({
       plateBorder: Boolean(params['plateBorder'] ?? false),
       penWidthMm: penSpec?.tipWidthMm ?? penWidthMm,
       penSpec,
+      ...(useMultiPen
+        ? {
+            penSpecs: kitSpecs,
+            penSelectionMode: penKit!.selectionMode,
+            maxPens: penKit!.maxPens,
+            colorSaturation: penKit!.colorSaturation,
+          }
+        : {}),
       maxBytes,
       skipSvgJson: true,
       imageLeft,
@@ -78,7 +91,7 @@ async function execute({
 export const copperplateFlowRenderer: RendererDefinition = {
   id: 'copperplateFlow',
   label: 'Copperplate Flow',
-  description: 'Single-layer engraved lines that follow contours and shading with zero scanline stripes',
+  description: 'Contour-following engraved lines with optional multi-color and mixed-tip passes',
   inputType: 'raster',
   params: [
     { type: 'row', items: [
@@ -96,5 +109,6 @@ export const copperplateFlowRenderer: RendererDefinition = {
     ]},
   ],
   usesPenWidth: true,
+  supportsMultiPen: true,
   execute,
 }

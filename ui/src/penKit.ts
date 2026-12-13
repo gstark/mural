@@ -1,0 +1,232 @@
+import {
+  DEFAULT_INK_COLOR,
+  clampPenWidth,
+  normalizeHexColor,
+  normalizePenSpec,
+  type InkType,
+  type PenSpec,
+  type PenStyle,
+  type SurfaceAbsorbency,
+} from './penWidth'
+
+export interface KitPen {
+  id: string
+  name: string
+  color: string
+  style: PenStyle
+  tipWidthMm: number
+  minorWidthMm?: number
+  nibAngleDeg?: number
+  inkType: InkType
+  enabled: boolean
+}
+
+export interface PenKitConfig {
+  /** Whether multi-pen / color mode is enabled for color-capable renderers. */
+  multiPenEnabled: boolean
+  /** 'auto' selects the best subset up to maxPens; 'all' uses every checked pen. */
+  selectionMode: 'auto' | 'all'
+  /** Maximum passes to auto-select (2..8). */
+  maxPens: number
+  /** Color saturation multiplier in OKLab (0.5..1.6). */
+  colorSaturation: number
+  /** User's available pen drawer. */
+  pens: KitPen[]
+}
+
+export interface PenKitPreset {
+  id: string
+  label: string
+  description: string
+  maxPens: number
+  selectionMode: 'auto' | 'all'
+  pens: KitPen[]
+}
+
+export const PEN_KIT_STORAGE_KEY = 'muralPenKit_v1'
+
+export const QUICK_INK_SWATCHES: ReadonlyArray<{ name: string; color: string }> = [
+  { name: 'Black', color: '#181818' },
+  { name: 'Warm Sepia', color: '#6b4423' },
+  { name: 'Slate Gray', color: '#5c6670' },
+  { name: 'Cyan', color: '#0093d0' },
+  { name: 'Royal Blue', color: '#1e56c5' },
+  { name: 'Teal', color: '#0d9488' },
+  { name: 'Emerald', color: '#1b8a4b' },
+  { name: 'Yellow', color: '#f5c400' },
+  { name: 'Ochre', color: '#ca8a04' },
+  { name: 'Orange', color: '#ea580c' },
+  { name: 'Crimson', color: '#d32f2f' },
+  { name: 'Magenta', color: '#d81b60' },
+  { name: 'Violet', color: '#7c3aed' },
+  { name: 'White Paint', color: '#f5f5f5' },
+]
+
+export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
+  {
+    id: 'fine-cmyk',
+    label: 'Fine CMYK + Black',
+    description: '4× 0.4 mm translucent fineliners for full-color photographic engraving',
+    maxPens: 4,
+    selectionMode: 'all',
+    pens: [
+      { id: 'cmyk-c', name: 'Cyan 04', color: '#0093d0', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'cmyk-m', name: 'Magenta 04', color: '#d81b60', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'cmyk-y', name: 'Yellow 04', color: '#f5c400', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'cmyk-k', name: 'Black 04', color: '#181818', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+    ],
+  },
+  {
+    id: 'fine-8color',
+    label: 'Fine 8-Color Pack',
+    description: 'Assorted 0.4 mm fineliners — auto-picks the best 4 for each image',
+    maxPens: 4,
+    selectionMode: 'auto',
+    pens: [
+      { id: 'f8-black', name: 'Black 04', color: '#181818', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-red', name: 'Crimson 04', color: '#d32f2f', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-blue', name: 'Royal Blue 04', color: '#1e56c5', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-cyan', name: 'Sky Cyan 04', color: '#0093d0', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-green', name: 'Emerald 04', color: '#1b8a4b', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-yellow', name: 'Yellow 04', color: '#f5c400', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-orange', name: 'Orange 04', color: '#ea580c', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+      { id: 'f8-sepia', name: 'Warm Sepia 04', color: '#6b4423', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', enabled: true },
+    ],
+  },
+  {
+    id: 'fine-duotone',
+    label: 'Sepia + Black Fine',
+    description: 'Classic two-plate copperplate etching (0.5 mm sepia + 0.3 mm black)',
+    maxPens: 2,
+    selectionMode: 'all',
+    pens: [
+      { id: 'duo-sepia', name: 'Warm Sepia 05', color: '#7a4924', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 'duo-black', name: 'Deep Black 03', color: '#181818', style: 'fine', tipWidthMm: 0.3, inkType: 'translucent', enabled: true },
+    ],
+  },
+  {
+    id: 'mixed-color-fine',
+    label: 'Mixed Marker + Fine',
+    description: 'Broad 1.5 mm color washes paired with a 0.3 mm black detail fineliner',
+    maxPens: 4,
+    selectionMode: 'all',
+    pens: [
+      { id: 'mix-c', name: 'Cyan Marker', color: '#0093d0', style: 'marker', tipWidthMm: 1.5, inkType: 'translucent', enabled: true },
+      { id: 'mix-m', name: 'Magenta Marker', color: '#d81b60', style: 'marker', tipWidthMm: 1.5, inkType: 'translucent', enabled: true },
+      { id: 'mix-y', name: 'Yellow Marker', color: '#f5c400', style: 'marker', tipWidthMm: 1.5, inkType: 'translucent', enabled: true },
+      { id: 'mix-k', name: 'Black Detail 03', color: '#181818', style: 'fine', tipWidthMm: 0.3, inkType: 'translucent', enabled: true },
+    ],
+  },
+  {
+    id: 'mixed-mono-tips',
+    label: 'Mixed Black Tips',
+    description: '1.5 mm black marker for broad shadows + 0.3 mm fineliner for crisp detail',
+    maxPens: 2,
+    selectionMode: 'all',
+    pens: [
+      { id: 'mono-broad', name: 'Black Marker 1.5', color: '#181818', style: 'marker', tipWidthMm: 1.5, inkType: 'translucent', enabled: true },
+      { id: 'mono-fine', name: 'Black Fine 03', color: '#181818', style: 'fine', tipWidthMm: 0.3, inkType: 'translucent', enabled: true },
+    ],
+  },
+]
+
+export function defaultPenKitConfig(): PenKitConfig {
+  const preset = PEN_KIT_PRESETS[0]
+  return {
+    multiPenEnabled: false,
+    selectionMode: preset.selectionMode,
+    maxPens: preset.maxPens,
+    colorSaturation: 1.05,
+    pens: preset.pens.map((p) => ({ ...p })),
+  }
+}
+
+export function normalizeKitPen(input: Partial<KitPen>, fallbackId = 'pen-1'): KitPen {
+  const spec = normalizePenSpec({
+    id: input.id,
+    name: input.name,
+    style: input.style,
+    tipWidthMm: input.tipWidthMm,
+    minorWidthMm: input.minorWidthMm,
+    nibAngleDeg: input.nibAngleDeg,
+    color: input.color,
+    inkType: input.inkType,
+    surface: 'paper',
+  }, 0.4)
+  return {
+    id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId,
+    name: typeof input.name === 'string' && input.name.trim() ? input.name.trim() : `Pen ${spec.tipWidthMm.toFixed(1)}mm`,
+    color: normalizeHexColor(input.color, DEFAULT_INK_COLOR),
+    style: spec.style,
+    tipWidthMm: clampPenWidth(spec.tipWidthMm),
+    ...(spec.style === 'chisel'
+      ? { minorWidthMm: spec.minorWidthMm, nibAngleDeg: spec.nibAngleDeg }
+      : {}),
+    inkType: input.inkType === 'opaque' ? 'opaque' : 'translucent',
+    enabled: input.enabled !== false,
+  }
+}
+
+export function normalizePenKitConfig(input?: Partial<PenKitConfig> | null): PenKitConfig {
+  const fallback = defaultPenKitConfig()
+  if (!input || typeof input !== 'object') return fallback
+  const pens = Array.isArray(input.pens) && input.pens.length > 0
+    ? input.pens.map((p, i) => normalizeKitPen(p, `pen-${i + 1}`))
+    : fallback.pens
+  const rawMax = Number(input.maxPens)
+  const maxPens = Number.isFinite(rawMax) ? Math.max(1, Math.min(8, Math.round(rawMax))) : fallback.maxPens
+  const rawSat = Number(input.colorSaturation)
+  const colorSaturation = Number.isFinite(rawSat)
+    ? Math.round(Math.max(0.5, Math.min(1.6, rawSat)) * 20) / 20
+    : fallback.colorSaturation
+  return {
+    multiPenEnabled: Boolean(input.multiPenEnabled),
+    selectionMode: input.selectionMode === 'all' ? 'all' : 'auto',
+    maxPens,
+    colorSaturation,
+    pens,
+  }
+}
+
+export function loadSavedPenKit(): PenKitConfig {
+  try {
+    const raw = localStorage.getItem(PEN_KIT_STORAGE_KEY)
+    if (raw) return normalizePenKitConfig(JSON.parse(raw) as Partial<PenKitConfig>)
+  } catch {
+    // Ignore storage errors
+  }
+  return defaultPenKitConfig()
+}
+
+export function savePenKit(config: PenKitConfig): void {
+  try {
+    localStorage.setItem(PEN_KIT_STORAGE_KEY, JSON.stringify(normalizePenKitConfig(config)))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function kitPenToPenSpec(pen: KitPen, surface: SurfaceAbsorbency): PenSpec {
+  return normalizePenSpec({
+    id: pen.id,
+    name: pen.name,
+    style: pen.style,
+    tipWidthMm: pen.tipWidthMm,
+    minorWidthMm: pen.minorWidthMm,
+    nibAngleDeg: pen.nibAngleDeg,
+    color: pen.color,
+    inkType: pen.inkType,
+    surface,
+  })
+}
+
+export function enabledKitPenSpecs(config: PenKitConfig, surface: SurfaceAbsorbency): PenSpec[] {
+  return config.pens.filter((p) => p.enabled).map((p) => kitPenToPenSpec(p, surface))
+}
+
+export function clonePenKitConfig(config: PenKitConfig): PenKitConfig {
+  return {
+    ...config,
+    pens: config.pens.map((p) => ({ ...p })),
+  }
+}

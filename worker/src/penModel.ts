@@ -2,10 +2,28 @@
 // Used identically by coverage LUTs, zig-zag planning, command preview rasterization, and scoring
 // so what you plan, what you score, and what you see in the preview all obey the same ink physics.
 
+import {
+    DEFAULT_INK_COLOR,
+    InkType,
+    applyInkDose,
+    linearRgbLuminance,
+    linearToSrgb,
+    normalizeHexColor,
+    parseHexToLinearRgb,
+    srgbToLinear,
+} from './colorSpace';
+
+export type { InkType };
+export { DEFAULT_INK_COLOR, linearToSrgb, srgbToLinear };
+
 export type PenStyle = 'fine' | 'ballpoint' | 'marker' | 'chisel';
 export type SurfaceAbsorbency = 'smooth' | 'paper' | 'wall';
 
 export interface PenSpec {
+    /** Optional stable identifier when selected from a Pen Kit. */
+    id?: string;
+    /** Optional display name (e.g. "Micron 05 Cyan"). */
+    name?: string;
     style: PenStyle;
     /** Nominal tip width [mm]. For chisel tips, this is the broad (major) nib width. */
     tipWidthMm: number;
@@ -15,6 +33,10 @@ export interface PenSpec {
     nibAngleDeg?: number;
     /** Surface absorbency: controls ink wicking/bleed and dwell pooling. */
     surface: SurfaceAbsorbency;
+    /** Ink color as CSS hex (#rrggbb). Defaults to matte black (#181818). */
+    color?: string;
+    /** Ink optical behavior: 'translucent' (fineliners/dye markers) or 'opaque' (acrylic/paint pens). */
+    inkType?: InkType;
 }
 
 export interface PenPhysics {
@@ -38,8 +60,14 @@ export interface PenPhysics {
     dwellDose: number;
     /** Single-pass optical opacity alpha in (0, 1] in linear reflectance space. */
     singlePassOpacity: number;
-    /** Linear reflectance of fully saturated ink (matte black ~0.025-0.045, never 0.0). */
+    /** Linear reflectance of fully saturated ink (matte black ~0.010-0.020, or luminance of colored ink). */
     inkReflectance: number;
+    /** Normalized CSS hex ink color (#rrggbb). */
+    colorHex: string;
+    /** Linear RGB reflectance of fully saturated ink on matte paper. */
+    inkRgb: [number, number, number];
+    /** Optical layering behavior ('translucent' subtractive glaze or 'opaque' alpha-over). */
+    inkType: InkType;
     /** Safe accumulated pass limit before paper soaking / pilling / bleed-through penalty. */
     maxPasses: number;
     /** Physical minimum zig-zag half-wave [mm] before pooling and soaking dominate. */
@@ -54,6 +82,8 @@ export interface PenPhysics {
     coreWidthAtAngle(strokeAngleRad: number): number;
     /** Linear reflectance of `dose` accumulated passes over a background of linear reflectance `bgReflectance`. */
     reflectanceForDose(dose: number, bgReflectance?: number): number;
+    /** Linear RGB reflectance after `dose` passes over linear RGB background `bgRgb`. */
+    reflectanceRgbForDose(dose: number, bgRgb?: [number, number, number]): [number, number, number];
     /** Half-wave [mm] at which adjacent legs of amplitude s/2 just close the white gap. */
     fillHalfWaveMm(spacingMm: number, strokeAngleRad?: number): number;
 }
@@ -66,29 +96,9 @@ export const SURFACE_BLEED_SCALE: Record<SurfaceAbsorbency, number> = {
 
 export const DEFAULT_BG_REFLECTANCE = 0.94; // Matte white paper/wall in linear reflectance
 
-/** sRGB value (0..1) of a linear reflectance (0..1). Close to perceptual lightness. */
-export function linearToSrgb(reflectance: number): number {
-    const r = Math.max(0, Math.min(1, reflectance));
-    return r <= 0.0031308 ? 12.92 * r : 1.055 * Math.pow(r, 1 / 2.4) - 0.055;
-}
-
-/** Linear reflectance (0..1) of an sRGB value (0..1). */
-export function srgbToLinear(srgb: number): number {
-    const l = Math.max(0, Math.min(1, srgb));
-    return l <= 0.04045 ? l / 12.92 : Math.pow((l + 0.055) / 1.055, 2.4);
-}
-
 /** Parse a CSS hex color (#rgb or #rrggbb) into linear RGB [0..1], defaulting to matte white. */
 export function parseBgLinearRgb(color?: string | null): [number, number, number] {
-    if (!color) return [DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE];
-    const m = color.trim().match(/^#([0-9a-f]{3}|[0-9a-f]{6})$/i);
-    if (!m) return [DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE];
-    let hex = m[1];
-    if (hex.length === 3) hex = hex[0] + hex[0] + hex[1] + hex[1] + hex[2] + hex[2];
-    const r = srgbToLinear(parseInt(hex.slice(0, 2), 16) / 255);
-    const g = srgbToLinear(parseInt(hex.slice(2, 4), 16) / 255);
-    const b = srgbToLinear(parseInt(hex.slice(4, 6), 16) / 255);
-    return [r, g, b];
+    return parseHexToLinearRgb(color, [DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE]);
 }
 
 export function inferPenStyle(tipWidthMm: number): PenStyle {
@@ -106,6 +116,20 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
         input?.surface === 'smooth' || input?.surface === 'paper' || input?.surface === 'wall'
             ? input.surface
             : 'paper';
+    const color = input?.color ? normalizeHexColor(input.color, DEFAULT_INK_COLOR) : undefined;
+    const inkType: InkType | undefined =
+        input?.inkType === 'translucent' || input?.inkType === 'opaque'
+            ? input.inkType
+            : undefined;
+    const base: PenSpec = {
+        ...(input?.id ? { id: input.id } : {}),
+        ...(input?.name ? { name: input.name } : {}),
+        style,
+        tipWidthMm,
+        surface,
+        ...(color ? { color } : {}),
+        ...(inkType ? { inkType } : {}),
+    };
     if (style === 'chisel') {
         const defaultMinor = Math.min(tipWidthMm, Math.max(Math.min(0.3, tipWidthMm), Math.round(tipWidthMm * 0.32 * 10) / 10));
         const rawMinor = input?.minorWidthMm ?? defaultMinor;
@@ -115,9 +139,9 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
             : defaultMinor;
         const rawAngle = input?.nibAngleDeg ?? 35;
         const nibAngleDeg = Number.isFinite(rawAngle) ? Math.max(-90, Math.min(90, Math.round(rawAngle))) : 35;
-        return { style, tipWidthMm, minorWidthMm, nibAngleDeg, surface };
+        return { ...base, minorWidthMm, nibAngleDeg };
     }
-    return { style, tipWidthMm, surface };
+    return base;
 }
 
 /** Builds physical ink/tip parameters from a PenSpec. */
@@ -217,10 +241,32 @@ export function resolvePenPhysics(input?: Partial<PenSpec> | null, fallbackWidth
             ? Math.max(3.5, 4.5 * effectiveWidthMm)
             : Math.max(6.0, 3.5 * effectiveWidthMm);
 
+    const colorHex = normalizeHexColor(spec.color, DEFAULT_INK_COLOR);
+    const inkType: InkType = spec.inkType ?? 'translucent';
+    const [rawR, rawG, rawB] = parseHexToLinearRgb(colorHex, [inkReflectance, inkReflectance, inkReflectance]);
+    const inkRgb: [number, number, number] = [
+        Math.max(inkReflectance, Math.min(0.96, rawR)),
+        Math.max(inkReflectance, Math.min(0.96, rawG)),
+        Math.max(inkReflectance, Math.min(0.96, rawB)),
+    ];
+    const resolvedInkReflectance = Math.max(inkReflectance, linearRgbLuminance(inkRgb[0], inkRgb[1], inkRgb[2]));
+
     const transmittancePerPass = 1 - singlePassOpacity;
+    const logOneMinusAlpha = Math.log(Math.max(1e-6, transmittancePerPass));
     const reflectanceForDose = (dose: number, bgReflectance = DEFAULT_BG_REFLECTANCE): number => {
         if (dose <= 0) return bgReflectance;
-        return inkReflectance + (bgReflectance - inkReflectance) * Math.pow(transmittancePerPass, dose);
+        return resolvedInkReflectance + (bgReflectance - resolvedInkReflectance) * Math.pow(transmittancePerPass, dose);
+    };
+    const reflectanceRgbForDose = (
+        dose: number,
+        bgRgb: [number, number, number] = [DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE, DEFAULT_BG_REFLECTANCE],
+    ): [number, number, number] => {
+        if (dose <= 0) return [bgRgb[0], bgRgb[1], bgRgb[2]];
+        return [
+            applyInkDose(bgRgb[0], inkRgb[0], logOneMinusAlpha, dose, inkType),
+            applyInkDose(bgRgb[1], inkRgb[1], logOneMinusAlpha, dose, inkType),
+            applyInkDose(bgRgb[2], inkRgb[2], logOneMinusAlpha, dose, inkType),
+        ];
     };
 
     const fillHalfWaveMm = (spacingMm: number, strokeAngleRad = Math.PI / 2): number => {
@@ -241,7 +287,10 @@ export function resolvePenPhysics(input?: Partial<PenSpec> | null, fallbackWidth
         dwellPoolMm,
         dwellDose,
         singlePassOpacity,
-        inkReflectance,
+        inkReflectance: resolvedInkReflectance,
+        colorHex,
+        inkRgb,
+        inkType,
         maxPasses,
         minHalfWaveMm,
         minLiftGapMm,
@@ -249,6 +298,7 @@ export function resolvePenPhysics(input?: Partial<PenSpec> | null, fallbackWidth
         strokeWidthAtAngle,
         coreWidthAtAngle,
         reflectanceForDose,
+        reflectanceRgbForDose,
         fillHalfWaveMm,
     };
 }

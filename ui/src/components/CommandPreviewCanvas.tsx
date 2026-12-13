@@ -1,6 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { PenSpec } from '../penWidth'
-import { formatPenSpec } from '../penWidth'
+import { DEFAULT_INK_COLOR, formatPenSpec } from '../penWidth'
+import type { RenderLayer, RenderLayerRole } from '../types'
+
+const ROLE_LABELS: Record<RenderLayerRole, string> = {
+  wash: 'Wash',
+  color: 'Color',
+  shadow: 'Shadow',
+  detail: 'Detail',
+  accent: 'Accent',
+  mono: 'Mono',
+}
 
 export type PreviewMode = 'wall' | 'actual' | 'soak'
 
@@ -23,6 +33,8 @@ interface PreviewResponsePayload {
 interface PendingJob {
   kind: 'overview' | 'thumbnail' | 'modal'
   commands: string[]
+  layers?: RenderLayer[] | null
+  hiddenLayerIds?: ReadonlySet<string>
   cacheKey: string
   widthMm: number
   heightMm: number
@@ -37,6 +49,8 @@ interface PendingJob {
 
 interface Props {
   commands: string[] | null
+  /** Optional ordered multi-pen layers (when set, composites visible passes in RGB). */
+  layers?: RenderLayer[] | null
   widthMm: number
   heightMm: number
   penSpec: PenSpec
@@ -55,6 +69,8 @@ interface Props {
   onPreviewBusyChange?: (busy: boolean) => void
   /** Reports a preview rasterization error (or null when cleared by a successful render). */
   onPreviewError?: (error: string | null, forCommands: string[] | null) => void
+  /** Optional callback to download a single pass's Mural command file. */
+  onDownloadLayer?: (layer: RenderLayer) => void
 }
 
 export function defaultViewingDistanceM(widthMm: number, heightMm: number): number {
@@ -69,6 +85,7 @@ export function defaultViewingDistanceM(widthMm: number, heightMm: number): numb
  */
 export function CommandPreviewCanvas({
   commands,
+  layers = null,
   widthMm,
   heightMm,
   penSpec,
@@ -80,9 +97,11 @@ export function CommandPreviewCanvas({
   onPreviewDataUrl,
   onPreviewBusyChange,
   onPreviewError,
+  onDownloadLayer,
 }: Props) {
   const [mode, setMode] = useState<PreviewMode>('wall')
   const [showOriginal, setShowOriginal] = useState(false)
+  const [hiddenLayerIds, setHiddenLayerIds] = useState<Set<string>>(() => new Set())
   const [viewingDistanceM, setViewingDistanceM] = useState(() => defaultViewingDistanceM(widthMm, heightMm))
   const [draftViewingDistanceM, setDraftViewingDistanceM] = useState<number | null>(null)
   const draftViewingRef = useRef<number | null>(null)
@@ -110,11 +129,26 @@ export function CommandPreviewCanvas({
   const onPreviewErrorRef = useRef(onPreviewError)
   onPreviewErrorRef.current = onPreviewError
 
+  const hasLayers = Boolean(layers && layers.length > 0)
+
+  useEffect(() => {
+    setHiddenLayerIds(new Set())
+  }, [layers])
+
+  const hiddenLayersKey = useMemo(
+    () => (hiddenLayerIds.size === 0 ? '' : [...hiddenLayerIds].sort().join(',')),
+    [hiddenLayerIds],
+  )
+
   const cacheKey = useMemo(() => {
+    if (layers && layers.length > 0) {
+      commandsKeyCounterRef.current += 1
+      return `layers-${commandsKeyCounterRef.current}-${layers.length}`
+    }
     if (!commands) return ''
     commandsKeyCounterRef.current += 1
     return `cmd-${commandsKeyCounterRef.current}-${commands.length}`
-  }, [commands])
+  }, [commands, layers])
 
   useEffect(() => {
     setViewingDistanceM(defaultViewingDistanceM(widthMm, heightMm))
@@ -195,10 +229,23 @@ export function CommandPreviewCanvas({
       sentCacheKeyRef.current = job.cacheKey
 
       try {
+        const useLayers = Boolean(job.layers && job.layers.length > 0)
         worker.postMessage({
           type: 'renderCommandPreview',
           requestId: reqId,
-          ...(needCommands ? { commands: job.commands } : {}),
+          ...(useLayers
+            ? {
+                layers: job.layers!.map((l) => ({
+                  id: l.id,
+                  ...(needCommands ? { commands: l.commands } : {}),
+                  penWidthMm: l.pen.tipWidthMm,
+                  penSpec: l.pen,
+                  visible: !job.hiddenLayerIds?.has(l.id),
+                })),
+              }
+            : needCommands
+              ? { commands: job.commands }
+              : {}),
           cacheKey: job.cacheKey,
           widthMm: job.widthMm,
           heightMm: job.heightMm,
@@ -270,7 +317,7 @@ export function CommandPreviewCanvas({
               setOverviewUrl(url)
               setStats({ maxDose: p.maxDose, soakFraction: p.soakFraction })
               onPreviewErrorRef.current?.(null, job.commands)
-              if (job.mode === 'wall') {
+              if (job.mode === 'wall' && (!job.hiddenLayerIds || job.hiddenLayerIds.size === 0)) {
                 onPreviewDataUrlRef.current?.(url, job.commands)
               }
             } else if (job.kind === 'thumbnail') {
@@ -332,22 +379,25 @@ export function CommandPreviewCanvas({
     return { w: Math.max(1, Math.round(maxDim * aspect)), h: maxDim }
   }, [widthMm, heightMm])
 
-  const penSpecKey = `${penSpec.style}|${penSpec.tipWidthMm}|${penSpec.minorWidthMm ?? ''}|${penSpec.nibAngleDeg ?? ''}|${penSpec.surface}`
+  const penSpecKey = `${penSpec.style}|${penSpec.tipWidthMm}|${penSpec.minorWidthMm ?? ''}|${penSpec.nibAngleDeg ?? ''}|${penSpec.surface}|${penSpec.color ?? ''}|${penSpec.inkType ?? ''}`
 
-  // Schedule overview render (plus wall-view library thumbnail if currently inspecting Actual/Soak).
+  // Schedule overview render (plus wall-view library thumbnail if currently inspecting Actual/Soak or filtered layers).
   // Deliberately keeps the previous overviewUrl visible at 40% opacity while re-rendering (no blank flash).
   useEffect(() => {
-    if (!commands || commands.length === 0) {
+    if ((!commands || commands.length === 0) && !hasLayers) {
       pendingJobsRef.current.delete('overview')
       pendingJobsRef.current.delete('thumbnail')
       setPreviewBusy(false)
       return
     }
 
+    const jobCommands = commands ?? layers?.[0]?.commands ?? []
     setPreviewBusy(true)
     pendingJobsRef.current.set('overview', {
       kind: 'overview',
-      commands,
+      commands: jobCommands,
+      layers,
+      hiddenLayerIds,
       cacheKey,
       widthMm,
       heightMm,
@@ -359,12 +409,14 @@ export function CommandPreviewCanvas({
       viewingDistanceM,
     })
 
-    if (mode !== 'wall') {
+    if (mode !== 'wall' || hiddenLayerIds.size > 0) {
       // Scale thumbnail uniformly so non-square drawings keep their exact aspect ratio.
       const thumbScale = Math.min(1, 480 / Math.max(overviewSize.w, overviewSize.h))
       pendingJobsRef.current.set('thumbnail', {
         kind: 'thumbnail',
-        commands,
+        commands: jobCommands,
+        layers,
+        hiddenLayerIds: new Set(),
         cacheKey,
         widthMm,
         heightMm,
@@ -381,7 +433,7 @@ export function CommandPreviewCanvas({
 
     pumpQueueRef.current()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [commands, cacheKey, widthMm, heightMm, penSpecKey, wallColor, mode, viewingDistanceM, overviewSize.w, overviewSize.h])
+  }, [commands, layers, hasLayers, hiddenLayersKey, cacheKey, widthMm, heightMm, penSpecKey, wallColor, mode, viewingDistanceM, overviewSize.w, overviewSize.h])
 
   const modalViewport = useMemo<ViewportMm | undefined>(() => {
     if (!enlarged || zoom <= 1) return undefined
@@ -395,7 +447,7 @@ export function CommandPreviewCanvas({
   const effectiveModalMode: PreviewMode = zoom > 1 && mode === 'wall' ? 'actual' : mode
 
   useEffect(() => {
-    if (!enlarged || !commands || commands.length === 0) {
+    if (!enlarged || ((!commands || commands.length === 0) && !hasLayers)) {
       pendingJobsRef.current.delete('modal')
       setModalBusy(false)
       return
@@ -409,7 +461,9 @@ export function CommandPreviewCanvas({
     setModalBusy(true)
     pendingJobsRef.current.set('modal', {
       kind: 'modal',
-      commands,
+      commands: commands ?? layers?.[0]?.commands ?? [],
+      layers,
+      hiddenLayerIds,
       cacheKey,
       widthMm,
       heightMm,
@@ -423,7 +477,7 @@ export function CommandPreviewCanvas({
     })
     pumpQueueRef.current()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [enlarged, commands, cacheKey, widthMm, heightMm, penSpecKey, wallColor, effectiveModalMode, viewingDistanceM, modalViewport])
+  }, [enlarged, commands, layers, hasLayers, hiddenLayersKey, cacheKey, widthMm, heightMm, penSpecKey, wallColor, effectiveModalMode, viewingDistanceM, modalViewport])
 
   // Lock body scroll and handle Escape + arrow-key panning while enlarged modal is open.
   useEffect(() => {
@@ -648,8 +702,110 @@ export function CommandPreviewCanvas({
 
       {stats && stats.soakFraction > 0.06 && (
         <p className="text-xs text-warn">
-          Ink overlap warning: {(stats.soakFraction * 100).toFixed(0)}% of inked area exceeds {formatPenSpec(penSpec)} single-spot soak limit (peak {stats.maxDose.toFixed(1)}× passes). Switch to Soak map to inspect.
+          Ink overlap warning: {(stats.soakFraction * 100).toFixed(0)}% of inked area exceeds {hasLayers ? 'multi-pass' : formatPenSpec(penSpec)} single-spot soak limit (peak {stats.maxDose.toFixed(1)}× passes). Switch to Soak map to inspect.
         </p>
+      )}
+
+      {/* Multi-pen pass breakdown & per-layer preview inspector */}
+      {hasLayers && layers && (
+        <div className="rounded-control border border-line bg-well/60 p-2.5 space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-medium text-ink">
+              Planned pen passes ({layers.length})
+            </span>
+            {hiddenLayerIds.size > 0 && (
+              <button
+                type="button"
+                onClick={() => setHiddenLayerIds(new Set())}
+                className="text-[11px] font-medium text-marker hover:underline"
+              >
+                Show all passes
+              </button>
+            )}
+          </div>
+          <div className="space-y-1">
+            {layers.map((layer) => {
+              const visible = !hiddenLayerIds.has(layer.id)
+              const isSolo = visible && hiddenLayerIds.size === layers.length - 1 && layers.length > 1
+              return (
+                <div
+                  key={layer.id}
+                  className={`flex items-center gap-2 rounded-[6px] border px-2 py-1.5 transition-colors ${
+                    visible ? 'border-line bg-plaster/80' : 'border-line/50 bg-well/40 opacity-55'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={visible}
+                    aria-label={`Toggle pass ${layer.passIndex + 1}`}
+                    onChange={() => {
+                      setHiddenLayerIds((prev) => {
+                        const next = new Set(prev)
+                        if (next.has(layer.id)) next.delete(layer.id)
+                        else next.add(layer.id)
+                        return next
+                      })
+                    }}
+                    className="w-3.5 h-3.5 rounded accent-marker shrink-0 cursor-pointer"
+                  />
+                  <span className="text-[10px] font-semibold tabular-nums text-muted w-4 text-center shrink-0">
+                    #{layer.passIndex + 1}
+                  </span>
+                  <span
+                    className="w-3.5 h-3.5 rounded-full border border-ink/25 shrink-0"
+                    style={{ backgroundColor: layer.pen.color ?? DEFAULT_INK_COLOR }}
+                  />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="font-medium text-ink truncate">
+                        {layer.pen.name ?? formatPenSpec(layer.pen)}
+                      </span>
+                      <span className="text-[10px] px-1.5 py-0.5 rounded bg-well border border-line/80 text-muted shrink-0">
+                        {ROLE_LABELS[layer.role]}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-muted tabular-nums">
+                      {formatPenSpec(layer.pen)} · {layer.strokeCount} strokes · {(layer.drawDistance / 1000).toFixed(1)}m · {Math.max(1, Math.round(layer.commandBytes / 1024))} KB
+                    </p>
+                  </div>
+                  {layers.length > 1 && (
+                    <button
+                      type="button"
+                      aria-pressed={isSolo}
+                      onClick={() => {
+                        if (isSolo) {
+                          setHiddenLayerIds(new Set())
+                        } else {
+                          setHiddenLayerIds(new Set(layers.filter((l) => l.id !== layer.id).map((l) => l.id)))
+                        }
+                      }}
+                      className={`px-1.5 py-0.5 rounded text-[11px] font-medium border transition-colors shrink-0 ${
+                        isSolo
+                          ? 'bg-marker border-marker text-white'
+                          : 'bg-well border-line text-muted hover:text-ink hover:border-marker'
+                      }`}
+                    >
+                      Solo
+                    </button>
+                  )}
+                  {onDownloadLayer && (
+                    <button
+                      type="button"
+                      title={`Download Pass ${layer.passIndex + 1} commands (.txt)`}
+                      onClick={() => onDownloadLayer(layer)}
+                      className="px-1.5 py-0.5 rounded text-[11px] border border-line bg-well text-muted hover:text-ink hover:border-marker shrink-0"
+                    >
+                      .txt
+                    </button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          <p className="text-[11px] text-muted">
+            Ordered lightest / broadest → darkest / finest so light tips stay clean and fine detail lands on top.
+          </p>
+        </div>
       )}
 
       {/* Full-screen interactive zoomable 1:1 inspection modal */}

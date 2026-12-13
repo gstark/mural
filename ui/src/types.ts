@@ -1,3 +1,5 @@
+import type { PenSpec } from './penWidth'
+
 export type Phase =
   | 'RetractBelts'
   | 'SetTopDistance'
@@ -86,6 +88,23 @@ export interface PrintScoreBreakdown {
   soak: number
   maxDose: number
   soakFraction: number
+  colorError?: number
+}
+
+export type RenderLayerRole = 'wash' | 'color' | 'shadow' | 'detail' | 'accent' | 'mono'
+
+export interface RenderLayer {
+  id: string
+  passIndex: number
+  pen: PenSpec
+  role: RenderLayerRole
+  commands: string[]
+  distance: number
+  drawDistance: number
+  penLiftCount: number
+  commandBytes: number
+  strokeCount: number
+  exceedsByteLimit: boolean
 }
 
 export interface RenderResult {
@@ -94,9 +113,11 @@ export interface RenderResult {
   distance: number
   drawDistance: number
   penLiftCount: number
-  /** Zig-zag: composite perceptual error, 0 (equal) to 1. */
+  /** Ordered per-pen passes for multi-color / mixed-tip drawings. */
+  layers?: RenderLayer[]
+  /** Zig-zag / Copperplate: composite perceptual error, 0 (equal) to 1. */
   toneError?: number
-  /** Zig-zag: detailed multi-scale perceptual score breakdown. */
+  /** Zig-zag / Copperplate: detailed multi-scale perceptual score breakdown. */
   scoreBreakdown?: PrintScoreBreakdown
   /** Exact serialized byte size of commands.join('\n'). */
   commandBytes?: number

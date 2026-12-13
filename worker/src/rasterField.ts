@@ -46,6 +46,10 @@ export interface LinearSourceField {
     nativePxPerMmY: number;
     /** Linear reflectance [0..1] composited over white, row-major */
     sourceReflectance: Float32Array;
+    /** Linear RGB channels [0..1] composited over white, row-major */
+    sourceR: Float32Array;
+    sourceG: Float32Array;
+    sourceB: Float32Array;
     /** Average alpha [0..255], row-major */
     alphaGrid: Float32Array;
     /** Fraction of opaque pixels that are nearly pure white (reflectance >= 0.88) */
@@ -61,6 +65,8 @@ export interface LinearSourceField {
     hasTransparency: boolean;
     /** Exact area-averaged unmodified linear reflectance over [x0Mm, x1Mm] x [y0Mm, y1Mm] */
     sampleSourceReflectance(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number): number;
+    /** Exact area-averaged unmodified linear RGB over [x0Mm, x1Mm] x [y0Mm, y1Mm] */
+    sampleSourceRgb(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number): [number, number, number];
     /** Unmodified linear reflectance over a centered square footprint [mm] */
     sourceReflectanceAt(xMm: number, yMm: number, footprintMm: number): number;
     /** Alpha [0..255] at (xMm, yMm) */
@@ -146,6 +152,9 @@ export function createLinearSourceField(
     const h = Math.max(1, Math.round(srcH * scale));
 
     const reflSum = new Float64Array(w * h);
+    const rSum = new Float64Array(w * h);
+    const gSum = new Float64Array(w * h);
+    const bSum = new Float64Array(w * h);
     const alphaSum = new Float64Array(w * h);
     const count = new Uint32Array(w * h);
 
@@ -166,11 +175,16 @@ export function createLinearSourceField(
             const i = (sy * srcW + sx) * 4;
             const alphaByte = data[i + 3];
             const a = alphaByte / 255;
+            const linR = byteToLin[data[i]] * a + (1 - a);
+            const linG = byteToLin[data[i + 1]] * a + (1 - a);
+            const linB = byteToLin[data[i + 2]] * a + (1 - a);
             // Rec.709 linear luminance composited over white in linear light.
-            const linLuma = 0.2126 * byteToLin[data[i]] + 0.7152 * byteToLin[data[i + 1]] + 0.0722 * byteToLin[data[i + 2]];
-            const refl = linLuma * a + 1.0 * (1 - a);
+            const refl = 0.2126 * linR + 0.7152 * linG + 0.0722 * linB;
             const bi = by * w + bx;
             reflSum[bi] += refl;
+            rSum[bi] += linR;
+            gSum[bi] += linG;
+            bSum[bi] += linB;
             alphaSum[bi] += alphaByte;
             count[bi]++;
 
@@ -187,14 +201,24 @@ export function createLinearSourceField(
     }
 
     const sourceReflectance = new Float32Array(w * h);
+    const sourceR = new Float32Array(w * h);
+    const sourceG = new Float32Array(w * h);
+    const sourceB = new Float32Array(w * h);
     const alphaGrid = new Float32Array(w * h);
     let hasTransparency = hasRawTransparency;
     for (let i = 0; i < w * h; i++) {
         if (count[i] > 0) {
-            sourceReflectance[i] = reflSum[i] / count[i];
-            alphaGrid[i] = alphaSum[i] / count[i];
+            const invC = 1 / count[i];
+            sourceReflectance[i] = reflSum[i] * invC;
+            sourceR[i] = rSum[i] * invC;
+            sourceG[i] = gSum[i] * invC;
+            sourceB[i] = bSum[i] * invC;
+            alphaGrid[i] = alphaSum[i] * invC;
         } else {
             sourceReflectance[i] = 1;
+            sourceR[i] = 1;
+            sourceG[i] = 1;
+            sourceB[i] = 1;
             alphaGrid[i] = 0;
         }
         if (alphaGrid[i] < 128) hasTransparency = true;
@@ -211,6 +235,16 @@ export function createLinearSourceField(
     }
 
     const sat = buildSummedArea(sourceReflectance, w, h);
+    let satR: Float64Array | null = null;
+    let satG: Float64Array | null = null;
+    let satB: Float64Array | null = null;
+    const ensureRgbSats = () => {
+        if (!satR) {
+            satR = buildSummedArea(sourceR, w, h);
+            satG = buildSummedArea(sourceG, w, h);
+            satB = buildSummedArea(sourceB, w, h);
+        }
+    };
     const pxPerMmX = w / widthMm;
     const pxPerMmY = h / heightMm;
     const nativePxPerMmX = srcW / widthMm;
@@ -242,6 +276,9 @@ export function createLinearSourceField(
         nativePxPerMmX,
         nativePxPerMmY,
         sourceReflectance,
+        sourceR,
+        sourceG,
+        sourceB,
         alphaGrid,
         whiteFraction: opaqueCount > 0 ? whiteCount / opaqueCount : 1,
         meanDarkness: opaqueCount > 0 ? darkSumTotal / opaqueCount : 0,
@@ -251,6 +288,18 @@ export function createLinearSourceField(
         hasTransparency,
         sampleSourceReflectance(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number): number {
             return querySummedArea(sat, w, h, x0Mm * pxPerMmX, y0Mm * pxPerMmY, x1Mm * pxPerMmX, y1Mm * pxPerMmY);
+        },
+        sampleSourceRgb(x0Mm: number, y0Mm: number, x1Mm: number, y1Mm: number): [number, number, number] {
+            ensureRgbSats();
+            const gx0 = x0Mm * pxPerMmX;
+            const gy0 = y0Mm * pxPerMmY;
+            const gx1 = x1Mm * pxPerMmX;
+            const gy1 = y1Mm * pxPerMmY;
+            return [
+                querySummedArea(satR!, w, h, gx0, gy0, gx1, gy1),
+                querySummedArea(satG!, w, h, gx0, gy0, gx1, gy1),
+                querySummedArea(satB!, w, h, gx0, gy0, gx1, gy1),
+            ];
         },
         sourceReflectanceAt(xMm: number, yMm: number, footprintMm: number): number {
             const half = footprintMm * 0.5;

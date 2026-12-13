@@ -5,11 +5,29 @@ import { measureDistance } from './measurer';
 import { renderCommandsToSvgJson } from './toSvgJson';
 import { RasterField } from './rasterField';
 import type { PrintScoreBreakdown } from './printScore';
+import type { PenSpec } from './penModel';
 import { mergeJoinableStrokes, optimizeOrientedOrder, OrientedItem } from './travelOptimizer';
 
 export type Point = { x: number; y: number };
 /** One pen-down polyline, in mm. */
 export type Stroke = Point[];
+
+export type RenderLayerRole = 'wash' | 'color' | 'shadow' | 'detail' | 'accent' | 'mono';
+
+/** One single-pen pass within a multi-pen/color drawing. */
+export type RenderLayer = {
+    id: string;
+    passIndex: number;
+    pen: PenSpec;
+    role: RenderLayerRole;
+    commands: string[];
+    distance: number;
+    drawDistance: number;
+    penLiftCount: number;
+    commandBytes: number;
+    strokeCount: number;
+    exceedsByteLimit: boolean;
+};
 
 export type RenderOutput = {
     commands: string[];
@@ -17,9 +35,11 @@ export type RenderOutput = {
     distance: number;
     drawDistance: number;
     penLiftCount: number;
-    /** Zig-zag: composite perceptual error, 0 (equal) to 1 (see printScore.ts). */
+    /** Optional ordered per-pen layers for multi-color / mixed-tip drawings. */
+    layers?: RenderLayer[];
+    /** Zig-zag / Copperplate: composite perceptual error, 0 (equal) to 1 (see printScore.ts). */
     toneError?: number;
-    /** Zig-zag: detailed multi-scale perceptual score breakdown. */
+    /** Zig-zag / Copperplate: detailed multi-scale perceptual score breakdown. */
     scoreBreakdown?: PrintScoreBreakdown;
     /** Exact serialized byte size of commands.join('\n'). */
     commandBytes?: number;

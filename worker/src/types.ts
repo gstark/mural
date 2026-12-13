@@ -127,11 +127,21 @@ export namespace RequestTypes {
         imageBottom: number,
     }
 
+    export type RenderCommandPreviewLayer = {
+        id: string,
+        commands?: string[],
+        penWidthMm: number,
+        penSpec?: Partial<PenSpec>,
+        visible?: boolean,
+    }
+
     export type RenderCommandPreviewRequest = {
         type: 'renderCommandPreview',
         requestId: number,
         /** Optional: omit if reusing previously cached commands with same cacheKey */
         commands?: string[],
+        /** Optional multi-layer preview passes (when present, composites visible layers in order). */
+        layers?: RenderCommandPreviewLayer[],
         cacheKey: string,
         widthMm: number,
         heightMm: number,
@@ -192,6 +202,14 @@ export namespace RequestTypes {
         plateBorder: boolean,
         penWidthMm: number,
         penSpec?: Partial<PenSpec>,
+        /** Optional multi-pen kit specs for color / mixed-tip Copperplate Flow. */
+        penSpecs?: Partial<PenSpec>[],
+        /** 'auto' picks the best subset up to maxPens; 'all' uses every provided pen. */
+        penSelectionMode?: 'auto' | 'all',
+        /** Maximum number of pens/passes when penSelectionMode === 'auto'. */
+        maxPens?: number,
+        /** Color saturation multiplier (0.5..1.6, default 1.05). */
+        colorSaturation?: number,
         maxBytes?: number,
         skipSvgJson?: boolean,
         imageLeft: number,

@@ -16,6 +16,7 @@ import {
     linearToSrgb,
     parseBgLinearRgb,
 } from './penModel';
+import { applyInkTransmittance } from './colorSpace';
 import { flattenCubicAdaptive, parseCurveCommand } from './curveFit';
 
 export interface ParsedCommandStrokes {
@@ -648,7 +649,8 @@ export function renderCommandPreview(
 
     const [bgR, bgG, bgB] = parseBgLinearRgb(options.background);
     const whiteNorm = options.background ? 1.0 : 1.0 / DEFAULT_BG_REFLECTANCE;
-    const inkR = physics.inkReflectance;
+    const [inkR, inkG, inkB] = physics.inkRgb;
+    const inkType = physics.inkType;
     const soakLimit = physics.maxPasses;
 
     const srgbLut = new Uint8Array(4097);
@@ -660,9 +662,9 @@ export function renderCommandPreview(
     const rgba = new Uint8ClampedArray(outW * outH * 4);
     for (let i = 0; i < outW * outH; i++) {
         const t = sampledTrans[i];
-        let lr = (inkR + (bgR - inkR) * t) * whiteNorm;
-        let lg = (inkR + (bgG - inkR) * t) * whiteNorm;
-        let lb = (inkR + (bgB - inkR) * t) * whiteNorm;
+        let lr = applyInkTransmittance(bgR, inkR, t, inkType) * whiteNorm;
+        let lg = applyInkTransmittance(bgG, inkG, t, inkType) * whiteNorm;
+        let lb = applyInkTransmittance(bgB, inkB, t, inkType) * whiteNorm;
 
         if (sampledPasses) {
             const pVal = sampledPasses[i];
@@ -683,4 +685,169 @@ export function renderCommandPreview(
     }
 
     return { width: outW, height: outH, rgba, maxDose, soakFraction };
+}
+
+export interface MultiLayerPreviewInput {
+    parsed: ParsedCommandStrokes;
+    physics: PenPhysics;
+}
+
+/**
+ * Renders an exact physical RGB RGBA preview compositing multiple ordered pen passes.
+ * Translucent inks (fineliners, dye markers) mix subtractively via bounded Beer-Lambert glazing;
+ * opaque paint pens alpha-composite on top. Wall view fuses adjacent colored lines in linear light.
+ */
+export function renderMultiLayerCommandPreview(
+    layers: MultiLayerPreviewInput[],
+    widthMm: number,
+    heightMm: number,
+    options: PreviewRenderOptions,
+): PreviewRenderResult {
+    const outW = Math.max(1, Math.round(options.outWidth));
+    const outH = Math.max(1, Math.round(options.outHeight));
+    const mode = options.mode ?? 'wall';
+    const vp = options.viewport;
+    const vpW = vp ? vp.width : widthMm;
+    const vpH = vp ? vp.height : heightMm;
+
+    const [bgR, bgG, bgB] = parseBgLinearRgb(options.background);
+    const whiteNorm = options.background ? 1.0 : 1.0 / DEFAULT_BG_REFLECTANCE;
+
+    const srgbLut = new Uint8Array(4097);
+    for (let i = 0; i <= 4096; i++) {
+        srgbLut[i] = Math.round(linearToSrgb(i / 4096) * 255);
+    }
+    const toByte = (lin: number) => srgbLut[Math.max(0, Math.min(4096, Math.round(lin * 4096)))];
+
+    if (layers.length === 0) {
+        const rgba = new Uint8ClampedArray(outW * outH * 4);
+        const br = toByte(bgR * whiteNorm);
+        const bg = toByte(bgG * whiteNorm);
+        const bb = toByte(bgB * whiteNorm);
+        for (let i = 0; i < outW * outH; i++) {
+            const p = i * 4;
+            rgba[p] = br;
+            rgba[p + 1] = bg;
+            rgba[p + 2] = bb;
+            rgba[p + 3] = 255;
+        }
+        return { width: outW, height: outH, rgba, maxDose: 0, soakFraction: 0 };
+    }
+
+    const finestCoreMm = layers.reduce((m, l) => Math.min(m, l.physics.coreWidthMm), 5.0);
+    const outPxPerMm = Math.min(outW / Math.max(1e-3, vpW), outH / Math.max(1e-3, vpH));
+    const desiredPxPerMm = Math.max(outPxPerMm, Math.min(4.5, 2.0 / Math.max(0.2, finestCoreMm)));
+    const maxInternalDim = 2000;
+    const maxPxPerMm = maxInternalDim / Math.max(vpW, vpH, 1);
+    const internalPxPerMm = Math.max(outPxPerMm, Math.min(desiredPxPerMm, maxPxPerMm));
+
+    let gw = 0;
+    let gh = 0;
+    let curR: Float32Array | null = null;
+    let curG: Float32Array | null = null;
+    let curB: Float32Array | null = null;
+    let combinedPasses: Float32Array | null = null;
+    let soakLimit = 4.0;
+
+    for (let li = 0; li < layers.length; li++) {
+        const { parsed, physics } = layers[li];
+        const grid = rasterizeDoseGrid(parsed, widthMm, heightMm, internalPxPerMm, physics, vp);
+        if (curR === null || curG === null || curB === null || combinedPasses === null) {
+            gw = grid.width;
+            gh = grid.height;
+            const n = gw * gh;
+            curR = new Float32Array(n);
+            curG = new Float32Array(n);
+            curB = new Float32Array(n);
+            curR.fill(bgR);
+            curG.fill(bgG);
+            curB.fill(bgB);
+            combinedPasses = new Float32Array(n);
+            soakLimit = physics.maxPasses;
+        } else {
+            soakLimit = Math.min(soakLimit, physics.maxPasses);
+        }
+
+        const dose = grid.dose;
+        const passes = grid.physicalPasses;
+        const log1ma = Math.log(Math.max(1e-6, 1 - physics.singlePassOpacity));
+        const [inkR, inkG, inkB] = physics.inkRgb;
+        const inkType = physics.inkType;
+        const n = gw * gh;
+
+        for (let i = 0; i < n; i++) {
+            const p = passes[i];
+            if (p > 0) combinedPasses[i] += p;
+            const d = dose[i];
+            if (d <= 0) continue;
+            const t = Math.exp(log1ma * d);
+            curR[i] = applyInkTransmittance(curR[i], inkR, t, inkType);
+            curG[i] = applyInkTransmittance(curG[i], inkG, t, inkType);
+            curB[i] = applyInkTransmittance(curB[i], inkB, t, inkType);
+        }
+    }
+
+    const rBuf = curR!;
+    const gBuf = curG!;
+    const bBuf = curB!;
+    const pBuf = combinedPasses!;
+
+    let maxDose = 0;
+    let inked = 0;
+    let soaked = 0;
+    const multiSoakLimit = Math.max(soakLimit, 3.2);
+    for (let i = 0; i < pBuf.length; i++) {
+        const p = pBuf[i];
+        if (p > maxDose) maxDose = p;
+        if (p >= 0.2) {
+            inked++;
+            if (p > multiSoakLimit) soaked++;
+        }
+    }
+
+    if (mode === 'wall') {
+        const distM = options.viewingDistanceM ?? defaultViewingDistanceM(widthMm, heightMm);
+        const eyeSigmaMm = Math.max(0.15, Math.min(2.2, 0.35 * distM));
+        const sigmaPx = eyeSigmaMm * internalPxPerMm;
+        gaussianBlurInPlace(rBuf, gw, gh, sigmaPx);
+        gaussianBlurInPlace(gBuf, gw, gh, sigmaPx);
+        gaussianBlurInPlace(bBuf, gw, gh, sigmaPx);
+    }
+
+    const sampledR = areaResampleChannel(rBuf, gw, gh, outW, outH);
+    const sampledG = areaResampleChannel(gBuf, gw, gh, outW, outH);
+    const sampledB = areaResampleChannel(bBuf, gw, gh, outW, outH);
+    const sampledPasses = mode === 'soak' ? maxResampleChannel(pBuf, gw, gh, outW, outH) : null;
+
+    const rgba = new Uint8ClampedArray(outW * outH * 4);
+    for (let i = 0; i < outW * outH; i++) {
+        let lr = sampledR[i] * whiteNorm;
+        let lg = sampledG[i] * whiteNorm;
+        let lb = sampledB[i] * whiteNorm;
+
+        if (sampledPasses) {
+            const pVal = sampledPasses[i];
+            if (pVal > multiSoakLimit) {
+                const excess = Math.min(1, (pVal - multiSoakLimit) / Math.max(0.5, multiSoakLimit * 0.75));
+                const mix = 0.45 + 0.45 * excess;
+                lr = lr * (1 - mix) + 0.85 * mix;
+                lg = lg * (1 - mix) + (0.28 * (1 - excess)) * mix;
+                lb = lb * (1 - mix) + 0.02 * mix;
+            }
+        }
+
+        const p = i * 4;
+        rgba[p] = toByte(lr);
+        rgba[p + 1] = toByte(lg);
+        rgba[p + 2] = toByte(lb);
+        rgba[p + 3] = 255;
+    }
+
+    return {
+        width: outW,
+        height: outH,
+        rgba,
+        maxDose,
+        soakFraction: inked > 0 ? soaked / inked : 0,
+    };
 }

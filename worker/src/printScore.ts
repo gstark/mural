@@ -6,6 +6,7 @@
 
 import { LinearSourceField, RasterField } from './rasterField';
 import { PenPhysics, linearToSrgb, resolvePenPhysics, srgbToLinear } from './penModel';
+import { applyInkTransmittance, linearRgbLuminance, linearRgbToOklab, oklabDistSq } from './colorSpace';
 import {
     areaResampleChannel,
     defaultViewingDistanceM,
@@ -36,6 +37,8 @@ export interface PrintScoreBreakdown {
     maxDose: number;
     /** Fraction of inked pixels exceeding pen maxPasses. */
     soakFraction: number;
+    /** Optional far viewing-distance perceptual color ΔE error in OKLab (multi-color renders). */
+    colorError?: number;
 }
 
 export interface EvaluatePrintScoreOptions {
@@ -274,6 +277,262 @@ export function evaluatePrintScore(
         soak,
         maxDose,
         soakFraction,
+    };
+}
+
+export interface MultiLayerScoreInput {
+    commands: string[];
+    physics: PenPhysics;
+}
+
+/**
+ * Evaluates multi-pen / color perceptual quality by compositing all passes in linear RGB
+ * and scoring far/near OKLab color fidelity, luminance SSIM, highlights, and combined soaking.
+ */
+export function evaluateMultiLayerPrintScore(
+    layers: MultiLayerScoreInput[],
+    source: LinearSourceField,
+    options: EvaluatePrintScoreOptions,
+): PrintScoreBreakdown {
+    const { widthMm, heightMm } = source;
+    const maxGridPx = options.maxGridPx ?? 640;
+    const maxPxPerMm = options.maxPxPerMm ?? 2.0;
+    const maxDim = Math.max(widthMm, heightMm, 1);
+    const pxPerMm = Math.min(maxPxPerMm, maxGridPx / maxDim);
+    const w = Math.max(1, Math.round(widthMm * pxPerMm));
+    const h = Math.max(1, Math.round(heightMm * pxPerMm));
+
+    if (layers.length === 0) {
+        return { total: 1, toneFar: 1, toneNear: 1, ssim: 1, stripe: 0, highlight: 0, soak: 0, maxDose: 0, soakFraction: 0, colorError: 1 };
+    }
+
+    const finestWidth = layers.reduce((m, l) => Math.min(m, l.physics.effectiveWidthMm), 5.0);
+    const desiredRasterPpm = Math.min(2.0, 2.2 / Math.max(0.35, finestWidth));
+    const maxRasterDim = maxGridPx >= 560 ? 2000 : 1200;
+    const rasterPxPerMm = Math.max(pxPerMm, Math.min(desiredRasterPpm, maxRasterDim / maxDim));
+
+    let rw = 0;
+    let rh = 0;
+    let rBuf: Float32Array | null = null;
+    let gBuf: Float32Array | null = null;
+    let bBuf: Float32Array | null = null;
+    let pBuf: Float32Array | null = null;
+    let soakLimit = 4.0;
+
+    for (const layer of layers) {
+        const parsed = parseCommandStrokes(layer.commands);
+        const grid = rasterizeDoseGrid(parsed, widthMm, heightMm, rasterPxPerMm, layer.physics);
+        if (rBuf === null || gBuf === null || bBuf === null || pBuf === null) {
+            rw = grid.width;
+            rh = grid.height;
+            const rn = rw * rh;
+            rBuf = new Float32Array(rn);
+            gBuf = new Float32Array(rn);
+            bBuf = new Float32Array(rn);
+            rBuf.fill(1);
+            gBuf.fill(1);
+            bBuf.fill(1);
+            pBuf = new Float32Array(rn);
+            soakLimit = layer.physics.maxPasses;
+        } else {
+            soakLimit = Math.min(soakLimit, layer.physics.maxPasses);
+        }
+
+        const log1ma = Math.log(Math.max(1e-6, 1 - layer.physics.singlePassOpacity));
+        const [inkR, inkG, inkB] = layer.physics.inkRgb;
+        const inkType = layer.physics.inkType;
+        const rn = rw * rh;
+        for (let i = 0; i < rn; i++) {
+            const p = grid.physicalPasses[i];
+            if (p > 0) pBuf[i] += p;
+            const d = grid.dose[i];
+            if (d <= 0) continue;
+            const t = Math.exp(log1ma * d);
+            rBuf[i] = applyInkTransmittance(rBuf[i], inkR, t, inkType);
+            gBuf[i] = applyInkTransmittance(gBuf[i], inkG, t, inkType);
+            bBuf[i] = applyInkTransmittance(bBuf[i], inkB, t, inkType);
+        }
+    }
+
+    const multiSoakLimit = Math.max(soakLimit, 3.2);
+    let maxDose = 0;
+    let inkedRaw = 0;
+    let soakedRaw = 0;
+    for (let i = 0; i < pBuf!.length; i++) {
+        const p = pBuf![i];
+        if (p > maxDose) maxDose = p;
+        if (p >= 0.2) {
+            inkedRaw++;
+            if (p > multiSoakLimit) soakedRaw++;
+        }
+    }
+    const soakFraction = inkedRaw > 0 ? soakedRaw / inkedRaw : 0;
+
+    const printRNear = areaResampleChannel(rBuf!, rw, rh, w, h);
+    const printGNear = areaResampleChannel(gBuf!, rw, rh, w, h);
+    const printBNear = areaResampleChannel(bBuf!, rw, rh, w, h);
+    const physicalPasses = maxResampleChannel(pBuf!, rw, rh, w, h);
+
+    const srcRNear = new Float32Array(w * h);
+    const srcGNear = new Float32Array(w * h);
+    const srcBNear = new Float32Array(w * h);
+    const cellMm = 1 / pxPerMm;
+    for (let iy = 0; iy < h; iy++) {
+        const y0 = iy * cellMm;
+        const y1 = y0 + cellMm;
+        const row = iy * w;
+        for (let ix = 0; ix < w; ix++) {
+            const x0 = ix * cellMm;
+            const [sr, sg, sb] = source.sampleSourceRgb(x0, y0, x0 + cellMm, y1);
+            srcRNear[row + ix] = sr;
+            srcGNear[row + ix] = sg;
+            srcBNear[row + ix] = sb;
+        }
+    }
+
+    const distM = options.viewingDistanceM ?? defaultViewingDistanceM(widthMm, heightMm);
+    const diagMm = Math.hypot(widthMm, heightMm);
+    const sigmaNearMm = Math.max(0.75, Math.min(2.2, 0.45 * distM, 0.0018 * diagMm + 0.55));
+    const sigmaFarMm = Math.max(1.8, Math.min(5.5, 1.15 * distM, 0.0042 * diagMm + 1.2));
+
+    const printRFar = printRNear.slice();
+    const printGFar = printGNear.slice();
+    const printBFar = printBNear.slice();
+    const srcRFar = srcRNear.slice();
+    const srcGFar = srcGNear.slice();
+    const srcBFar = srcBNear.slice();
+
+    gaussianBlurInPlace(printRNear, w, h, sigmaNearMm * pxPerMm);
+    gaussianBlurInPlace(printGNear, w, h, sigmaNearMm * pxPerMm);
+    gaussianBlurInPlace(printBNear, w, h, sigmaNearMm * pxPerMm);
+    gaussianBlurInPlace(srcRNear, w, h, sigmaNearMm * pxPerMm);
+    gaussianBlurInPlace(srcGNear, w, h, sigmaNearMm * pxPerMm);
+    gaussianBlurInPlace(srcBNear, w, h, sigmaNearMm * pxPerMm);
+
+    gaussianBlurInPlace(printRFar, w, h, sigmaFarMm * pxPerMm);
+    gaussianBlurInPlace(printGFar, w, h, sigmaFarMm * pxPerMm);
+    gaussianBlurInPlace(printBFar, w, h, sigmaFarMm * pxPerMm);
+    gaussianBlurInPlace(srcRFar, w, h, sigmaFarMm * pxPerMm);
+    gaussianBlurInPlace(srcGFar, w, h, sigmaFarMm * pxPerMm);
+    gaussianBlurInPlace(srcBFar, w, h, sigmaFarMm * pxPerMm);
+
+    const n = w * h;
+    const lPrintFar = new Float32Array(n);
+    const lSrcFar = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        lPrintFar[i] = linearToSrgb(linearRgbLuminance(printRFar[i], printGFar[i], printBFar[i]));
+        lSrcFar[i] = linearToSrgb(linearRgbLuminance(srcRFar[i], srcGFar[i], srcBFar[i]));
+    }
+
+    const ssimSigmaPx = Math.max(1.5, sigmaFarMm * 1.6 * pxPerMm);
+    const muP = lPrintFar.slice();
+    const muS = lSrcFar.slice();
+    const p2 = new Float32Array(n);
+    const s2 = new Float32Array(n);
+    const ps = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        p2[i] = lPrintFar[i] * lPrintFar[i];
+        s2[i] = lSrcFar[i] * lSrcFar[i];
+        ps[i] = lPrintFar[i] * lSrcFar[i];
+    }
+    gaussianBlurInPlace(muP, w, h, ssimSigmaPx);
+    gaussianBlurInPlace(muS, w, h, ssimSigmaPx);
+    gaussianBlurInPlace(p2, w, h, ssimSigmaPx);
+    gaussianBlurInPlace(s2, w, h, ssimSigmaPx);
+    gaussianBlurInPlace(ps, w, h, ssimSigmaPx);
+
+    const { bounds } = options;
+    const ix0 = Math.max(0, Math.floor(bounds.left * pxPerMm));
+    const ix1 = Math.min(w, Math.ceil(bounds.right * pxPerMm));
+    const iy0 = Math.max(0, Math.floor(bounds.top * pxPerMm));
+    const iy1 = Math.min(h, Math.ceil(bounds.bottom * pxPerMm));
+
+    const C1 = 0.01 * 0.01;
+    const C2 = 0.03 * 0.03;
+
+    let sumFar = 0;
+    let sumNear = 0;
+    let sumColorFar = 0;
+    let sumSsim = 0;
+    let sumHighlight = 0;
+    let highlightCount = 0;
+    let sumSoak = 0;
+    let inkedCount = 0;
+    let count = 0;
+
+    for (let iy = iy0; iy < iy1; iy++) {
+        const row = iy * w;
+        for (let ix = ix0; ix < ix1; ix++) {
+            const i = row + ix;
+            const [pLF, pAF, pBF] = linearRgbToOklab(printRFar[i], printGFar[i], printBFar[i]);
+            const [sLF, sAF, sBF] = linearRgbToOklab(srcRFar[i], srcGFar[i], srcBFar[i]);
+            const [pLN, pAN, pBN] = linearRgbToOklab(printRNear[i], printGNear[i], printBNear[i]);
+            const [sLN, sAN, sBN] = linearRgbToOklab(srcRNear[i], srcGNear[i], srcBNear[i]);
+
+            const deFarSq = oklabDistSq(pLF, pAF, pBF, sLF, sAF, sBF);
+            const deNearSq = oklabDistSq(pLN, pAN, pBN, sLN, sAN, sBN);
+            const dL = lPrintFar[i] - lSrcFar[i];
+            sumFar += dL * dL;
+            sumNear += deNearSq;
+            sumColorFar += deFarSq;
+
+            const mp = muP[i];
+            const ms = muS[i];
+            const varP = Math.max(0, p2[i] - mp * mp);
+            const varS = Math.max(0, s2[i] - ms * ms);
+            const covPS = ps[i] - mp * ms;
+            const ssimVal = ((2 * mp * ms + C1) * (2 * covPS + C2))
+                / ((mp * mp + ms * ms + C1) * (varP + varS + C2));
+            sumSsim += Math.max(-1, Math.min(1, ssimVal));
+
+            if (sLF > 0.94 && Math.hypot(sAF, sBF) < 0.025) {
+                sumHighlight += deFarSq;
+                highlightCount++;
+            }
+
+            const pVal = physicalPasses[i];
+            if (pVal >= 0.2) {
+                inkedCount++;
+                if (pVal > multiSoakLimit) {
+                    const excess = (pVal - multiSoakLimit) / Math.max(0.5, multiSoakLimit);
+                    sumSoak += Math.min(1, excess * excess);
+                }
+            }
+            count++;
+        }
+    }
+
+    if (count === 0) {
+        return { total: 0, toneFar: 0, toneNear: 0, ssim: 0, stripe: 0, highlight: 0, soak: 0, maxDose, soakFraction, colorError: 0 };
+    }
+
+    const toneFar = Math.min(1, Math.sqrt(sumFar / count));
+    const colorError = Math.min(1, Math.sqrt(sumColorFar / count));
+    const toneNear = Math.min(1, Math.sqrt(sumNear / count));
+    const ssimErr = Math.max(0, Math.min(1, 1 - sumSsim / count));
+    const highlight = highlightCount > 0 ? Math.min(1, Math.sqrt(sumHighlight / highlightCount)) : 0;
+    const soak = inkedCount > 0 ? Math.min(1, Math.sqrt(sumSoak / inkedCount)) : 0;
+
+    const total = Math.min(
+        1,
+        0.42 * (0.65 * colorError + 0.35 * toneNear) +
+        0.34 * ssimErr +
+        0.12 * toneFar +
+        0.06 * highlight +
+        0.06 * soak,
+    );
+
+    return {
+        total,
+        toneFar,
+        toneNear,
+        ssim: ssimErr,
+        stripe: 0,
+        highlight,
+        soak,
+        maxDose,
+        soakFraction,
+        colorError,
     };
 }
 
