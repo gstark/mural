@@ -1,8 +1,20 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
 import { HOME_Y, PULLEY_AXIS_DISTANCE, tangentPoints } from '../simulation/kinematics'
 import { buildTimeline, CURVE, MOVE, poseAt, type Pose, type Timeline } from '../simulation/timeline'
 import { subCubic } from '../simulation/cubicCurve'
 import { formatDuration } from '../hooks/useDrawingTime'
+import { formatMeasurement, loadSavedPaperUnit, type PaperLayout, type PaperUnit } from '../paper'
+
+export interface SimulationPassSegment {
+  /** Inclusive start event index in the timeline (0-based command event index). */
+  startEvent: number
+  /** Exclusive end event index in the timeline. */
+  endEvent: number
+  color: string
+  widthMm: number
+  label: string
+}
 
 interface Props {
   commands: string[]
@@ -14,6 +26,12 @@ interface Props {
   speed: number
   /** Line width of the ink [mm]. */
   penWidthMm: number
+  /** Optional ink color hex for single-pen drawings. */
+  inkColor?: string
+  /** Optional ordered per-pass color/width segments when simulating a multi-pen drawing. */
+  passSegments?: SimulationPassSegment[] | null
+  /** Optional Paper-mode layout to show the paper boundary inside the wall drawing area. */
+  paperLayout?: PaperLayout | null
   onClose: () => void
 }
 
@@ -72,7 +90,19 @@ function formatTime(seconds: number) {
 
 // Full screen: Mural on the wall at its home position. It moves through the drawing with the
 // firmware's increments, speeds and tilt, and the ink appears where the pen is down.
-export function DrawingSimulation({ commands, topDistance, pulleyDiameter, pusherPen, penDownAngle, speed, penWidthMm, onClose }: Props) {
+export function DrawingSimulation({
+  commands,
+  topDistance,
+  pulleyDiameter,
+  pusherPen,
+  penDownAngle,
+  speed,
+  penWidthMm,
+  inkColor,
+  passSegments = null,
+  paperLayout = null,
+  onClose,
+}: Props) {
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [planned, setPlanned] = useState(0)
   const [playing, setPlaying] = useState(false)
@@ -120,7 +150,7 @@ export function DrawingSimulation({ commands, topDistance, pulleyDiameter, pushe
     }
   }, [onClose])
 
-  const scene = useScene(canvas, timeline, timeRef, dirty, follow, penWidthMm)
+  const scene = useScene(canvas, timeline, timeRef, dirty, follow, penWidthMm, inkColor, passSegments, paperLayout)
 
   // The clock. React gets the time about 15 times each second, for the readouts.
   useEffect(() => {
@@ -164,14 +194,30 @@ export function DrawingSimulation({ commands, topDistance, pulleyDiameter, pushe
   }
 
   const total = timeline?.total ?? 0
+  const activePass =
+    pose && passSegments && passSegments.length > 0
+      ? (passSegments.find((seg) => pose.index >= seg.startEvent && pose.index < seg.endEvent) ??
+        passSegments[passSegments.length - 1])
+      : null
 
-  return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-wall" role="dialog" aria-modal="true" aria-labelledby="sim-title">
-      <header className="flex items-start justify-between gap-4 px-4 pt-3 pb-2 sm:px-6">
+  const overlay = (
+    <div className="fixed inset-0 z-50 !m-0 flex flex-col bg-wall" role="dialog" aria-modal="true" aria-labelledby="sim-title">
+      <header className="flex items-start justify-between gap-4 px-4 pt-3 pb-2 sm:px-6 shrink-0">
         <div className="min-w-0">
-          <h2 id="sim-title" className="text-lg font-semibold leading-tight text-ink">
-            Simulation
-          </h2>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 id="sim-title" className="text-lg font-semibold leading-tight text-ink">
+              Simulation
+            </h2>
+            {activePass && (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-well px-2.5 py-0.5 text-xs font-medium text-ink">
+                <span
+                  className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
+                  style={{ backgroundColor: activePass.color }}
+                />
+                {activePass.label}
+              </span>
+            )}
+          </div>
           <p className="text-sm text-muted leading-snug">
             {timeline
               ? `Mural needs about ${formatDuration(total)} at ${speed} steps/s.`
@@ -273,11 +319,13 @@ export function DrawingSimulation({ commands, topDistance, pulleyDiameter, pushe
             </div>
           </div>
 
-          <PenPanel pose={pose} />
+          <PenPanel pose={pose} penColor={activePass?.color ?? inkColor} />
         </div>
       </footer>
     </div>
   )
+
+  return typeof document !== 'undefined' ? createPortal(overlay, document.body) : overlay
 }
 
 function Segmented({ label, children }: { label: string; children: ReactNode }) {
@@ -304,7 +352,7 @@ function SegmentButton({ active, onClick, children }: { active: boolean; onClick
 }
 
 // The pen from the side: the wall at the left, the pen tip on it or lifted away.
-function PenPanel({ pose }: { pose: Pose | null }) {
+function PenPanel({ pose, penColor }: { pose: Pose | null; penColor?: string }) {
   const lift = pose?.lift ?? 1
   const state = !pose
     ? 'Pen up'
@@ -319,18 +367,43 @@ function PenPanel({ pose }: { pose: Pose | null }) {
   const tilt = pose ? (pose.gamma * 180) / Math.PI : 0
   // gamma > 0 turns the bot clockwise on the wall: its right side is lower.
   const tiltText = Math.abs(tilt) < 0.05 ? 'level' : `${Math.abs(tilt).toFixed(1)}°, ${tilt > 0 ? 'right' : 'left'} side low`
+  const hasColor = Boolean(penColor)
 
   return (
     <div className="flex items-center gap-3 sm:gap-4">
       <svg viewBox="0 0 132 64" className="h-12 w-[100px] shrink-0 sm:h-16 sm:w-[132px]" aria-hidden>
         <rect x="0" y="0" width="16" height="64" className="fill-well" />
         <line x1="16" y1="0" x2="16" y2="64" className="stroke-line" strokeWidth="1.5" />
-        {lift < 0.02 && <rect x="13.5" y="27" width="2.5" height="10" rx="1" className="fill-ink" />}
+        {lift < 0.02 && (
+          <rect
+            x="13.5"
+            y="27"
+            width="2.5"
+            height="10"
+            rx="1"
+            className={hasColor ? undefined : 'fill-ink'}
+            style={hasColor ? { fill: penColor } : undefined}
+          />
+        )}
         <g transform={`translate(${gap} 0)`}>
-          <path d="M17 32 L27 26.5 L27 37.5 Z" className="fill-ink" />
+          <path
+            d="M17 32 L27 26.5 L27 37.5 Z"
+            className={hasColor ? 'stroke-line' : 'fill-ink'}
+            strokeWidth={hasColor ? 0.9 : undefined}
+            style={hasColor ? { fill: penColor } : undefined}
+          />
           <rect x="27" y="23" width="18" height="18" rx="2" className="fill-nail" />
           <rect x="45" y="21" width="62" height="22" rx="4" className="fill-plaster stroke-ink" strokeWidth="1.5" />
-          <rect x="52" y="28" width="30" height="8" rx="4" className={lift < 0.5 ? 'fill-marker' : 'fill-line'} />
+          <rect
+            x="52"
+            y="28"
+            width="30"
+            height="8"
+            rx="4"
+            className={hasColor ? 'stroke-ink/35' : lift < 0.5 ? 'fill-marker' : 'fill-line'}
+            strokeWidth={hasColor ? 0.8 : undefined}
+            style={hasColor ? { fill: penColor, opacity: lift < 0.5 ? 1 : 0.45 } : undefined}
+          />
         </g>
         <path d="M118 14 v36" className="stroke-nail" strokeWidth="1.5" strokeDasharray="3 3" />
       </svg>
@@ -420,6 +493,8 @@ interface Ink {
   fraction: number
   /** Line width that the ink on the canvas has [mm]. */
   width: number
+  /** Style fingerprint (color / multi-pass segments) for invalidation. */
+  styleKey: string
 }
 
 // The wall scene. Ink goes to its own canvas in image coordinates, and only the new part of each
@@ -431,6 +506,9 @@ function useScene(
   dirty: React.MutableRefObject<boolean>,
   follow: boolean,
   penWidthMm: number,
+  inkColor?: string,
+  passSegments?: SimulationPassSegment[] | null,
+  paperLayout?: PaperLayout | null,
 ) {
   const camera = useRef<Camera | null>(null)
   const ink = useRef<Ink | null>(null)
@@ -474,19 +552,20 @@ function useScene(
   useEffect(() => {
     if (!timeline) return
     const g = timeline.geometry
-    const h = Math.max(timeline.height, HOME_Y) + 10
+    const paperBottom = paperLayout ? paperLayout.paperTop + paperLayout.paperHeight : 0
+    const h = Math.max(timeline.height, paperBottom, HOME_Y) + 10
     const w = g.width + 10
     const ppm = Math.min(4, Math.sqrt(14e6 / (w * h)))
     const c = document.createElement('canvas')
     c.width = Math.ceil(w * ppm)
     c.height = Math.ceil(h * ppm)
-    ink.current = { canvas: c, ctx: c.getContext('2d')!, ppm, ox: -5, oy: -5, index: -1, fraction: 0, width: 0 }
+    ink.current = { canvas: c, ctx: c.getContext('2d')!, ppm, ox: -5, oy: -5, index: -1, fraction: 0, width: 0, styleKey: '' }
     dirty.current = true
-  }, [timeline, dirty])
+  }, [timeline, paperLayout, dirty])
 
   useEffect(() => {
     dirty.current = true
-  }, [penWidthMm, dirty])
+  }, [penWidthMm, inkColor, passSegments, paperLayout, dirty])
 
   api.draw = () => {
     const el = ref.current
@@ -498,11 +577,14 @@ function useScene(
     const tl = timeline
     const top = tl?.geometry.topDistance ?? 1000
 
-    // The whole wall: both nails, the drawing area and Mural at home, with room in pixels for the
-    // dimensions around them. One scale for x and y.
-    const sceneBottom = tl ? tl.geometry.offsetY + Math.max(tl.height, HOME_Y + BODY.y + BODY.h) : 600
-    const pad = { x: 28, top: 52, bottom: 48 }
-    const fitScale = Math.min((w - 2 * pad.x) / top, (h - pad.top - pad.bottom) / sceneBottom)
+    // The whole wall: both nails, the drawing/paper area, and full clearance for the bot body even
+    // when drawing at the bottom edge of the canvas, plus room for dimension labels.
+    const paperBottom = paperLayout ? paperLayout.paperTop + paperLayout.paperHeight : 0
+    const maxDrawBottom = tl ? Math.max(tl.height, paperBottom, HOME_Y) : 600
+    const botBottomClearance = BODY.y + BODY.h + 16
+    const sceneBottom = tl ? tl.geometry.offsetY + maxDrawBottom + botBottomClearance : 600
+    const pad = { x: 44, top: 52, bottom: 52 }
+    const fitScale = Math.max(0.05, Math.min((w - 2 * pad.x) / top, (h - pad.top - pad.bottom) / sceneBottom))
     const fitTop = pad.top + (h - pad.top - pad.bottom - sceneBottom * fitScale) / 2
     const pose = tl ? poseAt(tl, timeRef.current) : null
     const bx = pose && tl ? pose.x + tl.geometry.offsetX : top / 2
@@ -536,14 +618,40 @@ function useScene(
 
     if (tl && pose) {
       const g = tl.geometry
-      // Drawing area: white paper in both themes
-      ctx.fillStyle = p.paper
-      ctx.fillRect(g.offsetX, g.offsetY, g.width, tl.height)
-      ctx.strokeStyle = p.line
-      ctx.lineWidth = 1.5 * px
-      ctx.setLineDash([6 * px, 5 * px])
-      ctx.strokeRect(g.offsetX, g.offsetY, g.width, tl.height)
-      ctx.setLineDash([])
+      if (paperLayout) {
+        // Paper mode: render the physical paper sheet in white, with an optional dashed inner margin guide.
+        const px0 = g.offsetX + paperLayout.paperLeft
+        const py0 = g.offsetY + paperLayout.paperTop
+        ctx.fillStyle = p.paper
+        ctx.fillRect(px0, py0, paperLayout.paperWidth, paperLayout.paperHeight)
+        ctx.strokeStyle = p.line
+        ctx.lineWidth = 1.5 * px
+        ctx.strokeRect(px0, py0, paperLayout.paperWidth, paperLayout.paperHeight)
+
+        if (paperLayout.paper.marginMm > 0) {
+          ctx.strokeStyle = p.line
+          ctx.globalAlpha = 0.65
+          ctx.lineWidth = 1 * px
+          ctx.setLineDash([5 * px, 4 * px])
+          ctx.strokeRect(
+            g.offsetX + paperLayout.canvasLeft,
+            g.offsetY + paperLayout.canvasTop,
+            paperLayout.canvasWidth,
+            paperLayout.canvasHeight,
+          )
+          ctx.setLineDash([])
+          ctx.globalAlpha = 1
+        }
+      } else {
+        // Full wall mode: white drawing area filling the safe zone.
+        ctx.fillStyle = p.paper
+        ctx.fillRect(g.offsetX, g.offsetY, g.width, tl.height)
+        ctx.strokeStyle = p.line
+        ctx.lineWidth = 1.5 * px
+        ctx.setLineDash([6 * px, 5 * px])
+        ctx.strokeRect(g.offsetX, g.offsetY, g.width, tl.height)
+        ctx.setLineDash([])
+      }
 
       // Home position
       const hx = g.offsetX + g.width / 2
@@ -560,7 +668,7 @@ function useScene(
       // Ink
       const layer = ink.current
       if (layer) {
-        updateInk(layer, tl, pose, penWidthMm, p.drawn)
+        updateInk(layer, tl, pose, penWidthMm, inkColor ?? p.drawn, passSegments ?? null)
         ctx.drawImage(layer.canvas, g.offsetX + layer.ox, g.offsetY + layer.oy, layer.canvas.width / layer.ppm, layer.canvas.height / layer.ppm)
       }
 
@@ -593,11 +701,16 @@ function useScene(
       // Dimensions, in screen pixels so that they keep their size at each zoom. Over the belts,
       // so the labels stay readable.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-      drawDimensions(ctx, p, tl, (x, y) => [w / 2 + (x - view.cx) * s, h / 2 + (y - view.cy) * s], w)
+      drawDimensions(ctx, p, tl, (x, y) => [w / 2 + (x - view.cx) * s, h / 2 + (y - view.cy) * s], w, paperLayout ?? null)
       drawScaleBar(ctx, p, s, h)
       ctx.setTransform(dpr * s, 0, 0, dpr * s, dpr * (w / 2 - view.cx * s), dpr * (h / 2 - view.cy * s))
 
-      drawBot(ctx, p, bx, by, pose, g.q, px)
+      const botSeg =
+        passSegments && passSegments.length > 0
+          ? (passSegments.find((seg) => pose.index >= seg.startEvent && pose.index < seg.endEvent) ??
+            passSegments[passSegments.length - 1])
+          : null
+      drawBot(ctx, p, bx, by, pose, g.q, px, botSeg?.color ?? inkColor)
     }
 
     // Nails
@@ -656,18 +769,37 @@ function dimension(ctx: CanvasRenderingContext2D, p: Palette, a: [number, number
 
 const mm = (v: number) => `${Math.round(v).toLocaleString('en-US')} mm`
 
-// The layout of the firmware (README, "Positioning of the drawing on the wall"): the distance
-// between the nails, how far the drawing area is below them and in from each side, and its size.
-function drawDimensions(ctx: CanvasRenderingContext2D, p: Palette, tl: Timeline, at: ToScreen, viewWidth: number) {
+function fmtDim(v: number, unit: PaperUnit | null): string {
+  if (!unit || unit === 'mm') return mm(v)
+  return `${formatMeasurement(v, unit)} (${Math.round(v)} mm)`
+}
+
+// The layout of the firmware: in Full wall mode, shows the safe drawing area; in Paper mode,
+// shows the physical paper sheet dimensions and pin-to-paper measurements (drop, inset, diagonal).
+function drawDimensions(
+  ctx: CanvasRenderingContext2D,
+  p: Palette,
+  tl: Timeline,
+  at: ToScreen,
+  viewWidth: number,
+  paperLayout: PaperLayout | null,
+) {
   const g = tl.geometry
-  const right = g.offsetX + g.width
-  const bottom = g.offsetY + tl.height
+  const unit: PaperUnit | null = paperLayout ? loadSavedPaperUnit() : null
+
+  const boxLeft = paperLayout ? g.offsetX + paperLayout.paperLeft : g.offsetX
+  const boxTop = paperLayout ? g.offsetY + paperLayout.paperTop : g.offsetY
+  const boxWidth = paperLayout ? paperLayout.paperWidth : g.width
+  const boxHeight = paperLayout ? paperLayout.paperHeight : tl.height
+  const boxRight = boxLeft + boxWidth
+  const boxBottom = boxTop + boxHeight
+
   const [nl, ny] = at(0, 0)
   const [nr] = at(g.topDistance, 0)
-  const [al, at_] = at(g.offsetX, g.offsetY)
-  const [ar, ab] = at(right, bottom)
+  const [al, at_] = at(boxLeft, boxTop)
+  const [ar, ab] = at(boxRight, boxBottom)
 
-  // Plumb lines down from the nails, and guides across to the drawing area.
+  // Plumb lines down from the nails, and guides across to the paper / drawing area.
   ctx.save()
   ctx.strokeStyle = p.line
   ctx.lineWidth = 1
@@ -680,40 +812,84 @@ function drawDimensions(ctx: CanvasRenderingContext2D, p: Palette, tl: Timeline,
   ctx.lineTo(nr, at_)
   ctx.lineTo(ar, at_)
   ctx.stroke()
+
+  // In Paper mode, also draw subtle nail-to-top-corner diagonal tape-measure lines.
+  if (paperLayout) {
+    ctx.strokeStyle = p.muted
+    ctx.globalAlpha = 0.55
+    ctx.setLineDash([4, 4])
+    ctx.beginPath()
+    ctx.moveTo(nl, ny)
+    ctx.lineTo(al, at_)
+    ctx.moveTo(nr, ny)
+    ctx.lineTo(ar, at_)
+    ctx.stroke()
+    ctx.globalAlpha = 1
+  }
   ctx.restore()
 
   // Between the nails, above them.
   const yTop = ny - 26
   dimension(ctx, p, [nl, yTop], [nr, yTop])
-  label(ctx, p, `${mm(g.topDistance)} between the nails`, (nl + nr) / 2, yTop)
+  label(ctx, p, `${fmtDim(g.topDistance, unit)} between the nails`, (nl + nr) / 2, yTop)
 
-  // Down from the nails to the top of the drawing area, on the left plumb line.
+  // Down from the nails to the top of the paper / drawing area, on the left plumb line.
   const xDown = nl + 14
   dimension(ctx, p, [xDown, ny + 10], [xDown, at_])
-  label(ctx, p, `${mm(g.offsetY)} down`, xDown + 6, ny + (at_ - ny) * 0.4, 'left')
+  label(
+    ctx,
+    p,
+    `${fmtDim(paperLayout ? paperLayout.wallTopBelowNailsMm : g.offsetY, unit)} down`,
+    xDown + 6,
+    ny + (at_ - ny) * 0.45,
+    'left',
+  )
 
-  // In from each plumb line to the drawing area, just above its top edge.
+  // In from each plumb line to the paper / drawing area, just above its top edge.
   const yIn = at_ - 14
   dimension(ctx, p, [nl, yIn], [al, yIn])
   dimension(ctx, p, [ar, yIn], [nr, yIn])
-  // On the line when it is long enough to show the ticks, else above it.
-  const inText = `${mm(g.offsetX)} in`
+  const inText = `${fmtDim(paperLayout ? paperLayout.wallLeftFromLeftNailMm : g.offsetX, unit)} in`
   ctx.font = DIM_FONT
   const yInLabel = ctx.measureText(inText).width + 24 < al - nl ? yIn : yIn - 16
   label(ctx, p, inText, (nl + al) / 2, yInLabel)
   label(ctx, p, inText, (ar + nr) / 2, yInLabel)
 
-  // The size of the drawing area: width under it, height at its right side.
+  // Diagonal nail-to-top-corner measurement on the right diagonal (keeps the left clear for the drop label).
+  if (paperLayout) {
+    const diagText = `${fmtDim(paperLayout.wallDiagonalToTopCornerMm, unit)} diag`
+    const mx = nr + (ar - nr) * 0.52
+    const my = ny + (at_ - ny) * 0.52
+    label(ctx, p, diagText, mx, my)
+  }
+
+  // The size of the paper / drawing area: width under it, height at its right side.
   const yW = ab + 20
   dimension(ctx, p, [al, yW], [ar, yW])
-  label(ctx, p, `${mm(g.width)} wide`, (al + ar) / 2, yW)
+  const wideLabel = paperLayout
+    ? `${fmtDim(boxWidth, unit)} paper`
+    : `${mm(boxWidth)} wide`
+  label(ctx, p, wideLabel, (al + ar) / 2, yW)
+
   const xH = ar + 16
   dimension(ctx, p, [xH, at_], [xH, ab])
-  const high = `${mm(tl.height)} high`
+  const high = paperLayout
+    ? `${fmtDim(boxHeight, unit)} high`
+    : `${mm(boxHeight)} high`
   ctx.font = DIM_FONT
   // At the right of the line when it fits on the screen, else at its left, inside the area.
   const fits = xH + 6 + ctx.measureText(high).width + 8 < viewWidth
   label(ctx, p, high, fits ? xH + 6 : xH - 6, (at_ + ab) / 2, fits ? 'left' : 'right')
+
+  // When Paper mode has an inset margin, note the printable area size cleanly above the paper's top edge.
+  if (paperLayout && paperLayout.paper.marginMm > 0) {
+    const u = unit ?? 'mm'
+    const fullText = `Drawing area: ${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`
+    const shortText = `${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`
+    ctx.font = DIM_FONT
+    const printText = ctx.measureText(fullText).width + 16 < ar - al ? fullText : shortText
+    label(ctx, p, printText, (al + ar) / 2, at_ - 14)
+  }
 }
 
 /** A scale bar at the bottom left, 60 to 160 px long, with a round number of mm. */
@@ -734,7 +910,16 @@ function drawScaleBar(ctx: CanvasRenderingContext2D, p: Palette, scale: number, 
   label(ctx, p, `${lengthMm} mm`, x + len + 8, y - 2, 'left')
 }
 
-function drawBot(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, pose: Pose, q: number, px: number) {
+function drawBot(
+  ctx: CanvasRenderingContext2D,
+  p: Palette,
+  x: number,
+  y: number,
+  pose: Pose,
+  q: number,
+  px: number,
+  penColor?: string,
+) {
   ctx.save()
   ctx.translate(x, y)
   ctx.rotate(pose.gamma)
@@ -775,43 +960,87 @@ function drawBot(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number
   // Pen tip. It grows and fills as it reaches the wall.
   const down = 1 - pose.lift
   const r = 3 + 2.5 * down
+  const tipColor = penColor ?? p.marker
   ctx.beginPath()
   ctx.arc(0, 0, r, 0, Math.PI * 2)
-  ctx.fillStyle = p.marker
+  ctx.fillStyle = tipColor
   ctx.globalAlpha = 0.25 + 0.75 * down
   ctx.fill()
   ctx.globalAlpha = 1
-  ctx.strokeStyle = p.marker
+  ctx.strokeStyle = tipColor
   ctx.lineWidth = lw
   ctx.stroke()
   ctx.restore()
 }
 
-function updateInk(layer: Ink, tl: Timeline, pose: Pose, penWidthMm: number, color: string) {
+function updateInk(
+  layer: Ink,
+  tl: Timeline,
+  pose: Pose,
+  penWidthMm: number,
+  defaultColor: string,
+  passSegments: SimulationPassSegment[] | null,
+) {
   const { ctx, ppm } = layer
+  const styleKey = passSegments && passSegments.length > 0
+    ? passSegments.map((s) => `${s.startEvent}:${s.endEvent}:${s.color}:${s.widthMm}`).join('|')
+    : `${defaultColor}:${penWidthMm}`
   const behind = layer.index > pose.index || (layer.index === pose.index && layer.fraction > pose.fraction)
-  if (layer.index < 0 || behind || layer.width !== penWidthMm) {
+  if (layer.index < 0 || behind || layer.width !== penWidthMm || layer.styleKey !== styleKey) {
     layer.width = penWidthMm
+    layer.styleKey = styleKey
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, layer.canvas.width, layer.canvas.height)
     layer.index = 0
     layer.fraction = 0
   }
   ctx.setTransform(ppm, 0, 0, ppm, -layer.ox * ppm, -layer.oy * ppm)
-  ctx.strokeStyle = color
-  ctx.lineWidth = penWidthMm
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  ctx.beginPath()
+
+  let segCursor = 0
+  const styleForEvent = (eventIdx: number): { color: string; width: number } => {
+    if (!passSegments || passSegments.length === 0) {
+      return { color: defaultColor, width: penWidthMm }
+    }
+    while (segCursor < passSegments.length - 1 && eventIdx >= passSegments[segCursor].endEvent) {
+      segCursor++
+    }
+    const seg = passSegments[segCursor]
+    return { color: seg.color, width: seg.widthMm }
+  }
+
+  let curColor = ''
+  let curWidth = -1
   let any = false
   let lastX = NaN
   let lastY = NaN
+
+  const flush = () => {
+    if (!any) return
+    ctx.stroke()
+    any = false
+    lastX = NaN
+    lastY = NaN
+  }
+
   for (let i = layer.index; i <= pose.index; i++) {
     const k = tl.kind[i]
     if ((k !== MOVE && k !== CURVE) || !tl.down[i]) continue
     const a = i === layer.index ? layer.fraction : 0
     const b = i === pose.index ? pose.fraction : 1
     if (b <= a) continue
+
+    const st = styleForEvent(i)
+    if (st.color !== curColor || st.width !== curWidth) {
+      flush()
+      curColor = st.color
+      curWidth = st.width
+      ctx.strokeStyle = curColor
+      ctx.lineWidth = curWidth
+      ctx.beginPath()
+    }
+
     if (k === CURVE) {
       const [s0, s1, s2, s3] = subCubic(
         { x: tl.x0[i], y: tl.y0[i] },
@@ -837,7 +1066,7 @@ function updateInk(layer: Ink, tl: Timeline, pose: Pose, penWidthMm: number, col
     }
     any = true
   }
-  if (any) ctx.stroke()
+  flush()
   layer.index = pose.index
   layer.fraction = pose.fraction
 }

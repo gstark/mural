@@ -14,7 +14,7 @@ import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { UndoControls } from '../components/UndoControls'
 import { Button } from '../components/Button'
-import { DrawingSimulation } from '../components/DrawingSimulation'
+import { DrawingSimulation, type SimulationPassSegment } from '../components/DrawingSimulation'
 import { ZigZagOptimize } from '../components/ZigZagOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
@@ -373,28 +373,64 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   // Translate local paper commands into wall coordinates so drawing time and path simulation
   // measure the true belt loads at the paper's vertical drop. For multi-pass drawings, stitch
-  // all passes with a pen-up return to home between passes so total time and path preview are accurate.
-  const wallCommands = useMemo(() => {
+  // all passes with a pen-up return to wall home between passes and keep the true translated
+  // header height + per-pass color/width segments for the simulation.
+  const wallSimulation = useMemo(() => {
     if (!result) return null
     if (result.layers && result.layers.length > 1) {
-      const homeLine = `${(state.homeX ?? 0).toFixed(1)} ${(state.homeY ?? 0).toFixed(1)}`
-      const combined: string[] = [`d${result.distance.toFixed(1)}`, result.layers[0].commands[1] ?? `h${previewHeight.toFixed(1)}`]
+      const wallHomeX = paperLayout ? paperLayout.safeWidth / 2 : (state.homeX ?? 0)
+      const wallHomeY = paperLayout ? 0 : (state.homeY ?? 0)
+      const homeLine = `${wallHomeX.toFixed(1)} ${wallHomeY.toFixed(1)}`
+      const body: string[] = []
+      const passSegments: SimulationPassSegment[] = []
+      let totalDist = 0
+      let maxHeight = paperLayout ? paperLayout.canvasTop + paperLayout.canvasHeight : previewHeight
+      let eventCursor = 0
+
       for (let i = 0; i < result.layers.length; i++) {
+        const layer = result.layers[i]
         const layerCmds = paperLayout
-          ? applyPaperCanvasToCommands(result.layers[i].commands.join('\n'), paperLayout).split('\n')
-          : result.layers[i].commands
+          ? applyPaperCanvasToCommands(layer.commands.join('\n'), paperLayout).split('\n')
+          : layer.commands
+        if (layerCmds[0]?.startsWith('d')) {
+          const d = parseFloat(layerCmds[0].slice(1))
+          if (Number.isFinite(d)) totalDist += d
+        }
+        if (layerCmds[1]?.startsWith('h')) {
+          const h = parseFloat(layerCmds[1].slice(1))
+          if (Number.isFinite(h) && h > maxHeight) maxHeight = h
+        }
+        const startEvent = eventCursor
         for (let j = 2; j < layerCmds.length; j++) {
-          combined.push(layerCmds[j])
+          const line = layerCmds[j]
+          if (!line || line[0] === 'd' || line[0] === 'h') continue
+          body.push(line)
+          eventCursor++
         }
         if (i < result.layers.length - 1) {
-          combined.push('p0', homeLine)
+          body.push('p0', homeLine)
+          eventCursor += 2
         }
+        passSegments.push({
+          startEvent,
+          endEvent: eventCursor,
+          color: layer.pen.color ?? DEFAULT_INK_COLOR,
+          widthMm: layer.pen.tipWidthMm,
+          label: `Pass ${i + 1} of ${result.layers.length} · ${layer.pen.name ?? `${layer.pen.tipWidthMm.toFixed(1)} mm`}`,
+        })
       }
-      return combined
+      return {
+        commands: [`d${totalDist.toFixed(1)}`, `h${maxHeight.toFixed(1)}`, ...body],
+        passSegments,
+      }
     }
-    if (!paperLayout) return result.commands
-    return applyPaperCanvasToCommands(result.commands.join('\n'), paperLayout).split('\n')
+    const commands = paperLayout
+      ? applyPaperCanvasToCommands(result.commands.join('\n'), paperLayout).split('\n')
+      : result.commands
+    return { commands, passSegments: null }
   }, [result, paperLayout, state.homeX, state.homeY, previewHeight])
+
+  const wallCommands = wallSimulation?.commands ?? null
 
   const drawingWork = useDrawingWork(wallCommands, state)
   const drawSpeed = savedDrawSpeed()
@@ -1189,6 +1225,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           penDownAngle={state.savedPenDistance}
           speed={drawSpeed}
           penWidthMm={penWidthMm}
+          inkColor={penSpec.color}
+          passSegments={wallSimulation?.passSegments ?? null}
+          paperLayout={paperLayout}
           onClose={() => setSimulating(false)}
         />
       )}

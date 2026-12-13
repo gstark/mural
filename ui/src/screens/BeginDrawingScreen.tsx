@@ -572,6 +572,8 @@ export function BeginDrawingScreen({
           penDownAngle={state.savedPenDistance}
           speed={speed}
           penWidthMm={penWidthMm ?? loadSavedPenWidth()}
+          inkColor={activeLayer?.pen.color ?? penSpec?.color}
+          paperLayout={paperLayout}
           onClose={() => setSimulating(false)}
         />
       )}

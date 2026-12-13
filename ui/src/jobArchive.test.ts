@@ -4,7 +4,7 @@ import { DEFAULT_PAPER } from './paper'
 
 describe('jobArchive', () => {
   it('round-trips a full Paper mode job archive including compressed commands and preview PNG', async () => {
-    const commands = ['d 15000', 'h 520', 'p0', ...Array.from({ length: 120 }, (_, i) => `${(100 + i * 2).toFixed(1)} ${(250 + (i % 7)).toFixed(1)}`), 'p1', 'p0'].join('\n')
+    const commands = ['d 15000', 'h 520', 'p0', ...Array.from({ length: 200 }, (_, i) => `${(100 + i * 2).toFixed(1)} ${(250 + (i % 7)).toFixed(1)}`), 'p1', 'p0'].join('\n')
     // 1x1 transparent PNG
     const tinyPng =
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='

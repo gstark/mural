@@ -401,8 +401,10 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
   const work = makeWork(cap, g, w)
   let distance = 0
   let n = 0
+  let maxY = height
 
   const addMove = (tx: number, ty: number, counted: boolean) => {
+    if (Number.isFinite(ty) && ty > maxY) maxY = ty
     const i = n++
     t.kind[i] = MOVE
     t.x0[i] = w.x
@@ -422,6 +424,8 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
   }
 
   const addCurve = (x1: number, y1: number, x2: number, y2: number, x3: number, y3: number, counted: boolean) => {
+    const cyMax = Math.max(y1, y2, y3)
+    if (Number.isFinite(cyMax) && cyMax > maxY) maxY = cyMax
     const i = n++
     t.kind[i] = CURVE
     t.x0[i] = w.x
@@ -479,7 +483,7 @@ export async function buildTimeline(input: TimelineInput, onProgress: (fraction:
 
   const timeline: Timeline = {
     geometry: g,
-    height,
+    height: Math.max(height, maxY),
     count: n,
     ...t,
     work,
