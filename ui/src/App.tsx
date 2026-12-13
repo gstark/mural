@@ -72,6 +72,17 @@ import {
 } from './connection'
 import { loadDrawing, saveDrawing } from './drawingCache'
 import { loadSavedPenSpec, loadSavedPenWidth, normalizePenSpec, savePenSpec, type PenSpec } from './penWidth'
+import { savePenKit } from './penKit'
+import {
+  createMultiPassJob,
+  currentPassLayer,
+  markPassCompleted,
+  markPassSkipped,
+  multiPassLayersFromRenderLayers,
+  passDisplayName,
+  selectPassIndex,
+  type MultiPassJob,
+} from './multiPass'
 
 // The step the page shows. While the Home button runs, the board is at a homing step, and the page
 // keeps the step it goes back to; the homing shows in a modal over it.
@@ -121,6 +132,8 @@ export default function App() {
   // Preview PNG data URL and job name for offline archive export / imported job display.
   const [activePreviewDataUrl, setActivePreviewDataUrl] = useState<string | null>(null)
   const [loadedJobName, setLoadedJobName] = useState<string | null>(null)
+  // Ordered multi-pen job state (when drawing or exporting 2+ pen passes with home swaps).
+  const [multiPassJob, setMultiPassJob] = useState<MultiPassJob | null>(null)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
   const [followedDrawing, setFollowedDrawing] = useState<{
@@ -403,7 +416,62 @@ export default function App() {
     setRenderedCommands(null)
     setLibraryRequest(null)
     setOpenEntry(null)
+    setMultiPassJob(null)
     handleStateUpdate(s)
+  }
+
+  // Advances a multi-pass job to another pass while Mural holds at home: uploads the chosen
+  // pass directly so the board parks the pen at loading depth for the swap with no re-homing.
+  async function handleAdvancePass(
+    dismissedId: number | null,
+    nextPassIndex: number,
+    currentOutcome: 'completed' | 'skipped' | 'none',
+    skipIndices: number[] = [],
+  ) {
+    if (!multiPassJob) return
+    let s: BackendState
+    try {
+      s = await getState()
+    } catch (e) {
+      await showAlert(e instanceof Error ? e.message : 'Failed to retrieve state')
+      return
+    }
+    const id = dismissedId ?? followedDrawingRef.current?.id ?? null
+    if (id !== null) dismissedDrawingIds.current.add(id)
+
+    if (s.drawing) {
+      const next = { id: s.drawingId ?? null }
+      followedDrawingRef.current = next
+      setFollowedDrawing(next)
+      setDrawingScreenKey((k) => k + 1)
+      handleStateUpdate(s)
+      return
+    }
+
+    let updated = multiPassJob
+    if (currentOutcome === 'completed') updated = markPassCompleted(updated)
+    else if (currentOutcome === 'skipped') updated = markPassSkipped(updated)
+    for (const skipIdx of skipIndices) {
+      updated = markPassSkipped(updated, skipIdx)
+    }
+    updated = selectPassIndex(updated, nextPassIndex)
+    const nextLayer = currentPassLayer(updated)
+    if (!nextLayer) {
+      await handleDrawingDone(dismissedId)
+      return
+    }
+
+    stateVersion.current++
+    followedDrawingRef.current = null
+    setFollowedDrawing(null)
+    setDrawingScreenKey((k) => k + 1)
+    setLibraryRequest(null)
+    setMultiPassJob(updated)
+    setRenderedCommands(nextLayer.commands)
+    setActivePenSpec(nextLayer.pen)
+    setActivePenWidthMm(nextLayer.pen.tipWidthMm)
+    setBackendState(s)
+    setUiPhase('UploadProgress')
   }
 
   async function handleHomeNow() {
@@ -424,12 +492,13 @@ export default function App() {
     setActivePenSpec(null)
     setActivePreviewDataUrl(null)
     setLoadedJobName(null)
+    setMultiPassJob(null)
   }
 
   // Loads an offline .mural.zip job right from the landing page: presets wall distance & paper,
   // queues the commands for upload + verification, and drops the user into Belts / Home.
   async function handleImportJob(job: LoadedMuralJob) {
-    const { manifest, commands, previewDataUrl } = job
+    const { manifest, commands, layers, previewDataUrl } = job
     try {
       localStorage.setItem('muralSpeed', String(manifest.speed))
     } catch {
@@ -458,11 +527,20 @@ export default function App() {
     setPaper(manifest.paper)
     setIsRegistrationMarks(false)
     setLibraryRequest(null)
-    setActivePenSpec(manifest.penSpec)
-    setActivePenWidthMm(manifest.penWidthMm)
+    if (layers && layers.length > 1) {
+      const mp = createMultiPassJob(manifest.name, layers)
+      setMultiPassJob(mp)
+      setActivePenSpec(mp.layers[0].pen)
+      setActivePenWidthMm(mp.layers[0].pen.tipWidthMm)
+      setRenderedCommands(mp.layers[0].commands)
+    } else {
+      setMultiPassJob(null)
+      setActivePenSpec(manifest.penSpec)
+      setActivePenWidthMm(manifest.penWidthMm)
+      setRenderedCommands(commands)
+    }
     setActivePreviewDataUrl(previewDataUrl)
     setLoadedJobName(manifest.name)
-    setRenderedCommands(commands)
     setBackendState(nextState)
     setUiPhase('UploadProgress')
   }
@@ -606,6 +684,7 @@ export default function App() {
       localStorage.setItem(`muralParams_${renderer.id}`, JSON.stringify(meta.params))
       if (meta.penSpec) savePenSpec(meta.penSpec)
       else if (meta.penWidthMm !== undefined) savePenSpec(normalizePenSpec({ tipWidthMm: meta.penWidthMm }))
+      if (meta.penKit) savePenKit(meta.penKit)
       setSelectedRenderer(renderer)
       setUiPhase('DrawingPreview')
     } else {
@@ -659,14 +738,25 @@ export default function App() {
   }
 
   function handleCommandsAccepted(commands: string, library: LibrarySaveRequest) {
-    const finalCommands = paperLayout ? applyPaperCanvasToCommands(commands, paperLayout) : commands
+    const translate = (raw: string) => (paperLayout ? applyPaperCanvasToCommands(raw, paperLayout) : raw)
     setIsRegistrationMarks(false)
     setLibraryRequest(library)
-    setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
-    setActivePenSpec(library.penSpec ?? null)
     setActivePreviewDataUrl(library.previewDataUrl)
     setLoadedJobName(null)
-    setRenderedCommands(finalCommands)
+    if (library.layers && library.layers.length > 1) {
+      const passLayers = multiPassLayersFromRenderLayers(library.layers, translate)
+      const jobTitle = editingEntry?.name ?? rasterState?.file.name ?? svgState?.sourceFile?.name ?? 'Mural drawing'
+      const mp = createMultiPassJob(jobTitle, passLayers)
+      setMultiPassJob(mp)
+      setActivePenSpec(mp.layers[0].pen)
+      setActivePenWidthMm(mp.layers[0].pen.tipWidthMm)
+      setRenderedCommands(mp.layers[0].commands)
+    } else {
+      setMultiPassJob(null)
+      setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
+      setActivePenSpec(library.penSpec ?? null)
+      setRenderedCommands(translate(commands))
+    }
     if (isMockMode()) {
       handleStateUpdate(enterLocalExportPhase())
     } else {
@@ -694,16 +784,19 @@ export default function App() {
   // Runs in the background: a failed library save must not get in the way of drawing.
   function saveUploadToLibrary() {
     const safeWidth = backendState?.safeWidth
-    const canCacheCommands = !backendState?.commandsInRam && safeWidth !== undefined
+    const isMultiLayer = Boolean(libraryRequest?.layers && libraryRequest.layers.length > 1)
+    const canCacheCommands = !backendState?.commandsInRam && safeWidth !== undefined && !isMultiLayer
     if (libraryRequest?.save) {
+      const req = libraryRequest
+      setLibraryRequest(null)
       const source = inputType === 'svg' ? svgState?.sourceFile : rasterState?.file
       const transform = inputType === 'svg' ? svgState?.transform : rasterState?.transform
       if (!source || !transform || !inputType) return
       setLibrarySaving(true)
-      saveToLibrary(source, inputType, transform, libraryRequest, editingEntry, {
+      saveToLibrary(source, inputType, transform, req, editingEntry, {
         commandsSafeWidth: canCacheCommands ? safeWidth : undefined,
         commandsCanvasKey: canCacheCommands ? canvasKey : undefined,
-        commands: renderedCommands ?? undefined,
+        commands: canCacheCommands ? (renderedCommands ?? undefined) : undefined,
       })
         .catch((e) => addDebugEntry('ui', `Library save failed: ${e instanceof Error ? e.message : String(e)}`))
         .finally(() => setLibrarySaving(false))
@@ -804,9 +897,17 @@ export default function App() {
       break
     case 'PenCalibration':
       currentScreen = backendState?.pusherPen ? (
-        <PenInsertScreen homed={backendState.homed} onDone={handleStateUpdate} />
+        <PenInsertScreen
+          homed={backendState.homed}
+          multiPassJob={multiPassJob}
+          onDone={handleStateUpdate}
+        />
       ) : (
-        <PenCalibrationScreen savedPenDistance={backendState?.savedPenDistance} onDone={handleStateUpdate} />
+        <PenCalibrationScreen
+          savedPenDistance={backendState?.savedPenDistance}
+          multiPassJob={multiPassJob}
+          onDone={handleStateUpdate}
+        />
       )
       break
     case 'InputSelect':
@@ -890,15 +991,23 @@ export default function App() {
         />
       )
       break
-    case 'UploadProgress':
+    case 'UploadProgress': {
+      const activePass = currentPassLayer(multiPassJob)
+      const passLabel =
+        multiPassJob && multiPassJob.layers.length > 1 && activePass
+          ? `Pass ${activePass.passIndex + 1} of ${multiPassJob.layers.length} (${passDisplayName(activePass)})`
+          : null
       currentScreen = (
         <UploadProgressScreen
+          key={multiPassJob ? `pass-${multiPassJob.activePassIndex}-${renderedCommands?.length ?? 0}` : 'single'}
           commands={renderedCommands!}
+          passLabel={passLabel}
           onDone={handleUploadDone}
           onError={handleUploadError}
         />
       )
       break
+    }
     case 'BeginDrawing':
       currentScreen = (
         <BeginDrawingScreen
@@ -913,6 +1022,7 @@ export default function App() {
           previewDataUrl={activePreviewDataUrl}
           rendererId={selectedRenderer?.id ?? null}
           inputType={inputType}
+          multiPassJob={multiPassJob}
           onBegin={(drawingId, speed) => {
             // Browser Back must not leave the drawing screen while Mural draws.
             stateVersion.current++
@@ -935,6 +1045,8 @@ export default function App() {
           state={backendState}
           commands={followedDrawing?.commands ?? null}
           speed={followedDrawing?.speed ?? 650}
+          multiPassJob={multiPassJob}
+          onAdvancePass={handleAdvancePass}
           onContinue={handleDrawingDone}
         />
       )

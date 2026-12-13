@@ -13,6 +13,7 @@ import {
   type PaperUnit,
 } from '../paper'
 import { formatPenSpec } from '../penWidth'
+import { LAYER_ROLE_LABELS, passColorHex, passDisplayName } from '../multiPass'
 import { parseJobArchive, type LoadedMuralJob } from '../jobArchive'
 
 interface Props {
@@ -151,12 +152,34 @@ export function DrawingSurfaceScreen({
             <dd className="text-ink">
               {manifest.paper ? `Paper · ${formatPaperSize(manifest.paper, unit)}` : 'Full wall'}
             </dd>
-            {(manifest.penSpec || manifest.penWidthMm) && (
+            {loadedJob.layers && loadedJob.layers.length > 1 ? (
+              <>
+                <dt className="text-muted">Passes</dt>
+                <dd className="text-ink space-y-1">
+                  <span className="font-medium">{loadedJob.layers.length} pen passes (swap at home)</span>
+                  <div className="flex flex-wrap gap-1.5 pt-0.5">
+                    {loadedJob.layers.map((layer) => (
+                      <span
+                        key={layer.id}
+                        className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
+                      >
+                        <span
+                          className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
+                          style={{ backgroundColor: passColorHex(layer) }}
+                        />
+                        <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
+                        <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
+                      </span>
+                    ))}
+                  </div>
+                </dd>
+              </>
+            ) : (manifest.penSpec || manifest.penWidthMm) ? (
               <>
                 <dt className="text-muted">Pen</dt>
                 <dd className="text-ink">{formatPenSpec(manifest.penSpec, manifest.penWidthMm ?? undefined)}</dd>
               </>
-            )}
+            ) : null}
             <dt className="text-muted">Speed</dt>
             <dd className="text-ink tabular-nums">{manifest.speed} steps/s</dd>
             <dt className="text-muted">Instructions</dt>

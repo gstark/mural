@@ -12,6 +12,14 @@ import { DrawingSimulation } from '../components/DrawingSimulation'
 import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
 import { formatPenSpec, loadSavedPenWidth, type PenSpec } from '../penWidth'
 import { drawingBounds, drawingSeconds } from '../simulation/timeline'
+import { PassPenBanner } from '../components/PassPenBanner'
+import {
+  LAYER_ROLE_LABELS,
+  currentPassLayer,
+  passColorHex,
+  passDisplayName,
+  type MultiPassJob,
+} from '../multiPass'
 
 // The limits of the firmware: MAX_SPEED is moveSpeedSteps in src/movement.h, and HEAVY_SPEED is
 // LoadRamp::heavySpeed in src/motionprofile.h, the top speed of long lines and of a heavy belt load.
@@ -38,6 +46,8 @@ interface Props {
   previewDataUrl?: string | null
   rendererId?: string | null
   inputType?: 'svg' | 'raster' | null
+  /** Active multi-pass job when drawing or exporting multiple pen layers. */
+  multiPassJob?: MultiPassJob | null
   onBegin: (drawingId: number | null, speed: number) => void
   onReset: (state: BackendState) => void
 }
@@ -54,6 +64,7 @@ export function BeginDrawingScreen({
   previewDataUrl = null,
   rendererId = null,
   inputType = null,
+  multiPassJob = null,
   onBegin,
   onReset,
 }: Props) {
@@ -193,6 +204,7 @@ export function BeginDrawingScreen({
         rendererId,
         inputType,
         commands: commands.join('\n'),
+        layers: multiPassJob && multiPassJob.layers.length > 1 ? multiPassJob.layers : null,
         previewDataUrl,
       })
       const url = URL.createObjectURL(blob)
@@ -305,28 +317,51 @@ export function BeginDrawingScreen({
 
   const offlineExport = isMockMode() && !isRegistrationMarks
   const unit = useMemo(loadSavedPaperUnit, [])
+  const activeLayer = currentPassLayer(multiPassJob)
+  const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activeLayer)
+  const isLaterPass = Boolean(
+    multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0),
+  )
   const commandBytes = useMemo(
     () => (commands ? new TextEncoder().encode(commands.join('\n')).byteLength : 0),
     [commands],
+  )
+  const totalMultiPassBytes = useMemo(
+    () => (multiPassJob ? multiPassJob.layers.reduce((sum, l) => sum + l.commandBytes, 0) : commandBytes),
+    [multiPassJob, commandBytes],
   )
 
   return (
     <Card
       title={
         offlineExport
-          ? 'Export offline job'
+          ? isMultiPass
+            ? `Export ${multiPassJob!.layers.length}-pass offline job`
+            : 'Export offline job'
           : isRegistrationMarks
             ? 'Ready to print registration marks'
-            : 'Ready to draw'
+            : isMultiPass && activeLayer
+              ? `Ready for Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length}`
+              : 'Ready to draw'
       }
       subtitle={
         offlineExport
-          ? 'Download a .zip archive with your wall setup, paper layout, and drawing instructions, then load it on Mural.'
+          ? isMultiPass
+            ? 'Download a .zip archive containing all pen passes, wall setup, and preview, then load it on Mural to swap pens between passes.'
+            : 'Download a .zip archive with your wall setup, paper layout, and drawing instructions, then load it on Mural.'
           : isRegistrationMarks
             ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
-            : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
+            : isMultiPass && activeLayer
+              ? `Pass ${activeLayer.passIndex + 1} (${passDisplayName(activeLayer)}) is uploaded and verified. Mural will return home after this pass for the next pen swap.`
+              : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
       }
     >
+      {!offlineExport && isMultiPass && multiPassJob && activeLayer && (
+        <PassPenBanner
+          job={multiPassJob}
+          heading={`Loaded for Pass ${activeLayer.passIndex + 1} of ${multiPassJob.layers.length}`}
+        />
+      )}
       <div className="space-y-2">
         <div className="flex justify-end">
           <UndoControls
@@ -349,7 +384,7 @@ export function BeginDrawingScreen({
       </div>
       {commands && topDistance && (
         <p className="text-sm text-muted" role="status">
-          Drawing time:{' '}
+          {isMultiPass && !offlineExport ? 'This pass drawing time: ' : 'Drawing time: '}
           {drawingSec !== null ? (
             <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
           ) : (
@@ -382,7 +417,7 @@ export function BeginDrawingScreen({
           {stoppingTrace ? 'Going home…' : 'Stop and go home'}
         </Button>
       )}
-      {!isRegistrationMarks && (penSpec !== null || penWidthMm !== null) && (
+      {!isRegistrationMarks && !isMultiPass && (penSpec !== null || penWidthMm !== null) && (
         <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
           Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the print matches the preview.
         </div>
@@ -407,18 +442,44 @@ export function BeginDrawingScreen({
                     ? `Paper · ${formatPaperSize(paperLayout.paper, unit)} (${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
                     : 'Full wall'}
                 </dd>
-                {(penSpec || penWidthMm) && (
+                {isMultiPass && multiPassJob ? (
                   <>
-                    <dt className="text-muted">Pen</dt>
-                    <dd className="text-ink">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</dd>
-                  </>
-                )}
-                {commands && (
-                  <>
-                    <dt className="text-muted">Instructions</dt>
-                    <dd className="text-ink tabular-nums">
-                      {commands.length.toLocaleString('en-US')} lines ({Math.max(1, Math.round(commandBytes / 1024))} KB)
+                    <dt className="text-muted">Pen passes</dt>
+                    <dd className="text-ink space-y-1">
+                      <span className="font-medium">{multiPassJob.layers.length} ordered passes ({Math.max(1, Math.round(totalMultiPassBytes / 1024))} KB total)</span>
+                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                        {multiPassJob.layers.map((layer) => (
+                          <span
+                            key={layer.id}
+                            className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
+                          >
+                            <span
+                              className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
+                              style={{ backgroundColor: passColorHex(layer) }}
+                            />
+                            <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
+                            <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
+                          </span>
+                        ))}
+                      </div>
                     </dd>
+                  </>
+                ) : (
+                  <>
+                    {(penSpec || penWidthMm) && (
+                      <>
+                        <dt className="text-muted">Pen</dt>
+                        <dd className="text-ink">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</dd>
+                      </>
+                    )}
+                    {commands && (
+                      <>
+                        <dt className="text-muted">Instructions</dt>
+                        <dd className="text-ink tabular-nums">
+                          {commands.length.toLocaleString('en-US')} lines ({Math.max(1, Math.round(commandBytes / 1024))} KB)
+                        </dd>
+                      </>
+                    )}
                   </>
                 )}
               </dl>
@@ -435,7 +496,11 @@ export function BeginDrawingScreen({
           </label>
           {commands && commands.length > 0 && topDistance && (
             <Button onClick={handleDownloadArchive} disabled={controlsDisabled || exporting}>
-              {exporting ? 'Building archive…' : 'Download job archive (.zip)'}
+              {exporting
+                ? 'Building archive…'
+                : isMultiPass
+                  ? `Download ${multiPassJob!.layers.length}-pass archive (.zip)`
+                  : 'Download job archive (.zip)'}
             </Button>
           )}
           {exportedFile && (
@@ -463,9 +528,11 @@ export function BeginDrawingScreen({
                 ? 'Saving to the library…'
                 : isRegistrationMarks
                   ? 'Start printing registration marks'
-                  : 'Start drawing'}
+                  : isMultiPass && activeLayer
+                    ? `Start Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length} (${passDisplayName(activeLayer)})`
+                    : 'Start drawing'}
           </Button>
-          {paperLayout && !isRegistrationMarks && (
+          {paperLayout && !isRegistrationMarks && !isLaterPass && (
             <div className="space-y-1.5">
               <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
                 {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}

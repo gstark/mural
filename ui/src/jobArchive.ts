@@ -5,8 +5,24 @@
 
 import { computePaperLayout, formatDual, formatPaperSize, isPaperConfig, type PaperConfig } from './paper'
 import { formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
+import type { MultiPassLayer } from './multiPass'
+import type { RenderLayerRole } from './types'
 
 export const JOB_ARCHIVE_VERSION = 1
+
+export interface MuralJobManifestLayer {
+  id: string
+  passIndex: number
+  file: string
+  pen: PenSpec
+  role: RenderLayerRole
+  commandCount: number
+  commandBytes: number
+  strokeCount: number
+  distance: number
+  drawDistance: number
+  penLiftCount: number
+}
 
 export interface MuralJobManifest {
   version: typeof JOB_ARCHIVE_VERSION
@@ -24,6 +40,8 @@ export interface MuralJobManifest {
   hasPreview: boolean
   commandCount: number
   commandBytes: number
+  /** Present when the archive contains multiple ordered pen passes. */
+  layers?: MuralJobManifestLayer[]
 }
 
 export interface MuralJobArchiveInput {
@@ -38,12 +56,16 @@ export interface MuralJobArchiveInput {
   rendererId?: string | null
   inputType?: 'svg' | 'raster' | null
   commands: string
+  /** Optional multi-pass layers (when length > 1, all passes are packaged in passes/*.txt). */
+  layers?: MultiPassLayer[] | null
   previewDataUrl?: string | null
 }
 
 export interface LoadedMuralJob {
   manifest: MuralJobManifest
   commands: string
+  /** Populated when the archive includes multiple ordered pen passes. */
+  layers: MultiPassLayer[] | null
   previewDataUrl: string | null
 }
 
@@ -370,14 +392,35 @@ function buildReadmeText(manifest: MuralJobManifest): string {
     lines.push(`Paper inward from each nail: ${formatDual(layout.wallLeftFromLeftNailMm, 'in')}`)
     lines.push(`Diagonal nail to top corner: ${formatDual(layout.wallDiagonalToTopCornerMm, 'in')}`)
   }
-  if (manifest.penSpec || manifest.penWidthMm) {
+  if (manifest.layers && manifest.layers.length > 1) {
+    lines.push(`Multi-pen passes (${manifest.layers.length}, lightest/broadest -> darkest/finest):`)
+    for (const layer of manifest.layers) {
+      const label = layer.pen.name ?? formatPenSpec(layer.pen)
+      lines.push(
+        `  Pass ${layer.passIndex + 1}: ${label} (${formatPenSpec(layer.pen)}, ${layer.pen.color ?? '#181818'}) — ${layer.role}, ${layer.strokeCount} strokes (${Math.max(1, Math.round(layer.commandBytes / 1024))} KB)`,
+      )
+    }
+  } else if (manifest.penSpec || manifest.penWidthMm) {
     lines.push(`Pen: ${formatPenSpec(manifest.penSpec, manifest.penWidthMm ?? undefined)}`)
   }
   lines.push(`Speed: ${manifest.speed} steps/s`)
   lines.push(`Commands: ${manifest.commandCount} lines (${Math.round(manifest.commandBytes / 1024)} KB)`)
   lines.push('')
-  lines.push('Load this .zip file directly on Mural\'s landing page to configure the wall and upload the drawing.')
+  lines.push(
+    manifest.layers && manifest.layers.length > 1
+      ? 'Load this .zip file on Mural\'s landing page to run each pass in order, swapping pens at the home position between passes.'
+      : 'Load this .zip file directly on Mural\'s landing page to configure the wall and upload the drawing.',
+  )
   return lines.join('\n') + '\n'
+}
+
+function passArchiveFilename(layer: MultiPassLayer, index: number): string {
+  const slug = (layer.pen.name ?? layer.pen.style)
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+  const num = String(index + 1).padStart(2, '0')
+  return `passes/pass-${num}-${slug || 'pen'}.txt`
 }
 
 export async function createJobArchive(input: MuralJobArchiveInput): Promise<{
@@ -386,11 +429,46 @@ export async function createJobArchive(input: MuralJobArchiveInput): Promise<{
   manifest: MuralJobManifest
 }> {
   const encoder = new TextEncoder()
-  const commandBytes = encoder.encode(input.commands)
+  const hasMultiLayers = Boolean(input.layers && input.layers.length > 1)
+  const primaryCommands = hasMultiLayers ? input.layers![0].commands : input.commands
+  const commandBytes = encoder.encode(primaryCommands)
   const previewBytes = dataUrlToPngBytes(input.previewDataUrl)
-  const commandCount = input.commands.length === 0 ? 0 : input.commands.split('\n').length
+  const commandCount = primaryCommands.length === 0 ? 0 : primaryCommands.split('\n').length
   const safeXFraction = input.safeXFraction ?? 0.2
   const safeYFraction = input.safeYFraction ?? 0.25
+
+  const layerManifests: MuralJobManifestLayer[] | undefined = hasMultiLayers
+    ? []
+    : undefined
+  const passEntries: ZipInputEntry[] = []
+
+  if (hasMultiLayers && input.layers) {
+    for (let i = 0; i < input.layers.length; i++) {
+      const layer = input.layers[i]
+      const file = passArchiveFilename(layer, i)
+      const bytes = encoder.encode(layer.commands)
+      passEntries.push({ name: file, data: bytes })
+      layerManifests!.push({
+        id: layer.id,
+        passIndex: i,
+        file,
+        pen: normalizePenSpec(layer.pen),
+        role: layer.role,
+        commandCount: layer.commands.length === 0 ? 0 : layer.commands.split('\n').length,
+        commandBytes: bytes.byteLength,
+        strokeCount: layer.strokeCount,
+        distance: layer.distance,
+        drawDistance: layer.drawDistance,
+        penLiftCount: layer.penLiftCount,
+      })
+    }
+  }
+
+  const firstPenSpec = hasMultiLayers
+    ? normalizePenSpec(input.layers![0].pen)
+    : input.penSpec
+      ? normalizePenSpec(input.penSpec)
+      : null
 
   const manifest: MuralJobManifest = {
     version: JOB_ARCHIVE_VERSION,
@@ -400,19 +478,21 @@ export async function createJobArchive(input: MuralJobArchiveInput): Promise<{
     safeXFraction,
     safeYFraction,
     paper: input.paper ? { ...input.paper } : null,
-    penSpec: input.penSpec ? normalizePenSpec(input.penSpec) : null,
-    penWidthMm: input.penWidthMm ?? input.penSpec?.tipWidthMm ?? null,
+    penSpec: firstPenSpec,
+    penWidthMm: input.penWidthMm ?? firstPenSpec?.tipWidthMm ?? null,
     speed: Math.round(input.speed),
     rendererId: input.rendererId ?? null,
     inputType: input.inputType ?? null,
     hasPreview: previewBytes !== null,
     commandCount,
     commandBytes: commandBytes.byteLength,
+    ...(layerManifests ? { layers: layerManifests } : {}),
   }
 
   const entries: ZipInputEntry[] = [
     { name: 'manifest.json', data: encoder.encode(JSON.stringify(manifest, null, 2)) },
     { name: 'commands.txt', data: commandBytes },
+    ...passEntries,
     { name: 'README.txt', data: encoder.encode(buildReadmeText(manifest)) },
   ]
   if (previewBytes) {
@@ -500,6 +580,62 @@ export async function parseJobArchive(input: ArrayBuffer | Uint8Array | Blob): P
       ? Math.round(obj.speed)
       : 650
 
+  const validRoles = new Set<RenderLayerRole>(['wash', 'color', 'shadow', 'detail', 'accent', 'mono'])
+  let parsedLayers: MultiPassLayer[] | null = null
+  let manifestLayers: MuralJobManifestLayer[] | undefined
+
+  if (Array.isArray(obj.layers) && obj.layers.length > 1) {
+    parsedLayers = []
+    manifestLayers = []
+    for (let i = 0; i < obj.layers.length; i++) {
+      const rawLayer = obj.layers[i] as Record<string, unknown>
+      if (!rawLayer || typeof rawLayer !== 'object' || typeof rawLayer.file !== 'string') {
+        throw new Error(`manifest.json has an invalid layer entry at index ${i}`)
+      }
+      const layerBytes = findEntry(rawLayer.file)
+      if (!layerBytes || layerBytes.byteLength === 0) {
+        throw new Error(`Archive is missing pass file "${rawLayer.file}"`)
+      }
+      const layerCommands = decoder.decode(layerBytes)
+      const pen = normalizePenSpec(rawLayer.pen as Partial<PenSpec>)
+      const role: RenderLayerRole =
+        typeof rawLayer.role === 'string' && validRoles.has(rawLayer.role as RenderLayerRole)
+          ? (rawLayer.role as RenderLayerRole)
+          : 'color'
+      const id = typeof rawLayer.id === 'string' && rawLayer.id.trim() ? rawLayer.id : `pass-${i}`
+      const strokeCount = typeof rawLayer.strokeCount === 'number' && Number.isFinite(rawLayer.strokeCount) ? rawLayer.strokeCount : 0
+      const distance = typeof rawLayer.distance === 'number' && Number.isFinite(rawLayer.distance) ? rawLayer.distance : 0
+      const drawDistance = typeof rawLayer.drawDistance === 'number' && Number.isFinite(rawLayer.drawDistance) ? rawLayer.drawDistance : 0
+      const penLiftCount = typeof rawLayer.penLiftCount === 'number' && Number.isFinite(rawLayer.penLiftCount) ? rawLayer.penLiftCount : 0
+
+      parsedLayers.push({
+        id,
+        passIndex: i,
+        pen,
+        role,
+        commands: layerCommands,
+        distance,
+        drawDistance,
+        penLiftCount,
+        commandBytes: layerBytes.byteLength,
+        strokeCount,
+      })
+      manifestLayers.push({
+        id,
+        passIndex: i,
+        file: rawLayer.file,
+        pen,
+        role,
+        commandCount: layerCommands.split('\n').length,
+        commandBytes: layerBytes.byteLength,
+        strokeCount,
+        distance,
+        drawDistance,
+        penLiftCount,
+      })
+    }
+  }
+
   const manifest: MuralJobManifest = {
     version: JOB_ARCHIVE_VERSION,
     createdAt: typeof obj.createdAt === 'string' ? obj.createdAt : new Date().toISOString(),
@@ -522,7 +658,8 @@ export async function parseJobArchive(input: ArrayBuffer | Uint8Array | Blob): P
     hasPreview: previewDataUrl !== null,
     commandCount: commands.split('\n').length,
     commandBytes: commandsBytes.byteLength,
+    ...(manifestLayers ? { layers: manifestLayers } : {}),
   }
 
-  return { manifest, commands, previewDataUrl }
+  return { manifest, commands, layers: parsedLayers, previewDataUrl }
 }

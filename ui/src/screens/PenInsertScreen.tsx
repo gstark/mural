@@ -5,11 +5,15 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showAlert } from '../components/AlertModal'
 import { PusherPenDiagram, type PusherDiagramStage } from '../components/PusherPenDiagram'
+import { PassPenBanner } from '../components/PassPenBanner'
+import type { MultiPassJob } from '../multiPass'
 
 interface Props {
   homed?: boolean
   /** Opened from the Pen button, not as a step of the setup sequence. */
   modal?: boolean
+  /** Active multi-pass job so the user sees which pen color/tip to load for this pass. */
+  multiPassJob?: MultiPassJob | null
   onDone: (state: BackendState) => void
 }
 
@@ -18,7 +22,7 @@ type WizardStep = 0 | 1 | 2 | 3
 
 const WIZARD_LABELS = ['Loading pos', 'Insert pen', 'Tighten', 'Test'] as const
 
-export function PenInsertScreen({ homed = true, modal = false, onDone }: Props) {
+export function PenInsertScreen({ homed = true, modal = false, multiPassJob = null, onDone }: Props) {
   // Setup flow starts on the guided wizard (firmware already moved the pusher to insert on phase entry).
   // The Pen dialog starts on Manual so opening it never moves the pusher unexpectedly.
   const [mode, setMode] = useState<Mode>(modal ? 'manual' : 'wizard')
@@ -92,11 +96,37 @@ export function PenInsertScreen({ homed = true, modal = false, onDone }: Props) 
     return position === target ? 'ring-2 ring-marker bg-marker/15 text-ink' : ''
   }
 
+  const isPassSwap = !modal && Boolean(multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0))
+
   return (
     <Card
-      title={modal ? undefined : 'Pen setup'}
-      subtitle={modal ? undefined : 'Follow the loading wizard for the right pen depth, or use manual controls.'}
+      title={
+        modal
+          ? undefined
+          : isPassSwap
+            ? `Swap pen (Pass ${multiPassJob!.activePassIndex + 1} of ${multiPassJob!.layers.length})`
+            : multiPassJob
+              ? `Load pen (Pass ${multiPassJob.activePassIndex + 1} of ${multiPassJob.layers.length})`
+              : 'Pen setup'
+      }
+      subtitle={
+        modal
+          ? undefined
+          : isPassSwap
+            ? 'Mural is holding at home with the pusher at loading depth. Swap pens without re-homing.'
+            : 'Follow the loading wizard for the right pen depth, or use manual controls.'
+      }
     >
+      {!modal && multiPassJob && (
+        <PassPenBanner
+          job={multiPassJob}
+          hint={
+            isPassSwap
+              ? 'Loosen the thumbscrew, remove the previous pen, seat this pen tip lightly against the surface, tighten, then finish below.'
+              : 'Seat this pen tip lightly against the surface at loading depth before tightening the thumbscrew.'
+          }
+        />
+      )}
       <div
         role="tablist"
         aria-label="Pen control mode"

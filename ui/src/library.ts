@@ -4,6 +4,8 @@ import type { AffineTransform } from './svgControl'
 import type { RendererParamValue } from './renderers/index'
 import type { BackendState } from './types'
 import type { PenSpec } from './penWidth'
+import type { PenKitConfig } from './penKit'
+import type { RenderLayer } from './types'
 import { addDebugEntry } from './debugLog'
 import { getMockState, isMockMode } from './api'
 
@@ -21,6 +23,8 @@ export interface LibraryMeta {
   penWidthMm?: number
   /** Full physical pen specification (style, tip size, chisel nib, surface) */
   penSpec?: PenSpec
+  /** Multi-pen / color kit settings when rendered with multiple pens */
+  penKit?: PenKitConfig
   transform: AffineTransform
   /** safeWidth [mm] for which /library/<id>/commands is cached on the SD card */
   commandsSafeWidth?: number
@@ -65,6 +69,9 @@ export interface LibrarySaveRequest {
   params: Record<string, RendererParamValue>
   penWidthMm?: number
   penSpec?: PenSpec
+  penKit?: PenKitConfig
+  /** Ordered per-pen passes when the accepted drawing has multiple pens. */
+  layers?: RenderLayer[]
 }
 
 const THUMB_WIDTH = 320
@@ -161,6 +168,7 @@ export async function saveToLibrary(
     params: request.params,
     ...(request.penWidthMm !== undefined ? { penWidthMm: request.penWidthMm } : {}),
     ...(request.penSpec !== undefined ? { penSpec: request.penSpec } : {}),
+    ...(request.penKit?.multiPenEnabled ? { penKit: request.penKit } : {}),
     transform,
     ...(options?.commandsSafeWidth !== undefined ? { commandsSafeWidth: options.commandsSafeWidth } : {}),
     ...(options?.commandsCanvasKey !== undefined ? { commandsCanvasKey: options.commandsCanvasKey } : {}),

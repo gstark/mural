@@ -5,10 +5,13 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { showErrorAlert } from '../components/AlertModal'
+import { PassPenBanner } from '../components/PassPenBanner'
+import type { MultiPassJob } from '../multiPass'
 
 interface Props {
   /** Servo angle saved on the board, or -1 / undefined when there is none */
   savedPenDistance?: number
+  multiPassJob?: MultiPassJob | null
   onDone: (state: BackendState) => void
 }
 
@@ -21,7 +24,7 @@ function toServoAngle(sliderVal: number) {
   return Math.max(0, Math.min(70, 70 - sliderVal))
 }
 
-export function PenCalibrationScreen({ savedPenDistance, onDone }: Props) {
+export function PenCalibrationScreen({ savedPenDistance, multiPassJob = null, onDone }: Props) {
   const [sliderVal, setSliderVal] = useState(0)
   const [busy, setBusy] = useState(false)
   const [moving, setMoving] = useState(false)
@@ -75,8 +78,20 @@ export function PenCalibrationScreen({ savedPenDistance, onDone }: Props) {
   // With a saved setting the calibration is a fallback, opened on request.
   const showCalibration = !canUseSaved || calibrating
 
+  const isPassSwap = Boolean(multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0))
+
   return (
     <div className="space-y-4">
+      {multiPassJob && (
+        <PassPenBanner
+          job={multiPassJob}
+          hint={
+            isPassSwap
+              ? 'Mural is holding at home. Swap to this pen and check pen depth below if the new pen has a different barrel length.'
+              : 'Load this pen in the holder and confirm its touch depth below.'
+          }
+        />
+      )}
       {canUseSaved && (
         <Card
           title="Is the pen set?"

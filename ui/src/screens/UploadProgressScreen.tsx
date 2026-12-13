@@ -6,11 +6,13 @@ import { ProgressBar } from '../components/ProgressBar'
 
 interface Props {
   commands: string
+  /** Optional pass label for multi-pen jobs (e.g. "Pass 2 of 4 · Magenta 04"). */
+  passLabel?: string | null
   onDone: (state: BackendState) => void
   onError: (message: string) => void
 }
 
-export function UploadProgressScreen({ commands, onDone, onError }: Props) {
+export function UploadProgressScreen({ commands, passLabel = null, onDone, onError }: Props) {
   const [uploadPct, setUploadPct] = useState(0)
   const [verifyPct, setVerifyPct] = useState(0)
   const [phase, setPhase] = useState<'uploading' | 'verifying' | 'done'>('uploading')
@@ -61,7 +63,10 @@ export function UploadProgressScreen({ commands, onDone, onError }: Props) {
   }
 
   return (
-    <Card title="Uploading…">
+    <Card
+      title={passLabel ? `Uploading ${passLabel}…` : 'Uploading…'}
+      subtitle={passLabel ? 'Sending this pass to Mural and verifying every line.' : undefined}
+    >
       <div className="space-y-4 py-2">
         <ProgressBar
           label="Upload"

@@ -76,6 +76,75 @@ describe('jobArchive', () => {
     await expect(readZipBytes(corrupted)).rejects.toThrow()
   })
 
+  it('round-trips a multi-pass color job archive with all pass files and pen metadata', async () => {
+    const pass1 = 'd120.0\nh200\np0\n10 10\np1\n50 50\np0'
+    const pass2 = 'd240.0\nh200\np0\n20 20\np1\n80 80\np0'
+    const pass3 = 'd310.0\nh200\np0\n30 30\np1\n90 90\np0'
+
+    const { blob, manifest } = await createJobArchive({
+      name: 'Color still life',
+      topDistance: 1400,
+      paper: null,
+      speed: 700,
+      rendererId: 'copperplateFlow',
+      inputType: 'raster',
+      commands: pass1,
+      layers: [
+        {
+          id: 'y-0',
+          passIndex: 0,
+          pen: { id: 'y', name: 'Yellow 04', color: '#f5c400', style: 'fine', tipWidthMm: 0.4, inkType: 'translucent', surface: 'paper' },
+          role: 'color',
+          commands: pass1,
+          distance: 120,
+          drawDistance: 90,
+          penLiftCount: 1,
+          commandBytes: pass1.length,
+          strokeCount: 1,
+        },
+        {
+          id: 'c-1',
+          passIndex: 1,
+          pen: { id: 'c', name: 'Cyan Marker', color: '#0093d0', style: 'marker', tipWidthMm: 1.5, inkType: 'translucent', surface: 'paper' },
+          role: 'wash',
+          commands: pass2,
+          distance: 240,
+          drawDistance: 200,
+          penLiftCount: 1,
+          commandBytes: pass2.length,
+          strokeCount: 1,
+        },
+        {
+          id: 'k-2',
+          passIndex: 2,
+          pen: { id: 'k', name: 'Black 03', color: '#181818', style: 'fine', tipWidthMm: 0.3, inkType: 'translucent', surface: 'paper' },
+          role: 'detail',
+          commands: pass3,
+          distance: 310,
+          drawDistance: 270,
+          penLiftCount: 1,
+          commandBytes: pass3.length,
+          strokeCount: 1,
+        },
+      ],
+    })
+
+    expect(manifest.layers).toHaveLength(3)
+    const loaded = await parseJobArchive(blob)
+    expect(loaded.layers).not.toBeNull()
+    expect(loaded.layers).toHaveLength(3)
+    expect(loaded.commands).toBe(pass1)
+    expect(loaded.layers![0].pen.name).toBe('Yellow 04')
+    expect(loaded.layers![0].pen.color).toBe('#f5c400')
+    expect(loaded.layers![1].pen.style).toBe('marker')
+    expect(loaded.layers![1].pen.tipWidthMm).toBe(1.5)
+    expect(loaded.layers![1].role).toBe('wash')
+    expect(loaded.layers![1].commands).toBe(pass2)
+    expect(loaded.layers![2].pen.name).toBe('Black 03')
+    expect(loaded.layers![2].role).toBe('detail')
+    expect(loaded.layers![2].commands).toBe(pass3)
+  })
+
   it('sanitizes filenames cleanly', () => {
     expect(jobArchiveFilename('  My Portrait (v2).PNG ', 1550)).toBe('my-portrait-v2-1550mm.mural.zip')
     expect(jobArchiveFilename('', 1200)).toBe('mural-job-1200mm.mural.zip')

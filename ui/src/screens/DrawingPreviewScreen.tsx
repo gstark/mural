@@ -606,6 +606,8 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       params,
       penWidthMm,
       penSpec,
+      penKit: isMultiPenActive ? penKit : undefined,
+      layers: result.layers && result.layers.length > 1 ? result.layers : undefined,
     })
   }
 
