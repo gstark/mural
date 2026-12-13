@@ -1,5 +1,6 @@
 import paper from "paper";
 import { InfilledPath } from "./types";
+import { optimizeOrientedOrder, OrientedItem } from "./travelOptimizer";
 
 type GridEntry = {
     infilledPath: InfilledPath;
@@ -192,104 +193,28 @@ export function optimizePaths(infilledPaths: InfilledPath[], start_x: number, st
     return improved;
 }
 
-const TWO_OPT_MAX_PASSES = 20;
-const TWO_OPT_MAX_WINDOW = 512;
-const TWO_OPT_MAX_CHECKS = 4_000_000;
-const TWO_OPT_EPS = 1e-6;
-
 /**
- * Bounded 2-opt improvement for oriented paths. Reversing a sub-slice [i..j] and
- * flipping each path inside it keeps every internal pen-up jump identical in length
- * and changes only the two boundary jumps (before i, and after j).
+ * Global pen-up travel improvement for oriented paths using spatial-candidate 2-opt,
+ * Or-opt (1..3-path relocation), and single-path flips across the entire drawing.
  */
 export function twoOptPaths(paths: paper.Path[], startX: number, startY: number): paper.Path[] {
     const valid = paths.filter((p) => p.segments.length > 0);
     const m = valid.length;
     if (m < 2) return paths;
 
-    const order = new Int32Array(m);
-    const flipped = new Uint8Array(m);
-    const sx = new Float64Array(m);
-    const sy = new Float64Array(m);
-    const ex = new Float64Array(m);
-    const ey = new Float64Array(m);
-
+    const items: OrientedItem[] = new Array(m);
     for (let k = 0; k < m; k++) {
         const p = valid[k];
         const first = p.firstSegment.point;
         const last = p.closed ? first : p.lastSegment.point;
-        order[k] = k;
-        sx[k] = first.x;
-        sy[k] = first.y;
-        ex[k] = last.x;
-        ey[k] = last.y;
+        items[k] = { sx: first.x, sy: first.y, ex: last.x, ey: last.y, closed: p.closed };
     }
 
-    let checks = 0;
-    for (let pass = 0; pass < TWO_OPT_MAX_PASSES && checks < TWO_OPT_MAX_CHECKS; pass++) {
-        let improved = false;
-        for (let i = 0; i < m && checks < TWO_OPT_MAX_CHECKS; i++) {
-            const prevX = i === 0 ? startX : ex[i - 1];
-            const prevY = i === 0 ? startY : ey[i - 1];
-            const siX = sx[i];
-            const siY = sy[i];
-            const oldPrev = Math.hypot(siX - prevX, siY - prevY);
-
-            const jLimit = Math.min(m - 1, i + TWO_OPT_MAX_WINDOW);
-            for (let j = i; j <= jLimit; j++) {
-                checks++;
-                const ejX = ex[j];
-                const ejY = ey[j];
-
-                const hasNext = j < m - 1;
-                const nextX = hasNext ? sx[j + 1] : 0;
-                const nextY = hasNext ? sy[j + 1] : 0;
-
-                const oldNext = hasNext ? Math.hypot(nextX - ejX, nextY - ejY) : 0;
-                const newPrev = Math.hypot(ejX - prevX, ejY - prevY);
-                const newNext = hasNext ? Math.hypot(nextX - siX, nextY - siY) : 0;
-
-                if (newPrev + newNext + TWO_OPT_EPS < oldPrev + oldNext) {
-                    // Reverse slice [i..j] and swap each slot's start/end orientation.
-                    let lo = i;
-                    let hi = j;
-                    while (lo < hi) {
-                        const tmpOrd = order[lo];
-                        order[lo] = order[hi];
-                        order[hi] = tmpOrd;
-
-                        const tmpFlip = flipped[lo];
-                        flipped[lo] = flipped[hi] ^ 1;
-                        flipped[hi] = tmpFlip ^ 1;
-
-                        const loSx = sx[lo], loSy = sy[lo], loEx = ex[lo], loEy = ey[lo];
-                        sx[lo] = ex[hi];
-                        sy[lo] = ey[hi];
-                        ex[lo] = sx[hi];
-                        ey[lo] = sy[hi];
-                        sx[hi] = loEx;
-                        sy[hi] = loEy;
-                        ex[hi] = loSx;
-                        ey[hi] = loSy;
-
-                        lo++;
-                        hi--;
-                    }
-                    if (lo === hi) {
-                        flipped[lo] ^= 1;
-                        const tX = sx[lo], tY = sy[lo];
-                        sx[lo] = ex[lo];
-                        sy[lo] = ey[lo];
-                        ex[lo] = tX;
-                        ey[lo] = tY;
-                    }
-                    improved = true;
-                    break;
-                }
-            }
-        }
-        if (!improved) break;
-    }
+    const { order, flipped } = optimizeOrientedOrder(items, startX, startY, {
+        returnToHome: false,
+        candidateK: 24,
+        maxRounds: 16,
+    });
 
     const result: paper.Path[] = new Array(m);
     for (let k = 0; k < m; k++) {

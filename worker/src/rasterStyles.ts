@@ -16,12 +16,22 @@ const EDGE_HATCH_THRESHOLD_STEP = 0.25;
 // Contours lift between rings unless the next ring starts this close, over ink.
 const CONTOUR_JOIN_MM = 2;
 
-/** Orders each group nearest first, and starts each group where the one before it ended. */
-function orderGroups(groups: Stroke[][], home: Point): Stroke[] {
+/** Orders each group to minimize pen-up travel and pen lifts, starting where the prior group ended. */
+function orderGroups(
+    groups: Stroke[][],
+    home: Point,
+    joinMm: number,
+    canJoin: (a: Point, b: Point) => boolean,
+): Stroke[] {
     const out: Stroke[] = [];
     let at = home;
-    for (const group of groups) {
-        const ordered = orderStrokes(group, at);
+    for (let gi = 0; gi < groups.length; gi++) {
+        const group = groups[gi];
+        const ordered = orderStrokes(group, at, {
+            returnToHome: gi === groups.length - 1,
+            canJoin: joinMm > 0 ? canJoin : undefined,
+            maxJoinDist: joinMm,
+        });
         if (ordered.length > 0) {
             out.push(...ordered);
             const last = ordered[ordered.length - 1];
@@ -73,7 +83,8 @@ export function renderRasterStyle(
 
     updateStatus('Ordering strokes');
     const home = { x: homeX, y: homeY };
-    const strokes = ordered ? groups.flat() : orderGroups(groups, home);
-    const raw = strokesToCommands(strokes, home, joinMm, (a, b) => crossesOnlyInk(field, a, b));
+    const canJoin = (a: Point, b: Point) => crossesOnlyInk(field, a, b);
+    const strokes = ordered ? groups.flat() : orderGroups(groups, home, joinMm, canJoin);
+    const raw = strokesToCommands(strokes, home, joinMm, canJoin);
     return finishCommands(raw, widthMm, heightMm, updateStatus);
 }

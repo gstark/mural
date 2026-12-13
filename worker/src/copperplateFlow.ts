@@ -23,6 +23,7 @@ import { ScoreBounds, evaluatePrintScore } from './printScore';
 import { commandByteSize } from './zigzagCore';
 import { RenderOutput } from './strokes';
 import { cubicArcLength, fitStrokeToSegments } from './curveFit';
+import { mergeJoinableStrokes, optimizeOrientedOrder, OrientedItem } from './travelOptimizer';
 
 export const COPPERPLATE_STEPS = [
     'Analyzing structure',
@@ -872,133 +873,47 @@ function orderStrokesOptimized(
     maxJoinDist = 0,
 ): Pt[][] {
     const valid = strokes.filter((s) => s.length >= 2);
-    const n = valid.length;
-    if (n <= 1) return valid;
+    if (valid.length <= 1) return valid;
 
-    // Fast greedy nearest-endpoint ordering using flat Float32Arrays.
-    // When canJoin is provided, prefer any pen-down joinable neighbor within maxJoinDist over a
-    // pen-up jump (avoiding a ~1.25 s servo lift is worth far more than a few mm of travel).
-    const sx = new Float32Array(n);
-    const sy = new Float32Array(n);
-    const ex = new Float32Array(n);
-    const ey = new Float32Array(n);
-    for (let i = 0; i < n; i++) {
-        const s = valid[i];
-        sx[i] = s[0].x;
-        sy[i] = s[0].y;
-        ex[i] = s[s.length - 1].x;
-        ey[i] = s[s.length - 1].y;
+    // 1. Multi-fragment shortest-edge pre-chaining merges pen-down joinable strokes into
+    //    maximal contiguous chains before global TSP ordering runs on the chains.
+    const chains: Pt[][][] = canJoin && maxJoinDist > 0
+        ? mergeJoinableStrokes(valid, canJoin, maxJoinDist)
+        : valid.map((s) => [s]);
+
+    const items: OrientedItem[] = new Array(chains.length);
+    for (let i = 0; i < chains.length; i++) {
+        const ch = chains[i];
+        const first = ch[0][0];
+        const lastStroke = ch[ch.length - 1];
+        const last = lastStroke[lastStroke.length - 1];
+        items[i] = { sx: first.x, sy: first.y, ex: last.x, ey: last.y };
     }
 
-    const used = new Uint8Array(n);
-    const ordered: Pt[][] = new Array(n);
-    let cx = homeX;
-    let cy = homeY;
-    const maxJoinD2 = maxJoinDist * maxJoinDist;
-    const curPt: Pt = { x: cx, y: cy };
-    const candPt: Pt = { x: 0, y: 0 };
+    // 2. Global spatial 2-opt + Or-opt (L=1..3) + orientation flips minimizing total
+    //    pen-up travel (including start-from-home and return-to-home) and pen lifts.
+    const { order, flipped } = optimizeOrientedOrder(items, homeX, homeY, {
+        returnToHome: true,
+        canJoin,
+        maxJoinDist,
+        liftPenaltyMm: 28,
+        candidateK: 24,
+        maxRounds: 18,
+    });
 
-    for (let step = 0; step < n; step++) {
-        let bestJoinD2 = Infinity;
-        let bestJoinIdx = -1;
-        let bestJoinRev = false;
-        let bestD2 = Infinity;
-        let bestIdx = 0;
-        let bestRev = false;
-        curPt.x = cx;
-        curPt.y = cy;
-        const allowJoin = step > 0 && canJoin !== undefined && maxJoinD2 > 0;
-
-        for (let i = 0; i < n; i++) {
-            if (used[i]) continue;
-            const d0x = sx[i] - cx;
-            const d0y = sy[i] - cy;
-            const d0 = d0x * d0x + d0y * d0y;
-            if (allowJoin && d0 <= maxJoinD2 && d0 < bestJoinD2) {
-                candPt.x = sx[i];
-                candPt.y = sy[i];
-                if (canJoin!(curPt, candPt)) {
-                    bestJoinD2 = d0;
-                    bestJoinIdx = i;
-                    bestJoinRev = false;
-                }
+    const ordered: Pt[][] = [];
+    for (let k = 0; k < order.length; k++) {
+        const ch = chains[order[k]];
+        if (flipped[k]) {
+            for (let s = ch.length - 1; s >= 0; s--) {
+                ordered.push([...ch[s]].reverse());
             }
-            if (d0 < bestD2) {
-                bestD2 = d0;
-                bestIdx = i;
-                bestRev = false;
-            }
-            const d1x = ex[i] - cx;
-            const d1y = ey[i] - cy;
-            const d1 = d1x * d1x + d1y * d1y;
-            if (allowJoin && d1 <= maxJoinD2 && d1 < bestJoinD2) {
-                candPt.x = ex[i];
-                candPt.y = ey[i];
-                if (canJoin!(curPt, candPt)) {
-                    bestJoinD2 = d1;
-                    bestJoinIdx = i;
-                    bestJoinRev = true;
-                }
-            }
-            if (d1 < bestD2) {
-                bestD2 = d1;
-                bestIdx = i;
-                bestRev = true;
+        } else {
+            for (let s = 0; s < ch.length; s++) {
+                ordered.push(ch[s]);
             }
         }
-        const pickIdx = bestJoinIdx !== -1 ? bestJoinIdx : bestIdx;
-        const pickRev = bestJoinIdx !== -1 ? bestJoinRev : bestRev;
-        used[pickIdx] = 1;
-        const s = pickRev ? [...valid[pickIdx]].reverse() : valid[pickIdx];
-        ordered[step] = s;
-        cx = s[s.length - 1].x;
-        cy = s[s.length - 1].y;
     }
-
-    // Local 2-opt refinement on pen-up travel jumps (> max(5 mm, maxJoinDist))
-    const jumpThresh = Math.max(5, maxJoinDist + 0.5);
-    const distPts = (a: Pt, b: Pt) => Math.hypot(a.x - b.x, a.y - b.y);
-    for (let iter = 0; iter < 5; iter++) {
-        let improved = false;
-        const jumps: number[] = [];
-        for (let i = 0; i < n - 1; i++) {
-            const a = ordered[i][ordered[i].length - 1];
-            const b = ordered[i + 1][0];
-            if (distPts(a, b) > jumpThresh && (!canJoin || !canJoin(a, b))) {
-                jumps.push(i);
-            }
-        }
-        for (let ai = 0; ai < jumps.length; ai++) {
-            const i = jumps[ai];
-            const aiEnd = ordered[i][ordered[i].length - 1];
-            const biStart = ordered[i + 1][0];
-            const dI = distPts(aiEnd, biStart);
-            const bLimit = Math.min(jumps.length, ai + 100);
-            for (let bi = ai + 1; bi < bLimit; bi++) {
-                const j = jumps[bi];
-                const ajEnd = ordered[j][ordered[j].length - 1];
-                const bjStart = ordered[j + 1][0];
-                const dCur = dI + distPts(ajEnd, bjStart);
-                const dNew = distPts(aiEnd, ajEnd) + distPts(biStart, bjStart);
-                if (dNew + 1.5 < dCur) {
-                    let lo = i + 1;
-                    let hi = j;
-                    while (lo < hi) {
-                        const tmp = ordered[lo];
-                        ordered[lo] = ordered[hi].reverse();
-                        ordered[hi] = tmp.reverse();
-                        lo++;
-                        hi--;
-                    }
-                    if (lo === hi) ordered[lo].reverse();
-                    improved = true;
-                    break;
-                }
-            }
-        }
-        if (!improved) break;
-    }
-
     return ordered;
 }
 

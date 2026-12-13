@@ -5,6 +5,7 @@ import { measureDistance } from './measurer';
 import { renderCommandsToSvgJson } from './toSvgJson';
 import { RasterField } from './rasterField';
 import type { PrintScoreBreakdown } from './printScore';
+import { mergeJoinableStrokes, optimizeOrientedOrder, OrientedItem } from './travelOptimizer';
 
 export type Point = { x: number; y: number };
 /** One pen-down polyline, in mm. */
@@ -53,27 +54,54 @@ export function finishCommands(
     };
 }
 
-/** Orders strokes nearest first from `start`, and reverses a stroke when its far end is nearer. */
-export function orderStrokes(strokes: Stroke[], start: Point): Stroke[] {
-    const left = strokes.filter((s) => s.length > 1);
+export interface OrderStrokesOptions {
+    returnToHome?: boolean;
+    canJoin?: (a: Point, b: Point) => boolean;
+    maxJoinDist?: number;
+}
+
+/**
+ * Orders strokes to minimize pen-up travel distance (and pen lifts when `canJoin` is provided),
+ * reversing strokes whenever that shortens the path.
+ */
+export function orderStrokes(strokes: Stroke[], start: Point, options?: OrderStrokesOptions): Stroke[] {
+    const valid = strokes.filter((s) => s.length > 1);
+    if (valid.length <= 1) return valid;
+
+    const canJoin = options?.canJoin;
+    const maxJoinDist = options?.maxJoinDist ?? 0;
+    const chains: Stroke[][] = canJoin && maxJoinDist > 0
+        ? mergeJoinableStrokes(valid, canJoin, maxJoinDist)
+        : valid.map((s) => [s]);
+
+    const items: OrientedItem[] = new Array(chains.length);
+    for (let i = 0; i < chains.length; i++) {
+        const ch = chains[i];
+        const first = ch[0][0];
+        const lastStroke = ch[ch.length - 1];
+        const last = lastStroke[lastStroke.length - 1];
+        items[i] = { sx: first.x, sy: first.y, ex: last.x, ey: last.y };
+    }
+
+    const { order, flipped } = optimizeOrientedOrder(items, start.x, start.y, {
+        returnToHome: options?.returnToHome ?? false,
+        canJoin,
+        maxJoinDist,
+        liftPenaltyMm: 28,
+    });
+
     const out: Stroke[] = [];
-    let at = start;
-    while (left.length > 0) {
-        let best = Infinity, bestIndex = 0, reverse = false;
-        for (let i = 0; i < left.length; i++) {
-            const s = left[i];
-            const d0 = (s[0].x - at.x) ** 2 + (s[0].y - at.y) ** 2;
-            if (d0 < best) { best = d0; bestIndex = i; reverse = false; }
-            const end = s[s.length - 1];
-            const d1 = (end.x - at.x) ** 2 + (end.y - at.y) ** 2;
-            if (d1 < best) { best = d1; bestIndex = i; reverse = true; }
+    for (let k = 0; k < order.length; k++) {
+        const ch = chains[order[k]];
+        if (flipped[k]) {
+            for (let s = ch.length - 1; s >= 0; s--) {
+                out.push([...ch[s]].reverse());
+            }
+        } else {
+            for (let s = 0; s < ch.length; s++) {
+                out.push(ch[s]);
+            }
         }
-        const s = left[bestIndex];
-        left[bestIndex] = left[left.length - 1];
-        left.pop();
-        const next = reverse ? [...s].reverse() : s;
-        out.push(next);
-        at = next[next.length - 1];
     }
     return out;
 }
