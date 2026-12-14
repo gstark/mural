@@ -64,6 +64,25 @@ export const QUICK_INK_SWATCHES: ReadonlyArray<{ name: string; color: string }> 
 
 export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
+    id: 'staedtler-322-10',
+    label: 'Staedtler 322 (10-Color 0.5mm)',
+    description: 'Staedtler 322-TB10A6 twin-tip 0.5 mm dye pens — auto-picks the best 4 for each image',
+    maxPens: 4,
+    selectionMode: 'auto',
+    pens: [
+      { id: 's322-yellow', name: 'Yellow #1', color: '#f4b61a', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-orange', name: 'Orange #4', color: '#f44e03', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-magenta', name: 'Magenta #20', color: '#e82f51', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-red', name: 'Red #2', color: '#f22500', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-blue', name: 'Navy Blue #3', color: '#01074a', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-aqua', name: 'Aqua #30', color: '#119fc3', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-lime', name: 'Lime Green #50', color: '#79c411', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-green', name: 'Green #5', color: '#066e28', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-brown', name: 'Dark Brown #73', color: '#541e05', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+      { id: 's322-black', name: 'Black #9', color: '#181818', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', enabled: true },
+    ],
+  },
+  {
     id: 'fine-cmyk',
     label: 'Fine CMYK + Black',
     description: '4× 0.4 mm translucent fineliners for full-color photographic engraving',
