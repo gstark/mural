@@ -309,6 +309,35 @@ export const setPenDistance = (angle: number): Promise<BackendState> => {
   return post('/setPenDistance', { angle: String(angle) })
 }
 
+/** Shows a 1- or 2-line prompt on the board's OLED (optionally toggling normal/inverse at 1 Hz).
+ *  Best-effort: silently ignored in local mode or on firmware without /displayPrompt. */
+export async function setDisplayPrompt(line1: string, line2 = '', blink = true): Promise<void> {
+  if (_mockMode) return
+  try {
+    await fetch('/displayPrompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ line1, line2, blink: blink ? '1' : '0' }).toString(),
+    })
+  } catch {
+    // Older firmware or transient disconnect; OLED prompt is purely advisory.
+  }
+}
+
+/** Restores the board's normal ready screen on the OLED. Best-effort. */
+export async function clearDisplayPrompt(): Promise<void> {
+  if (_mockMode) return
+  try {
+    await fetch('/displayPrompt', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ clear: '1' }).toString(),
+    })
+  } catch {
+    // Best-effort cleanup.
+  }
+}
+
 // Pusher pen mechanism (pusherPen).
 /** Moves the pusher to a named position ('up', 'insert', 'down'). Returns the servo angle. */
 export const penTo = (position: PenPosition): Promise<number> =>

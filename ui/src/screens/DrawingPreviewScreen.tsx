@@ -14,7 +14,8 @@ import { Card } from '../components/Card'
 import { Slider } from '../components/Slider'
 import { UndoControls } from '../components/UndoControls'
 import { Button } from '../components/Button'
-import { DrawingSimulation, type SimulationPassSegment } from '../components/DrawingSimulation'
+import { DrawingSimulation } from '../components/DrawingSimulation'
+import { buildStitchedMultiPassSimulation } from '../multiPass'
 import { ZigZagOptimize } from '../components/ZigZagOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
@@ -380,49 +381,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     if (result.layers && result.layers.length > 1) {
       const wallHomeX = paperLayout ? paperLayout.safeWidth / 2 : (state.homeX ?? 0)
       const wallHomeY = paperLayout ? 0 : (state.homeY ?? 0)
-      const homeLine = `${wallHomeX.toFixed(1)} ${wallHomeY.toFixed(1)}`
-      const body: string[] = []
-      const passSegments: SimulationPassSegment[] = []
-      let totalDist = 0
-      let maxHeight = paperLayout ? paperLayout.canvasTop + paperLayout.canvasHeight : previewHeight
-      let eventCursor = 0
-
-      for (let i = 0; i < result.layers.length; i++) {
-        const layer = result.layers[i]
-        const layerCmds = paperLayout
-          ? applyPaperCanvasToCommands(layer.commands.join('\n'), paperLayout).split('\n')
-          : layer.commands
-        if (layerCmds[0]?.startsWith('d')) {
-          const d = parseFloat(layerCmds[0].slice(1))
-          if (Number.isFinite(d)) totalDist += d
-        }
-        if (layerCmds[1]?.startsWith('h')) {
-          const h = parseFloat(layerCmds[1].slice(1))
-          if (Number.isFinite(h) && h > maxHeight) maxHeight = h
-        }
-        const startEvent = eventCursor
-        for (let j = 2; j < layerCmds.length; j++) {
-          const line = layerCmds[j]
-          if (!line || line[0] === 'd' || line[0] === 'h') continue
-          body.push(line)
-          eventCursor++
-        }
-        if (i < result.layers.length - 1) {
-          body.push('p0', homeLine)
-          eventCursor += 2
-        }
-        passSegments.push({
-          startEvent,
-          endEvent: eventCursor,
-          color: layer.pen.color ?? DEFAULT_INK_COLOR,
-          widthMm: layer.pen.tipWidthMm,
-          label: `Pass ${i + 1} of ${result.layers.length} · ${layer.pen.name ?? `${layer.pen.tipWidthMm.toFixed(1)} mm`}`,
-        })
-      }
-      return {
-        commands: [`d${totalDist.toFixed(1)}`, `h${maxHeight.toFixed(1)}`, ...body],
-        passSegments,
-      }
+      const fallbackHeight = paperLayout ? paperLayout.canvasTop + paperLayout.canvasHeight : previewHeight
+      return buildStitchedMultiPassSimulation(
+        result.layers,
+        wallHomeX,
+        wallHomeY,
+        fallbackHeight,
+        paperLayout ? (raw) => applyPaperCanvasToCommands(raw, paperLayout) : undefined,
+      )
     }
     const commands = paperLayout
       ? applyPaperCanvasToCommands(result.commands.join('\n'), paperLayout).split('\n')

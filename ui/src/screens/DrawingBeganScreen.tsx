@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ProgressBar } from '../components/ProgressBar'
 import { showErrorAlert } from '../components/AlertModal'
-import { ApiError, pauseDrawing, resumeDrawing, stopDrawing } from '../api'
+import { ApiError, clearDisplayPrompt, pauseDrawing, resumeDrawing, setDisplayPrompt, stopDrawing } from '../api'
 import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
 import { formatDuration } from '../hooks/useDrawingTime'
@@ -19,9 +19,11 @@ import { PassPenBanner } from '../components/PassPenBanner'
 import { formatPenSpec } from '../penWidth'
 import {
   LAYER_ROLE_LABELS,
+  commandsToSvgPath,
   currentPassLayer,
   markPassCompleted,
   nextRemainingPassIndex,
+  oledSwapPromptLines,
   passColorHex,
   passDisplayName,
   type MultiPassJob,
@@ -144,6 +146,40 @@ export function DrawingBeganScreen({
 
   const activePass = currentPassLayer(multiPassJob)
   const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activePass)
+
+  const completedUnderlays = useMemo(() => {
+    if (!multiPassJob || multiPassJob.completedIndices.length === 0) return []
+    const out: Array<{ id: string; color: string; d: string; maxY: number }> = []
+    for (const idx of multiPassJob.completedIndices) {
+      if (idx === multiPassJob.activePassIndex) continue
+      const layer = multiPassJob.layers[idx]
+      if (!layer) continue
+      const path = commandsToSvgPath(layer.commands)
+      if (!path.d) continue
+      out.push({ id: layer.id, color: passColorHex(layer), d: path.d, maxY: path.maxY })
+    }
+    return out
+  }, [multiPassJob])
+
+  const swapPrompt = useMemo<[string, string] | null>(() => {
+    if (!end || !isMultiPass || !multiPassJob || !activePass) return null
+    if ('restarted' in end || 'ended' in end || !end.atHome) return null
+    const passSucceeded = !end.stopped && !end.error
+    const projectedJob = passSucceeded ? markPassCompleted(multiPassJob) : multiPassJob
+    const nextIdx = nextRemainingPassIndex(projectedJob)
+    if (nextIdx === null) return null
+    return oledSwapPromptLines(projectedJob, nextIdx, { swap: true })
+  }, [end, isMultiPass, multiPassJob, activePass])
+
+  const swapLine1 = swapPrompt?.[0] ?? null
+  const swapLine2 = swapPrompt?.[1] ?? ''
+  useEffect(() => {
+    if (!swapLine1) return
+    void setDisplayPrompt(swapLine1, swapLine2, true)
+    return () => {
+      void clearDisplayPrompt()
+    }
+  }, [swapLine1, swapLine2])
 
   if (end) {
     const cleanHomeFinish = !('restarted' in end) && !('ended' in end) && end.atHome
@@ -368,7 +404,13 @@ export function DrawingBeganScreen({
       {status ? (
         <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
           <div className="min-w-0 order-2 lg:order-1">
-            <DrawingMap view={view} timeline={timeline} planned={planned} />
+            <DrawingMap
+              view={view}
+              timeline={timeline}
+              planned={planned}
+              activeColor={activePass ? passColorHex(activePass) : undefined}
+              completedUnderlays={completedUnderlays}
+            />
           </div>
           <div className="min-w-0 space-y-5 order-1 lg:order-2 lg:border-l lg:border-line lg:pl-7">
             <div className="flex items-baseline justify-between gap-4">
@@ -432,23 +474,34 @@ function endTitle(end: ViewEnd): string {
   return end.error ? 'The drawing stopped' : 'You stopped the drawing'
 }
 
-// The drawing area from above the wall: the full planned path when available (grey) and the
-// lines drawn so far (ink), plus the pen.
+// The drawing area from above the wall: completed passes underneath (colored), the full planned
+// path when available (grey), the lines drawn so far (ink / active pen color), plus the pen.
 function DrawingMap({
   view,
   timeline,
   planned,
+  activeColor,
+  completedUnderlays = [],
 }: {
   view: DrawingView
   timeline: Timeline | null
   planned: { d: string; maxY: number } | null
+  activeColor?: string
+  completedUnderlays?: Array<{ id: string; color: string; d: string; maxY: number }>
 }) {
   const status = view.status!
   if (!(status.width > 0)) return null
   const done =
     timeline && status.commandIndex !== undefined ? doneSvgPath(timeline, status.commandIndex, status) : null
+  const usePaperCanvas = Boolean(activeColor || completedUnderlays.length > 0)
   // The home position can be below a short drawing, so the pen must stay inside the picture.
-  const height = Math.max(status.height, status.y, planned?.maxY ?? 0, ...view.strokes.map(lowest))
+  const height = Math.max(
+    status.height,
+    status.y,
+    planned?.maxY ?? 0,
+    ...completedUnderlays.map((u) => u.maxY),
+    ...view.strokes.map(lowest),
+  )
   const pad = status.width * 0.03
   return (
     <svg
@@ -460,14 +513,28 @@ function DrawingMap({
       <rect
         width={status.width}
         height={status.height}
-        className="fill-plaster stroke-line"
+        className={`${usePaperCanvas ? 'fill-paper' : 'fill-plaster'} stroke-line`}
         strokeDasharray="6 4"
         vectorEffect="non-scaling-stroke"
       />
+      {completedUnderlays.map((layer) => (
+        <path
+          key={layer.id}
+          d={layer.d}
+          fill="none"
+          stroke={layer.color}
+          strokeOpacity={0.72}
+          strokeWidth="1.35"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          vectorEffect="non-scaling-stroke"
+        />
+      ))}
       {planned && planned.d && (
         <path
           d={planned.d}
           className="fill-none stroke-line"
+          strokeOpacity={usePaperCanvas ? 0.5 : 1}
           strokeWidth="1.2"
           strokeLinecap="round"
           strokeLinejoin="round"
@@ -478,7 +545,8 @@ function DrawingMap({
         done.d && (
           <path
             d={done.d}
-            className="fill-none stroke-ink"
+            className={activeColor ? 'fill-none' : 'fill-none stroke-ink'}
+            style={activeColor ? { stroke: activeColor } : undefined}
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -490,7 +558,8 @@ function DrawingMap({
           <polyline
             key={i}
             points={points.join(' ')}
-            className="fill-none stroke-ink"
+            className={activeColor ? 'fill-none' : 'fill-none stroke-ink'}
+            style={activeColor ? { stroke: activeColor } : undefined}
             strokeWidth="1.5"
             strokeLinecap="round"
             strokeLinejoin="round"
@@ -498,14 +567,38 @@ function DrawingMap({
           />
         ))
       )}
-      <circle
-        cx={status.x}
-        cy={status.y}
-        r={pad * 0.6}
-        className={`stroke-marker ${status.penDown ? 'fill-marker' : 'fill-plaster'}`}
-        strokeWidth="2"
-        vectorEffect="non-scaling-stroke"
-      />
+      {activeColor ? (
+        <>
+          <circle
+            cx={status.x}
+            cy={status.y}
+            r={pad * 0.68}
+            fill="none"
+            stroke="#111827"
+            strokeOpacity={0.55}
+            strokeWidth="2.5"
+            vectorEffect="non-scaling-stroke"
+          />
+          <circle
+            cx={status.x}
+            cy={status.y}
+            r={pad * 0.6}
+            fill={status.penDown ? activeColor : '#ffffff'}
+            stroke={activeColor}
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+          />
+        </>
+      ) : (
+        <circle
+          cx={status.x}
+          cy={status.y}
+          r={pad * 0.6}
+          className={`stroke-marker ${status.penDown ? 'fill-marker' : 'fill-plaster'}`}
+          strokeWidth="2"
+          vectorEffect="non-scaling-stroke"
+        />
+      )}
     </svg>
   )
 }

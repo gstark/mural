@@ -1,5 +1,16 @@
 import { DEFAULT_INK_COLOR, formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
 import type { RenderLayer, RenderLayerRole } from './types'
+import { parseCurveCommand } from './simulation/cubicCurve'
+
+export interface PassSimSegment {
+  /** Inclusive start event index in the stitched timeline. */
+  startEvent: number
+  /** Exclusive end event index in the stitched timeline. */
+  endEvent: number
+  color: string
+  widthMm: number
+  label: string
+}
 
 export interface MultiPassLayer {
   id: string
@@ -130,4 +141,177 @@ export function passColorHex(layer: MultiPassLayer): string {
 
 export function isJobComplete(job: MultiPassJob): boolean {
   return nextRemainingPassIndex(job, -1) === null
+}
+
+const OLED_LINE_CHARS = 21
+
+function toOledAscii(text: string): string {
+  return text
+    .replace(/[·•–—]/g, '-')
+    .replace(/[^\x20-\x7e]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+function fitOledLine(text: string, maxChars = OLED_LINE_CHARS): string {
+  const clean = toOledAscii(text)
+  if (clean.length <= maxChars) return clean
+  return clean.slice(0, maxChars).trimEnd()
+}
+
+/**
+ * Formats a concise two-line ASCII prompt (<= 21 chars per line) for the 128x32 OLED
+ * so the pen swap or load instruction reads cleanly without clipping.
+ */
+export function oledSwapPromptLines(
+  job: MultiPassJob,
+  passIndex = job.activePassIndex,
+  options?: { swap?: boolean },
+): [string, string] {
+  const layer = job.layers[passIndex] ?? job.layers[job.activePassIndex]
+  const total = Math.max(1, job.layers.length)
+  const passNum = (layer?.passIndex ?? passIndex) + 1
+  const isSwap =
+    options?.swap ??
+    (passIndex > 0 || job.completedIndices.length > 0 || job.skippedIndices.length > 0)
+  const line1 = fitOledLine(`${isSwap ? 'SWAP PEN' : 'LOAD PEN'} ${passNum}/${total}`)
+  if (!layer) return [line1, '']
+
+  const tip = `${Number(layer.pen.tipWidthMm.toFixed(2))}mm`
+  const name = toOledAscii(passDisplayName(layer))
+  if (!name) return [line1, fitOledLine(tip)]
+  if (name.toLowerCase().includes(tip.toLowerCase())) {
+    return [line1, fitOledLine(name)]
+  }
+  const combined = `${name} ${tip}`
+  if (combined.length <= OLED_LINE_CHARS) {
+    return [line1, combined]
+  }
+  const budget = Math.max(1, OLED_LINE_CHARS - tip.length - 1)
+  return [line1, `${name.slice(0, budget).trimEnd()} ${tip}`]
+}
+
+/**
+ * Stitches multiple ordered passes (in wall coordinates) into a single combined command array
+ * with pen-up returns to wall home between passes, plus matching per-pass color/width segments
+ * for DrawingSimulation and total drawing-time estimation.
+ */
+export function buildStitchedMultiPassSimulation(
+  passes: ReadonlyArray<{ pen: PenSpec; commands: string | string[] }>,
+  wallHomeX: number,
+  wallHomeY: number,
+  fallbackHeight: number,
+  translateCommands?: (raw: string) => string,
+): { commands: string[]; passSegments: PassSimSegment[] } {
+  const homeLine = `${wallHomeX.toFixed(1)} ${wallHomeY.toFixed(1)}`
+  const body: string[] = []
+  const passSegments: PassSimSegment[] = []
+  let totalDist = 0
+  let maxHeight = fallbackHeight
+  let eventCursor = 0
+
+  for (let i = 0; i < passes.length; i++) {
+    const pass = passes[i]
+    const rawStr = Array.isArray(pass.commands) ? pass.commands.join('\n') : pass.commands
+    const translated = translateCommands ? translateCommands(rawStr) : rawStr
+    const lines = translated.split('\n')
+
+    if (lines[0]?.startsWith('d')) {
+      const d = parseFloat(lines[0].slice(1))
+      if (Number.isFinite(d)) totalDist += d
+    }
+    if (lines[1]?.startsWith('h')) {
+      const h = parseFloat(lines[1].slice(1))
+      if (Number.isFinite(h) && h > maxHeight) maxHeight = h
+    }
+
+    const startEvent = eventCursor
+    for (let j = 2; j < lines.length; j++) {
+      const line = lines[j]
+      if (!line || line[0] === 'd' || line[0] === 'h') continue
+      body.push(line)
+      eventCursor++
+    }
+    if (i < passes.length - 1) {
+      body.push('p0', homeLine)
+      eventCursor += 2
+    }
+    passSegments.push({
+      startEvent,
+      endEvent: eventCursor,
+      color: pass.pen.color ?? DEFAULT_INK_COLOR,
+      widthMm: pass.pen.tipWidthMm,
+      label: `Pass ${i + 1} of ${passes.length} · ${pass.pen.name ?? formatPenSpec(pass.pen)}`,
+    })
+  }
+
+  return {
+    commands: [`d${totalDist.toFixed(1)}`, `h${maxHeight.toFixed(1)}`, ...body],
+    passSegments,
+  }
+}
+
+/**
+ * Converts a Mural command file (straight lines and native cubic Beziers) into an SVG path `d`
+ * string of pen-down strokes for live DrawingMap completed-pass underlays.
+ */
+export function commandsToSvgPath(commands: string | string[]): { d: string; maxY: number } {
+  const lines = Array.isArray(commands) ? commands : commands.split('\n')
+  const parts: string[] = []
+  const r = (v: number) => Math.round(v * 10) / 10
+  let penDown = false
+  let curX = NaN
+  let curY = NaN
+  let penX = NaN
+  let penY = NaN
+  let maxY = 0
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line || line[0] === 'd' || line[0] === 'h') continue
+    if (line[0] === 'p') {
+      penDown = line[1] === '1'
+      if (!penDown) {
+        penX = NaN
+        penY = NaN
+      }
+      continue
+    }
+    if (line[0] === 'c') {
+      const curve = parseCurveCommand(line)
+      if (!curve) continue
+      if (penDown && Number.isFinite(curX) && Number.isFinite(curY)) {
+        if (curX !== penX || curY !== penY) parts.push(`M${r(curX)} ${r(curY)}`)
+        parts.push(
+          `C${r(curve.c1.x)} ${r(curve.c1.y)} ${r(curve.c2.x)} ${r(curve.c2.y)} ${r(curve.end.x)} ${r(curve.end.y)}`,
+        )
+        penX = curve.end.x
+        penY = curve.end.y
+        if (curY > maxY) maxY = curY
+        if (curve.c1.y > maxY) maxY = curve.c1.y
+        if (curve.c2.y > maxY) maxY = curve.c2.y
+        if (curve.end.y > maxY) maxY = curve.end.y
+      }
+      curX = curve.end.x
+      curY = curve.end.y
+      continue
+    }
+    const space = line.indexOf(' ')
+    if (space < 0) continue
+    const x = parseFloat(line.slice(0, space))
+    const y = parseFloat(line.slice(space + 1))
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+    if (penDown && Number.isFinite(curX) && Number.isFinite(curY)) {
+      if (curX !== penX || curY !== penY) parts.push(`M${r(curX)} ${r(curY)}`)
+      parts.push(`L${r(x)} ${r(y)}`)
+      penX = x
+      penY = y
+      if (curY > maxY) maxY = curY
+      if (y > maxY) maxY = y
+    }
+    curX = x
+    curY = y
+  }
+
+  return { d: parts.join(''), maxY }
 }

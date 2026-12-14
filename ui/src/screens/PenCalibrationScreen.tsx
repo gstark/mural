@@ -1,12 +1,12 @@
 import { useState, useEffect, useRef } from 'react'
-import { setServo, setPenDistance, raiseBot, lowerBot } from '../api'
+import { setServo, setPenDistance, raiseBot, lowerBot, setDisplayPrompt, clearDisplayPrompt } from '../api'
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { showErrorAlert } from '../components/AlertModal'
 import { PassPenBanner } from '../components/PassPenBanner'
-import type { MultiPassJob } from '../multiPass'
+import { oledSwapPromptLines, type MultiPassJob } from '../multiPass'
 
 interface Props {
   /** Servo angle saved on the board, or -1 / undefined when there is none */
@@ -79,6 +79,17 @@ export function PenCalibrationScreen({ savedPenDistance, multiPassJob = null, on
   const showCalibration = !canUseSaved || calibrating
 
   const isPassSwap = Boolean(multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0))
+
+  const oledPrompt = multiPassJob ? oledSwapPromptLines(multiPassJob, multiPassJob.activePassIndex, { swap: isPassSwap }) : null
+  const oledLine1 = oledPrompt?.[0] ?? null
+  const oledLine2 = oledPrompt?.[1] ?? ''
+  useEffect(() => {
+    if (!oledLine1) return
+    void setDisplayPrompt(oledLine1, oledLine2, true)
+    return () => {
+      void clearDisplayPrompt()
+    }
+  }, [oledLine1, oledLine2])
 
   return (
     <div className="space-y-4">

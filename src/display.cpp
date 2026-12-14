@@ -26,8 +26,17 @@ Display::Display() {
 
 void Display::taskLoop(void *self) {
     auto *d = static_cast<Display *>(self);
+    constexpr TickType_t BLINK_HALF_PERIOD = pdMS_TO_TICKS(500);  // 500 ms normal + 500 ms inverse = 1 Hz
+    bool blinking = false;
+    bool inverted = false;
+    TickType_t lastToggle = 0;
     for (;;) {
-        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        TickType_t wait = portMAX_DELAY;
+        if (blinking) {
+            const TickType_t elapsed = xTaskGetTickCount() - lastToggle;
+            wait = elapsed >= BLINK_HALF_PERIOD ? 0 : (BLINK_HALF_PERIOD - elapsed);
+        }
+        ulTaskNotifyTake(pdTRUE, wait);
         portENTER_CRITICAL(&d->mux);
         const bool pending = d->pending;
         const Screen s = d->screen;
@@ -46,8 +55,21 @@ void Display::taskLoop(void *self) {
                 }
                 d->drawLines(lines, n);
             }
+            if (inverted) {
+                d->display->invertDisplay(false);
+                inverted = false;
+            }
+            blinking = s.blink;
+            if (blinking) {
+                lastToggle = xTaskGetTickCount();
+            } else {
+                vTaskDelay(pdMS_TO_TICKS(100));   // at most 10 screens a second; the last one wins
+            }
+        } else if (blinking && (xTaskGetTickCount() - lastToggle >= BLINK_HALF_PERIOD)) {
+            inverted = !inverted;
+            d->display->invertDisplay(inverted);
+            lastToggle = xTaskGetTickCount();
         }
-        vTaskDelay(pdMS_TO_TICKS(100));   // at most 10 screens a second; the last one wins
     }
 }
 
@@ -58,6 +80,21 @@ void Display::show(const String &line1, const String &line2, bool withLastComman
     strlcpy(screen.lines[1], line2.c_str(), TEXT_LEN);
     screen.lineCount = line2.isEmpty() ? 1 : 2;
     screen.withLastCommand = withLastCommand;
+    screen.blink = false;
+    pending = true;
+    portEXIT_CRITICAL(&mux);
+    xTaskNotifyGive(task);
+}
+
+void Display::showPrompt(const String &line1, const String &line2, bool blink) {
+    portENTER_CRITICAL(&mux);
+    screen.drawing = false;
+    // 21 characters fill one line cleanly without horizontal clipping.
+    strlcpy(screen.lines[0], line1.c_str(), 22);
+    strlcpy(screen.lines[1], line2.c_str(), 22);
+    screen.lineCount = line2.isEmpty() ? 1 : 2;
+    screen.withLastCommand = false;
+    screen.blink = blink;
     pending = true;
     portEXIT_CRITICAL(&mux);
     xTaskNotifyGive(task);
@@ -67,9 +104,10 @@ void Display::setLastCommand(const String &text) {
     portENTER_CRITICAL(&mux);
     // 21 characters fill one line.
     strlcpy(lastCommand, text.c_str(), 22);
-    if (screen.withLastCommand) pending = true;
+    const bool notify = screen.withLastCommand;
+    if (notify) pending = true;
     portEXIT_CRITICAL(&mux);
-    xTaskNotifyGive(task);
+    if (notify) xTaskNotifyGive(task);
 }
 
 void Display::drawLines(const char *lines[], int n) {
@@ -128,6 +166,7 @@ void Display::showDrawing(int progress, const char *command) {
     screen.progress = progress;
     strlcpy(screen.lines[0], command, TEXT_LEN);
     screen.withLastCommand = false;
+    screen.blink = false;
     pending = true;
     portEXIT_CRITICAL(&mux);
     xTaskNotifyGive(task);

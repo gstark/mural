@@ -70,7 +70,13 @@ import {
   useConnectionResync,
   useConnectionStatus,
 } from './connection'
-import { loadDrawing, saveDrawing } from './drawingCache'
+import {
+  clearMultiPassJob,
+  loadDrawing,
+  loadMultiPassJob,
+  saveDrawing,
+  saveMultiPassJob,
+} from './drawingCache'
 import { loadSavedPenSpec, loadSavedPenWidth, normalizePenSpec, savePenSpec, type PenSpec } from './penWidth'
 import { savePenKit } from './penKit'
 import {
@@ -79,6 +85,7 @@ import {
   markPassCompleted,
   markPassSkipped,
   multiPassLayersFromRenderLayers,
+  nextRemainingPassIndex,
   passDisplayName,
   selectPassIndex,
   type MultiPassJob,
@@ -134,6 +141,9 @@ export default function App() {
   const [loadedJobName, setLoadedJobName] = useState<string | null>(null)
   // Ordered multi-pen job state (when drawing or exporting 2+ pen passes with home swaps).
   const [multiPassJob, setMultiPassJob] = useState<MultiPassJob | null>(null)
+  // Recovered multi-pass job from IndexedDB when the browser reloads between passes while homed.
+  const [resumableMultiPassJob, setResumableMultiPassJob] = useState<MultiPassJob | null>(null)
+  const multiPassHydratedRef = useRef(false)
   // This page shows one drawing until the user continues from its end card. A resync after the
   // drawing ended must not leave the drawing screen or switch it to another drawing.
   const [followedDrawing, setFollowedDrawing] = useState<{
@@ -312,6 +322,102 @@ export default function App() {
     }
   }, [followedId, followedHasCommands])
 
+  useEffect(() => {
+    if (!backendState || isMockMode() || multiPassHydratedRef.current || multiPassJob !== null) return
+    multiPassHydratedRef.current = true
+    let cancelled = false
+    void loadMultiPassJob().then((saved) => {
+      if (cancelled || !saved) return
+      const boardTop = backendState.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null
+      if (boardTop !== null && saved.topDistance !== null && Math.abs(boardTop - saved.topDistance) > 1.5) {
+        return
+      }
+      const phase = flowPhase(backendState)
+      if (backendState.drawing && saved.activeDrawingId !== null && backendState.drawingId === saved.activeDrawingId) {
+        setMultiPassJob(saved.job)
+        const layer = currentPassLayer(saved.job)
+        if (layer) {
+          setActivePenSpec(layer.pen)
+          setActivePenWidthMm(layer.pen.tipWidthMm)
+        }
+        return
+      }
+      if ((phase === 'PenCalibration' || phase === 'BeginDrawing') && backendState.commandsReady) {
+        setMultiPassJob(saved.job)
+        const layer = currentPassLayer(saved.job)
+        if (layer) {
+          setRenderedCommands(layer.commands)
+          setActivePenSpec(layer.pen)
+          setActivePenWidthMm(layer.pen.tipWidthMm)
+        }
+        return
+      }
+      if (phase === 'SvgSelect' && backendState.homed) {
+        let reconciled = saved.job
+        if (
+          saved.activeDrawingId !== null &&
+          backendState.lastDrawing?.id === saved.activeDrawingId &&
+          !backendState.lastDrawing.stopped &&
+          !backendState.lastDrawing.error &&
+          backendState.lastDrawing.atHome
+        ) {
+          reconciled = markPassCompleted(reconciled)
+          void saveMultiPassJob({
+            job: reconciled,
+            topDistance: boardTop ?? saved.topDistance,
+            activeDrawingId: null,
+            savedAt: new Date().toISOString(),
+          })
+        }
+        if (nextRemainingPassIndex(reconciled, -1) !== null) {
+          setResumableMultiPassJob(reconciled)
+        } else {
+          void clearMultiPassJob()
+        }
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [backendState, multiPassJob])
+
+  function persistMultiPass(job: MultiPassJob | null, activeDrawingId: number | null = null, topOverride?: number | null) {
+    if (!job || job.layers.length < 2) {
+      setResumableMultiPassJob(null)
+      void clearMultiPassJob()
+      return
+    }
+    setResumableMultiPassJob(null)
+    if (isMockMode()) return
+    void saveMultiPassJob({
+      job,
+      topDistance: topOverride ?? activeTopDistance,
+      activeDrawingId,
+      savedAt: new Date().toISOString(),
+    })
+  }
+
+  function handleResumeMultiPassJob(job: MultiPassJob, nextPassIndex: number) {
+    const updated = selectPassIndex(job, nextPassIndex)
+    const nextLayer = currentPassLayer(updated)
+    if (!nextLayer) return
+    setResumableMultiPassJob(null)
+    setLibraryRequest(null)
+    setIsRegistrationMarks(false)
+    setMultiPassJob(updated)
+    setRenderedCommands(nextLayer.commands)
+    setActivePenSpec(nextLayer.pen)
+    setActivePenWidthMm(nextLayer.pen.tipWidthMm)
+    setLoadedJobName(updated.name)
+    persistMultiPass(updated, null)
+    setUiPhase('UploadProgress')
+  }
+
+  function handleDismissResumableJob() {
+    setResumableMultiPassJob(null)
+    void clearMultiPassJob()
+  }
+
   function activateLocalMode() {
     stateVersion.current++
     const mock = createLocalMockState({ phase: 'SetTopDistance', topDistance: -1, homed: false, commandsReady: false })
@@ -417,6 +523,7 @@ export default function App() {
     setLibraryRequest(null)
     setOpenEntry(null)
     setMultiPassJob(null)
+    persistMultiPass(null)
     handleStateUpdate(s)
   }
 
@@ -470,6 +577,7 @@ export default function App() {
     setRenderedCommands(nextLayer.commands)
     setActivePenSpec(nextLayer.pen)
     setActivePenWidthMm(nextLayer.pen.tipWidthMm)
+    persistMultiPass(updated, null)
     setBackendState(s)
     setUiPhase('UploadProgress')
   }
@@ -493,6 +601,7 @@ export default function App() {
     setActivePreviewDataUrl(null)
     setLoadedJobName(null)
     setMultiPassJob(null)
+    persistMultiPass(null)
   }
 
   // Loads an offline .mural.zip job right from the landing page: presets wall distance & paper,
@@ -533,8 +642,10 @@ export default function App() {
       setActivePenSpec(mp.layers[0].pen)
       setActivePenWidthMm(mp.layers[0].pen.tipWidthMm)
       setRenderedCommands(mp.layers[0].commands)
+      persistMultiPass(mp, null, manifest.topDistance)
     } else {
       setMultiPassJob(null)
+      persistMultiPass(null)
       setActivePenSpec(manifest.penSpec)
       setActivePenWidthMm(manifest.penWidthMm)
       setRenderedCommands(commands)
@@ -751,8 +862,10 @@ export default function App() {
       setActivePenSpec(mp.layers[0].pen)
       setActivePenWidthMm(mp.layers[0].pen.tipWidthMm)
       setRenderedCommands(mp.layers[0].commands)
+      persistMultiPass(mp, null)
     } else {
       setMultiPassJob(null)
+      persistMultiPass(null)
       setActivePenWidthMm(library.penWidthMm ?? library.penSpec?.tipWidthMm ?? null)
       setActivePenSpec(library.penSpec ?? null)
       setRenderedCommands(translate(commands))
@@ -914,6 +1027,9 @@ export default function App() {
       currentScreen = (
         <DrawingSelectScreen
           paper={paper}
+          resumableJob={resumableMultiPassJob}
+          onResumeJob={handleResumeMultiPassJob}
+          onDismissResumableJob={handleDismissResumableJob}
           onOpenPaper={() => setUiPhase('PaperValidate')}
           onNewSvg={handleSelectSvg}
           onNewImage={handleSelectRaster}
@@ -1028,6 +1144,7 @@ export default function App() {
             stateVersion.current++
             const next = { id: drawingId, commands: renderedLines, speed }
             if (drawingId !== null && renderedLines) void saveDrawing(drawingId, renderedLines, speed)
+            if (multiPassJob) persistMultiPass(multiPassJob, drawingId)
             followedDrawingRef.current = next
             setFollowedDrawing(next)
             setDrawingScreenKey((k) => k + 1)

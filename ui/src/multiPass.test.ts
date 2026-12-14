@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  buildStitchedMultiPassSimulation,
+  commandsToSvgPath,
   createMultiPassJob,
   currentPassLayer,
   isJobComplete,
@@ -7,6 +9,7 @@ import {
   markPassSkipped,
   multiPassLayersFromRenderLayers,
   nextRemainingPassIndex,
+  oledSwapPromptLines,
   selectPassIndex,
 } from './multiPass'
 import type { RenderLayer } from './types'
@@ -92,5 +95,90 @@ describe('multiPass orchestration helpers', () => {
       expect(layer.commands.endsWith('# shifted')).toBe(true)
       expect(layer.commandBytes).toBe(new TextEncoder().encode(layer.commands).byteLength)
     }
+  })
+
+  it('stitches multi-pass commands with home returns and 1-to-1 pass segment event ranges', () => {
+    const layers = multiPassLayersFromRenderLayers(sampleRenderLayers())
+    const stitched = buildStitchedMultiPassSimulation(layers, 450, 0, 120)
+
+    expect(stitched.commands[0]).toBe('d370.0')
+    expect(stitched.commands[1]).toBe('h150.0')
+    expect(stitched.passSegments).toHaveLength(3)
+    // Pass 0 has 5 body commands + 2 home-return commands (p0, 450.0 0.0)
+    expect(stitched.passSegments[0]).toMatchObject({
+      startEvent: 0,
+      endEvent: 7,
+      color: '#f5c400',
+      widthMm: 0.4,
+    })
+    expect(stitched.passSegments[1]).toMatchObject({
+      startEvent: 7,
+      endEvent: 14,
+      color: '#d81b60',
+      widthMm: 0.4,
+    })
+    // Last pass does not append an extra home return
+    expect(stitched.passSegments[2]).toMatchObject({
+      startEvent: 14,
+      endEvent: 19,
+      color: '#181818',
+      widthMm: 0.3,
+    })
+    expect(stitched.commands.length - 2).toBe(19)
+    expect(stitched.commands[2 + 5]).toBe('p0')
+    expect(stitched.commands[2 + 6]).toBe('450.0 0.0')
+  })
+
+  it('converts straight and cubic Bezier commands into an SVG path and tracks maxY', () => {
+    const res = commandsToSvgPath([
+      'd100.0',
+      'h200',
+      'p0',
+      '10 20',
+      'p1',
+      '30 40',
+      'c 35 50 45 80 50 60',
+      'p0',
+      '100 180',
+      'p1',
+      '120 140',
+      'p0',
+    ])
+    expect(res.d).toBe('M10 20L30 40C35 50 45 80 50 60M100 180L120 140')
+    expect(res.maxY).toBe(180)
+  })
+
+  it('formats 21-char ASCII OLED prompts for load and swap passes without clipping tip size', () => {
+    const layers = multiPassLayersFromRenderLayers(sampleRenderLayers())
+    const job = createMultiPassJob('Test', layers)
+
+    // First pass load
+    const [load1, load2] = oledSwapPromptLines(job, 0)
+    expect(load1).toBe('LOAD PEN 1/3')
+    expect(load2).toBe('Yellow 04 0.4mm')
+    expect(load1.length).toBeLessThanOrEqual(21)
+    expect(load2.length).toBeLessThanOrEqual(21)
+
+    // Subsequent pass swap
+    const [swap1, swap2] = oledSwapPromptLines(job, 1)
+    expect(swap1).toBe('SWAP PEN 2/3')
+    expect(swap2).toBe('Magenta 04 0.4mm')
+
+    // Very long unicode pen name still fits 21 chars and preserves tip width
+    const longJob = createMultiPassJob('Long', [
+      {
+        ...layers[0],
+        pen: {
+          ...layers[0].pen,
+          name: 'Ultramarine · Extra Fine Brush',
+          tipWidthMm: 0.8,
+        },
+      },
+    ])
+    const [l1, l2] = oledSwapPromptLines(longJob, 0, { swap: true })
+    expect(l1).toBe('SWAP PEN 1/1')
+    expect(l2.length).toBeLessThanOrEqual(21)
+    expect(l2.endsWith(' 0.8mm')).toBe(true)
+    expect(/^[\x20-\x7e]+$/.test(l2)).toBe(true)
   })
 })

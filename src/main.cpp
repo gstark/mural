@@ -422,6 +422,25 @@ void setup()
     server.on("/goBack", HTTP_POST, [](AsyncWebServerRequest *request)
               { logRequest(request); phaseManager->goBack(request); });
 
+    server.on("/displayPrompt", HTTP_POST, [](AsyncWebServerRequest *request) {
+        if (request->hasParam("clear", true) && request->getParam("clear", true)->value() == "1") {
+            showReadyScreen();
+            request->send(200, "text/plain", "OK");
+            return;
+        }
+        String line1 = request->hasParam("line1", true) ? request->getParam("line1", true)->value() : "";
+        String line2 = request->hasParam("line2", true) ? request->getParam("line2", true)->value() : "";
+        bool blink = !request->hasParam("blink", true) || request->getParam("blink", true)->value() != "0";
+        if (line1.isEmpty() && line2.isEmpty()) {
+            showReadyScreen();
+            request->send(200, "text/plain", "OK");
+            return;
+        }
+        dlog("HTTP /displayPrompt line1=%s line2=%s blink=%d", line1.c_str(), line2.c_str(), blink ? 1 : 0);
+        display->showPrompt(line1, line2, blink);
+        request->send(200, "text/plain", "OK");
+    });
+
     server.on("/getState", HTTP_GET, [](AsyncWebServerRequest *request)
               { handleGetState(request); });
 

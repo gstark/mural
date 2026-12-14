@@ -5,15 +5,25 @@
 // The key is the drawing ID from the board. The board starts its IDs at a random value at each
 // boot, so an old record does not match a new drawing.
 
+import type { MultiPassJob } from './multiPass'
+
 const DB_NAME = 'mural'
 const STORE = 'drawing'
 const KEY = 'last'
+const MULTI_PASS_KEY = 'multiPass'
 
 interface SavedDrawing {
   id: number
   /** The command lines, joined with '\n'. */
   commands: string
   speed: number
+}
+
+export interface SavedMultiPassRecord {
+  job: MultiPassJob
+  topDistance: number | null
+  activeDrawingId: number | null
+  savedAt: string
 }
 
 function open(): Promise<IDBDatabase> {
@@ -58,5 +68,36 @@ export async function loadDrawing(id: number): Promise<{ commands: string[]; spe
     return { commands: record.commands.split('\n'), speed: record.speed }
   } catch {
     return null
+  }
+}
+
+/** Saves the active multi-pass job so a browser reload or sleep between passes never loses progress. */
+export async function saveMultiPassJob(record: SavedMultiPassRecord): Promise<void> {
+  try {
+    await run('readwrite', (store) => store.put(record, MULTI_PASS_KEY))
+  } catch {
+    // Ignore storage failures (private browsing / quota)
+  }
+}
+
+/** Loads the last saved multi-pass job, if any. */
+export async function loadMultiPassJob(): Promise<SavedMultiPassRecord | null> {
+  try {
+    const record = (await run('readonly', (store) => store.get(MULTI_PASS_KEY))) as SavedMultiPassRecord | undefined
+    if (!record || !record.job || !Array.isArray(record.job.layers) || record.job.layers.length < 2) {
+      return null
+    }
+    return record
+  } catch {
+    return null
+  }
+}
+
+/** Clears the persisted multi-pass job once completed, cancelled, or replaced. */
+export async function clearMultiPassJob(): Promise<void> {
+  try {
+    await run('readwrite', (store) => store.delete(MULTI_PASS_KEY))
+  } catch {
+    // Ignore storage failures
   }
 }

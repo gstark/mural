@@ -1,12 +1,22 @@
-import { useState } from 'react'
-import { doneWithPhase, savePen, penTo, raiseBot, lowerBot, botToCorner, botToHome } from '../api'
+import { useEffect, useState } from 'react'
+import {
+  doneWithPhase,
+  savePen,
+  penTo,
+  raiseBot,
+  lowerBot,
+  botToCorner,
+  botToHome,
+  setDisplayPrompt,
+  clearDisplayPrompt,
+} from '../api'
 import type { BackendState, DrawingCorner, PenPosition } from '../types'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showAlert } from '../components/AlertModal'
 import { PusherPenDiagram, type PusherDiagramStage } from '../components/PusherPenDiagram'
 import { PassPenBanner } from '../components/PassPenBanner'
-import type { MultiPassJob } from '../multiPass'
+import { oledSwapPromptLines, type MultiPassJob } from '../multiPass'
 
 interface Props {
   homed?: boolean
@@ -97,6 +107,17 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
   }
 
   const isPassSwap = !modal && Boolean(multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0))
+
+  const oledPrompt = !modal && multiPassJob ? oledSwapPromptLines(multiPassJob, multiPassJob.activePassIndex, { swap: isPassSwap }) : null
+  const oledLine1 = oledPrompt?.[0] ?? null
+  const oledLine2 = oledPrompt?.[1] ?? ''
+  useEffect(() => {
+    if (!oledLine1) return
+    void setDisplayPrompt(oledLine1, oledLine2, true)
+    return () => {
+      void clearDisplayPrompt()
+    }
+  }, [oledLine1, oledLine2])
 
   return (
     <Card

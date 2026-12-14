@@ -15,6 +15,7 @@ import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 import { PassPenBanner } from '../components/PassPenBanner'
 import {
   LAYER_ROLE_LABELS,
+  buildStitchedMultiPassSimulation,
   currentPassLayer,
   passColorHex,
   passDisplayName,
@@ -169,10 +170,27 @@ export function BeginDrawingScreen({
     }
   }, [tracing])
 
+  const offlineExport = isMockMode() && !isRegistrationMarks
+  const activeLayer = currentPassLayer(multiPassJob)
+  const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activeLayer)
+
+  // Stitched full multi-pass commands + per-pass color/width segments for total job time
+  // and full multi-pass simulation on the offline export screen.
+  const stitchedMultiPass = useMemo(() => {
+    if (!isMultiPass || !multiPassJob) return null
+    const wallHomeX = state.homeX ?? (state.safeWidth ? state.safeWidth / 2 : 0)
+    const wallHomeY = state.homeY ?? 0
+    const fallbackH = paperLayout ? paperLayout.canvasTop + paperLayout.canvasHeight : 0
+    return buildStitchedMultiPassSimulation(multiPassJob.layers, wallHomeX, wallHomeY, fallbackH)
+  }, [isMultiPass, multiPassJob, state.homeX, state.homeY, state.safeWidth, paperLayout])
+
   // null after a reload: the page then has no commands to measure.
-  const drawingWork = useDrawingWork(commands, state)
+  const simCommands = offlineExport && stitchedMultiPass ? stitchedMultiPass.commands : commands
+  const drawingWork = useDrawingWork(simCommands, state)
+  const totalJobWork = useDrawingWork(!offlineExport && stitchedMultiPass ? stitchedMultiPass.commands : null, state)
   // The plan of all lines at this speed. A large drawing has 100000 lines and more.
   const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, speed) : null), [drawingWork, speed])
+  const totalJobSec = useMemo(() => (totalJobWork ? drawingSeconds(totalJobWork, speed) : null), [totalJobWork, speed])
   const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
 
   const controlsDisabled = busy || tracing
@@ -315,10 +333,7 @@ export function BeginDrawingScreen({
     location.reload()
   }
 
-  const offlineExport = isMockMode() && !isRegistrationMarks
   const unit = useMemo(loadSavedPaperUnit, [])
-  const activeLayer = currentPassLayer(multiPassJob)
-  const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activeLayer)
   const isLaterPass = Boolean(
     multiPassJob && (multiPassJob.completedIndices.length > 0 || multiPassJob.skippedIndices.length > 0),
   )
@@ -382,13 +397,20 @@ export function BeginDrawingScreen({
           commitOnRelease
         />
       </div>
-      {commands && topDistance && (
+      {simCommands && topDistance && (
         <p className="text-sm text-muted" role="status">
-          {isMultiPass && !offlineExport ? 'This pass drawing time: ' : 'Drawing time: '}
+          {isMultiPass && !offlineExport
+            ? 'This pass drawing time: '
+            : isMultiPass && offlineExport
+              ? `Total drawing time (${multiPassJob!.layers.length} passes): `
+              : 'Drawing time: '}
           {drawingSec !== null ? (
             <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
           ) : (
             'calculating…'
+          )}
+          {isMultiPass && !offlineExport && totalJobSec !== null && (
+            <span className="text-muted"> · all {multiPassJob!.layers.length} passes about {formatDuration(totalJobSec)}</span>
           )}
         </p>
       )}
@@ -563,9 +585,9 @@ export function BeginDrawingScreen({
           )}
         </>
       )}
-      {simulating && commands && topDistance && (
+      {simulating && simCommands && topDistance && (
         <DrawingSimulation
-          commands={commands}
+          commands={simCommands}
           topDistance={topDistance}
           pulleyDiameter={state.pulleyDiameter}
           pusherPen={state.pusherPen}
@@ -573,6 +595,7 @@ export function BeginDrawingScreen({
           speed={speed}
           penWidthMm={penWidthMm ?? loadSavedPenWidth()}
           inkColor={activeLayer?.pen.color ?? penSpec?.color}
+          passSegments={offlineExport && stitchedMultiPass ? stitchedMultiPass.passSegments : null}
           paperLayout={paperLayout}
           onClose={() => setSimulating(false)}
         />

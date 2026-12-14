@@ -16,6 +16,7 @@ class Display {
         char lines[2][TEXT_LEN] = {};  // text screens: 1 or 2 lines. Drawing screen: the command.
         int lineCount = 0;
         bool withLastCommand = false;  // add a line with the last command from the web UI
+        bool blink = false;            // alternate normal and inverse video at 1 Hz
     };
     Adafruit_SSD1306 *display;
     TaskHandle_t task;
@@ -37,6 +38,9 @@ class Display {
     void showCalibration(double x, double y);
     // A progress bar and the command that Mural does now. The command text can have one '\n'.
     void showDrawing(int progress, const char *command);
+    // Custom 1- or 2-line prompt from the web UI (e.g. pen swap). When blink is true, alternates
+    // normal and inverse video at 1 Hz until replaced by another screen.
+    void showPrompt(const String &line1, const String &line2, bool blink = false);
     void showNoCard();
     void showFormatCountdown(int secondsLeft);
     void showFormatting();
