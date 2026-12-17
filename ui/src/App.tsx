@@ -12,7 +12,6 @@ import {
   goBack,
   startHoming,
   setTopDistance,
-  enterLocalExportPhase,
 } from './api'
 import { showAlert, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
@@ -60,9 +59,12 @@ import { UploadProgressScreen } from './screens/UploadProgressScreen'
 import { BeginDrawingScreen } from './screens/BeginDrawingScreen'
 import { DrawingBeganScreen } from './screens/DrawingBeganScreen'
 import { DebugPanel } from './components/DebugPanel'
+import { VirtualBotPanel } from './components/VirtualBotPanel'
 import { HomingModal } from './components/HomingModal'
 import { Sheet } from './components/Sheet'
 import { ConnectionBadge, ConnectionLostOverlay } from './components/ConnectionStatus'
+import { useWallColor } from './hooks/useWallColor'
+import { virtualBot } from './simulation/virtualBot'
 import {
   getConnectionStatus,
   setDemoMode,
@@ -128,6 +130,8 @@ export default function App() {
   const [surfaceInitialPhase, setSurfaceInitialPhase] = useState<'choose' | 'paper'>('choose')
   // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
   const [paper, setPaper] = useState<PaperConfig | null>(null)
+  // Live draft paper on Step 1 (DrawingSurface) so the virtual bot displays paper & draw borders while editing.
+  const [draftPaper, setDraftPaper] = useState<PaperConfig | null>(null)
   // Tracks the last topDistance whose saved paper we already applied, so the hydration effect
   // does not clobber a freshly chosen surface/paper.
   const hydratedDistanceRef = useRef<number | null>(null)
@@ -420,7 +424,7 @@ export default function App() {
 
   function activateLocalMode() {
     stateVersion.current++
-    const mock = createLocalMockState({ phase: 'SetTopDistance', topDistance: -1, homed: false, commandsReady: false })
+    const mock = createLocalMockState({ phase: 'SetTopDistance', homed: true, commandsReady: false })
     enableMockMode(mock)
     setDemoMode()
     setBackendState(mock)
@@ -870,11 +874,7 @@ export default function App() {
       setActivePenSpec(library.penSpec ?? null)
       setRenderedCommands(translate(commands))
     }
-    if (isMockMode()) {
-      handleStateUpdate(enterLocalExportPhase())
-    } else {
-      setUiPhase('UploadProgress')
-    }
+    setUiPhase('UploadProgress')
   }
 
   function handlePrintRegistrationMarks(layout: PaperLayout) {
@@ -972,15 +972,18 @@ export default function App() {
           key={surfaceInitialPhase}
           paper={paper}
           initialPhase={surfaceInitialPhase}
+          onDraftPaperChange={setDraftPaper}
           onChooseWall={() => {
             setSurfaceMode('wall')
             setPaper(null)
+            setDraftPaper(null)
             setDraftDistance(null)
             setUiPhase('SetTopDistance')
           }}
           onChoosePaper={(chosenPaper) => {
             setSurfaceMode('paper')
             setPaper(chosenPaper)
+            setDraftPaper(null)
             setDraftDistance(null)
             setUiPhase('SetTopDistance')
           }}
@@ -1197,6 +1200,35 @@ export default function App() {
   const boardDistance =
     backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
   const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
+  const virtualTopDistance =
+    draftDistance !== null && draftDistance > 100
+      ? draftDistance
+      : boardDistance ?? 1667
+  const virtualWallColor = useWallColor(virtualTopDistance)
+
+  // Keep the virtual bot's hanging pin spacing synced while previewing distances on Step 2.
+  useEffect(() => {
+    if (!isMockMode() || step !== 'distance') return
+    if (draftDistance !== null && draftDistance > 100) {
+      virtualBot.setGeometry(draftDistance, backendState?.pulleyDiameter, true)
+    }
+  }, [step, draftDistance, backendState?.pulleyDiameter])
+
+  // Keep the virtual bot's active ink color & width synced with the active pen or pass.
+  useEffect(() => {
+    if (!isMockMode()) return
+    virtualBot.setPenAppearance(activePenSpec?.color, activePenWidthMm ?? activePenSpec?.tipWidthMm)
+  }, [activePenSpec, activePenWidthMm])
+
+  const virtualPaperLayout = useMemo(() => {
+    const activePaper = step === 'surface' ? (draftPaper ?? paper) : paper
+    if (step !== 'surface' && paperLayout) return paperLayout
+    if (!activePaper) return null
+    const safeX = backendState?.safeXFraction ?? 0.2
+    const safeY = backendState?.safeYFraction ?? 0.25
+    const safeW = virtualTopDistance * (1 - 2 * safeX)
+    return computePaperLayout(activePaper, virtualTopDistance, safeW, safeX, safeY)
+  }, [step, draftPaper, paperLayout, paper, virtualTopDistance, backendState?.safeXFraction, backendState?.safeYFraction])
 
   return (
     <div className="min-h-dvh bg-wall">
@@ -1251,7 +1283,8 @@ export default function App() {
             )
           }
         />
-        {!connectionLost && <ConnectionBadge status={connection} />}
+        {!connectionLost && !isMockMode() && <ConnectionBadge status={connection} />}
+        {isMockMode() && <VirtualBotPanel paperLayout={virtualPaperLayout} wallColor={virtualWallColor} />}
       </div>
       {backendState?.homingReturn && <HomingModal state={backendState} onState={handleModalState} />}
       {penOpen && backendState && (

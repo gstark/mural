@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { getDebug, isMockMode } from '../api'
+import { getDebug } from '../api'
 import {
   addDebugEntry,
   clearDebugEntries,
@@ -28,7 +28,6 @@ export function DebugPanel({ actions }: { actions?: ReactNode }) {
     if (!open) return
     let cancelled = false
     async function poll() {
-      if (isMockMode()) return
       try {
         const d = await getDebug(lastSeq.current)
         if (cancelled) return

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { UndoControls } from '../components/UndoControls'
 import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState, isMockMode } from '../api'
 import type { BackendState } from '../types'
-import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSize, loadSavedPaperUnit, type PaperLayout } from '../paper'
+import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSummary, loadSavedPaperUnit, type PaperLayout } from '../paper'
 import { createJobArchive } from '../jobArchive'
 import { Card } from '../components/Card'
 import { showErrorAlert } from '../components/AlertModal'
@@ -170,12 +170,12 @@ export function BeginDrawingScreen({
     }
   }, [tracing])
 
-  const offlineExport = isMockMode() && !isRegistrationMarks
+  const showOfflineExport = isMockMode() && !isRegistrationMarks
   const activeLayer = currentPassLayer(multiPassJob)
   const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activeLayer)
 
   // Stitched full multi-pass commands + per-pass color/width segments for total job time
-  // and full multi-pass simulation on the offline export screen.
+  // and full multi-pass simulation.
   const stitchedMultiPass = useMemo(() => {
     if (!isMultiPass || !multiPassJob) return null
     const wallHomeX = state.homeX ?? (state.safeWidth ? state.safeWidth / 2 : 0)
@@ -185,9 +185,9 @@ export function BeginDrawingScreen({
   }, [isMultiPass, multiPassJob, state.homeX, state.homeY, state.safeWidth, paperLayout])
 
   // null after a reload: the page then has no commands to measure.
-  const simCommands = offlineExport && stitchedMultiPass ? stitchedMultiPass.commands : commands
+  const simCommands = commands
   const drawingWork = useDrawingWork(simCommands, state)
-  const totalJobWork = useDrawingWork(!offlineExport && stitchedMultiPass ? stitchedMultiPass.commands : null, state)
+  const totalJobWork = useDrawingWork(stitchedMultiPass ? stitchedMultiPass.commands : null, state)
   // The plan of all lines at this speed. A large drawing has 100000 lines and more.
   const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, speed) : null), [drawingWork, speed])
   const totalJobSec = useMemo(() => (totalJobWork ? drawingSeconds(totalJobWork, speed) : null), [totalJobWork, speed])
@@ -349,29 +349,23 @@ export function BeginDrawingScreen({
   return (
     <Card
       title={
-        offlineExport
-          ? isMultiPass
-            ? `Export ${multiPassJob!.layers.length}-pass offline job`
-            : 'Export offline job'
-          : isRegistrationMarks
-            ? 'Ready to print registration marks'
-            : isMultiPass && activeLayer
-              ? `Ready for Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length}`
-              : 'Ready to draw'
+        isRegistrationMarks
+          ? 'Ready to print registration marks'
+          : isMultiPass && activeLayer
+            ? `Ready for Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length}`
+            : 'Ready to draw'
       }
       subtitle={
-        offlineExport
-          ? isMultiPass
-            ? 'Download a .zip archive containing all pen passes, wall setup, and preview, then load it on Mural to swap pens between passes.'
-            : 'Download a .zip archive with your wall setup, paper layout, and drawing instructions, then load it on Mural.'
-          : isRegistrationMarks
-            ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
-            : isMultiPass && activeLayer
-              ? `Pass ${activeLayer.passIndex + 1} (${passDisplayName(activeLayer)}) is uploaded and verified. Mural will return home after this pass for the next pen swap.`
+        isRegistrationMarks
+          ? 'Draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.'
+          : isMultiPass && activeLayer
+            ? `Pass ${activeLayer.passIndex + 1} (${passDisplayName(activeLayer)}) is uploaded and verified. Mural will return home after this pass for the next pen swap.`
+            : isMockMode()
+              ? 'Ready to run on the Virtual Bot below, or export an offline .zip job archive for the physical Mural.'
               : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
       }
     >
-      {!offlineExport && isMultiPass && multiPassJob && activeLayer && (
+      {isMultiPass && multiPassJob && activeLayer && (
         <PassPenBanner
           job={multiPassJob}
           heading={`Loaded for Pass ${activeLayer.passIndex + 1} of ${multiPassJob.layers.length}`}
@@ -399,17 +393,13 @@ export function BeginDrawingScreen({
       </div>
       {simCommands && topDistance && (
         <p className="text-sm text-muted" role="status">
-          {isMultiPass && !offlineExport
-            ? 'This pass drawing time: '
-            : isMultiPass && offlineExport
-              ? `Total drawing time (${multiPassJob!.layers.length} passes): `
-              : 'Drawing time: '}
+          {isMultiPass ? 'This pass drawing time: ' : 'Drawing time: '}
           {drawingSec !== null ? (
             <span className="text-ink font-medium">about {formatDuration(drawingSec)}</span>
           ) : (
             'calculating…'
           )}
-          {isMultiPass && !offlineExport && totalJobSec !== null && (
+          {isMultiPass && totalJobSec !== null && (
             <span className="text-muted"> · all {multiPassJob!.layers.length} passes about {formatDuration(totalJobSec)}</span>
           )}
         </p>
@@ -450,144 +440,141 @@ export function BeginDrawingScreen({
           <span>Saving the drawing to the library…</span>
         </div>
       )}
-      {isMockMode() ? (
-        <>
-          {topDistance && (
-            <div className="rounded-control border border-line bg-well/50 p-3.5 space-y-2 text-sm">
-              <p className="font-medium text-ink">Included in archive</p>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
-                <dt className="text-muted">Pin distance</dt>
-                <dd className="text-ink tabular-nums">{formatDual(topDistance, unit)}</dd>
-                <dt className="text-muted">Surface</dt>
-                <dd className="text-ink">
-                  {paperLayout
-                    ? `Paper · ${formatPaperSize(paperLayout.paper, unit)} (${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
-                    : 'Full wall'}
-                </dd>
-                {isMultiPass && multiPassJob ? (
-                  <>
-                    <dt className="text-muted">Pen passes</dt>
-                    <dd className="text-ink space-y-1">
-                      <span className="font-medium">{multiPassJob.layers.length} ordered passes ({Math.max(1, Math.round(totalMultiPassBytes / 1024))} KB total)</span>
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
-                        {multiPassJob.layers.map((layer) => (
-                          <span
-                            key={layer.id}
-                            className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
-                          >
-                            <span
-                              className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
-                              style={{ backgroundColor: passColorHex(layer) }}
-                            />
-                            <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
-                            <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
-                          </span>
-                        ))}
-                      </div>
-                    </dd>
-                  </>
-                ) : (
-                  <>
-                    {(penSpec || penWidthMm) && (
-                      <>
-                        <dt className="text-muted">Pen</dt>
-                        <dd className="text-ink">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</dd>
-                      </>
-                    )}
-                    {commands && (
-                      <>
-                        <dt className="text-muted">Instructions</dt>
-                        <dd className="text-ink tabular-nums">
-                          {commands.length.toLocaleString('en-US')} lines ({Math.max(1, Math.round(commandBytes / 1024))} KB)
-                        </dd>
-                      </>
-                    )}
-                  </>
-                )}
-              </dl>
-            </div>
-          )}
-          <label className="block space-y-1.5">
-            <span className="text-sm text-muted">Job name</span>
-            <input
-              value={archiveName}
-              onChange={(e) => setArchiveName(e.target.value)}
-              placeholder="Mural drawing"
-              className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 placeholder:text-muted"
-            />
-          </label>
-          {commands && commands.length > 0 && topDistance && (
-            <Button onClick={handleDownloadArchive} disabled={controlsDisabled || exporting}>
-              {exporting
-                ? 'Building archive…'
-                : isMultiPass
-                  ? `Download ${multiPassJob!.layers.length}-pass archive (.zip)`
-                  : 'Download job archive (.zip)'}
-            </Button>
-          )}
-          {exportedFile && (
-            <p className="text-sm text-ok text-center" role="status">
-              Saved <span className="font-mono">{exportedFile}</span>. Load it on Mural&apos;s landing page to draw.
-            </p>
-          )}
-          {commands && topDistance && (
-            <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
-              Preview drawing path
-            </Button>
-          )}
-          {commands && commands.length > 0 && (
-            <Button variant="quiet" onClick={handleDownloadCommands} disabled={controlsDisabled}>
-              Download commands only (.txt)
-            </Button>
-          )}
-        </>
-      ) : (
-        <>
-          <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
-            {busy
-              ? 'Starting…'
-              : librarySaving
-                ? 'Saving to the library…'
-                : isRegistrationMarks
-                  ? 'Start printing registration marks'
-                  : isMultiPass && activeLayer
-                    ? `Start Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length} (${passDisplayName(activeLayer)})`
-                    : 'Start drawing'}
+      <Button onClick={handleBegin} disabled={controlsDisabled || librarySaving}>
+        {busy
+          ? 'Starting…'
+          : librarySaving
+            ? 'Saving to the library…'
+            : isRegistrationMarks
+              ? 'Start printing registration marks'
+              : isMultiPass && activeLayer
+                ? `Start Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length} (${passDisplayName(activeLayer)})`
+                : 'Start drawing'}
+      </Button>
+      {paperLayout && !isRegistrationMarks && !isLaterPass && (
+        <div className="space-y-1.5">
+          <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
+            {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
           </Button>
-          {paperLayout && !isRegistrationMarks && !isLaterPass && (
-            <div className="space-y-1.5">
-              <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
-                {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
+          <p className="text-xs text-muted">
+            Paper mode ({formatPaperSummary(paperLayout.paper, unit)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
+          </p>
+        </div>
+      )}
+      {paperLayout && !isRegistrationMarks ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Button variant="secondary" onClick={handleTracePaper} disabled={controlsDisabled}>
+            {tracing && traceMode === 'paper' ? 'Tracing paper…' : 'Trace paper (pen up)'}
+          </Button>
+          <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+            {tracing && traceMode === 'frame' ? 'Tracing drawing…' : 'Trace drawing (pen up)'}
+          </Button>
+        </div>
+      ) : (
+        <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+          {tracing && traceMode === 'frame' ? 'Tracing frame…' : 'Trace frame (pen up)'}
+        </Button>
+      )}
+      {commands && topDistance && (
+        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+          Preview drawing path
+        </Button>
+      )}
+      {showOfflineExport && (
+        <details className="rounded-control border border-line bg-well/40 p-3 space-y-3">
+          <summary className="cursor-pointer text-sm font-medium text-ink select-none">
+            Export offline job (.zip / .txt)
+          </summary>
+          <div className="space-y-3 pt-2">
+            {topDistance && (
+              <div className="rounded-control border border-line bg-well/50 p-3 space-y-2 text-sm">
+                <p className="font-medium text-ink">Included in archive</p>
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
+                  <dt className="text-muted">Pin distance</dt>
+                  <dd className="text-ink tabular-nums">{formatDual(topDistance, unit)}</dd>
+                  <dt className="text-muted">Surface</dt>
+                  <dd className="text-ink">
+                    {paperLayout
+                      ? `Paper · ${formatPaperSummary(paperLayout.paper, unit)} (${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
+                      : 'Full wall'}
+                  </dd>
+                  {isMultiPass && multiPassJob ? (
+                    <>
+                      <dt className="text-muted">Pen passes</dt>
+                      <dd className="text-ink space-y-1">
+                        <span className="font-medium">{multiPassJob.layers.length} ordered passes ({Math.max(1, Math.round(totalMultiPassBytes / 1024))} KB total)</span>
+                        <div className="flex flex-wrap gap-1.5 pt-0.5">
+                          {multiPassJob.layers.map((layer) => (
+                            <span
+                              key={layer.id}
+                              className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
+                            >
+                              <span
+                                className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
+                                style={{ backgroundColor: passColorHex(layer) }}
+                              />
+                              <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
+                              <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
+                            </span>
+                          ))}
+                        </div>
+                      </dd>
+                    </>
+                  ) : (
+                    <>
+                      {(penSpec || penWidthMm) && (
+                        <>
+                          <dt className="text-muted">Pen</dt>
+                          <dd className="text-ink">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</dd>
+                        </>
+                      )}
+                      {commands && (
+                        <>
+                          <dt className="text-muted">Instructions</dt>
+                          <dd className="text-ink tabular-nums">
+                            {commands.length.toLocaleString('en-US')} lines ({Math.max(1, Math.round(commandBytes / 1024))} KB)
+                          </dd>
+                        </>
+                      )}
+                    </>
+                  )}
+                </dl>
+              </div>
+            )}
+            <label className="block space-y-1.5">
+              <span className="text-sm text-muted">Job name</span>
+              <input
+                value={archiveName}
+                onChange={(e) => setArchiveName(e.target.value)}
+                placeholder="Mural drawing"
+                className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 placeholder:text-muted"
+              />
+            </label>
+            {commands && commands.length > 0 && topDistance && (
+              <Button variant="secondary" onClick={handleDownloadArchive} disabled={controlsDisabled || exporting}>
+                {exporting
+                  ? 'Building archive…'
+                  : isMultiPass
+                    ? `Download ${multiPassJob!.layers.length}-pass archive (.zip)`
+                    : 'Download job archive (.zip)'}
               </Button>
-              <p className="text-xs text-muted">
-                Paper mode ({formatPaperSize(paperLayout.paper)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
+            )}
+            {exportedFile && (
+              <p className="text-sm text-ok text-center" role="status">
+                Saved <span className="font-mono">{exportedFile}</span>. Load it on Mural&apos;s landing page to draw.
               </p>
-            </div>
-          )}
-          {paperLayout && !isRegistrationMarks ? (
-            <div className="grid grid-cols-2 gap-2">
-              <Button variant="secondary" onClick={handleTracePaper} disabled={controlsDisabled}>
-                {tracing && traceMode === 'paper' ? 'Tracing paper…' : 'Trace paper (pen up)'}
+            )}
+            {commands && commands.length > 0 && (
+              <Button variant="quiet" onClick={handleDownloadCommands} disabled={controlsDisabled}>
+                Download commands only (.txt)
               </Button>
-              <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-                {tracing && traceMode === 'frame' ? 'Tracing drawing…' : 'Trace drawing (pen up)'}
-              </Button>
-            </div>
-          ) : (
-            <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-              {tracing && traceMode === 'frame' ? 'Tracing frame…' : 'Trace frame (pen up)'}
-            </Button>
-          )}
-          {commands && topDistance && (
-            <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
-              Preview drawing path
-            </Button>
-          )}
-        </>
+            )}
+          </div>
+        </details>
       )}
       {simulating && simCommands && topDistance && (
         <DrawingSimulation
-          commands={simCommands}
+          commands={stitchedMultiPass ? stitchedMultiPass.commands : simCommands}
           topDistance={topDistance}
           pulleyDiameter={state.pulleyDiameter}
           pusherPen={state.pusherPen}
@@ -595,7 +582,7 @@ export function BeginDrawingScreen({
           speed={speed}
           penWidthMm={penWidthMm ?? loadSavedPenWidth()}
           inkColor={activeLayer?.pen.color ?? penSpec?.color}
-          passSegments={offlineExport && stitchedMultiPass ? stitchedMultiPass.passSegments : null}
+          passSegments={stitchedMultiPass ? stitchedMultiPass.passSegments : null}
           paperLayout={paperLayout}
           onClose={() => setSimulating(false)}
         />

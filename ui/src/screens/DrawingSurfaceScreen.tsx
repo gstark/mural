@@ -23,6 +23,7 @@ import { parseJobArchive, type LoadedMuralJob } from '../jobArchive'
 interface Props {
   paper: PaperConfig | null
   initialPhase?: 'choose' | 'paper'
+  onDraftPaperChange?: (paper: PaperConfig | null) => void
   onChooseWall: () => void
   onChoosePaper: (paper: PaperConfig) => void
   onImportJob: (job: LoadedMuralJob) => Promise<void>
@@ -87,6 +88,7 @@ function OrientationIcon({
 export function DrawingSurfaceScreen({
   paper,
   initialPhase = 'choose',
+  onDraftPaperChange,
   onChooseWall,
   onChoosePaper,
   onImportJob,
@@ -244,7 +246,10 @@ export function DrawingSurfaceScreen({
         <PaperSetupPanel
           paper={draftPaper}
           onChange={(next) => {
-            if (next) setDraftPaper(next)
+            if (next) {
+              setDraftPaper(next)
+              onDraftPaperChange?.(next)
+            }
           }}
           topDistance={null}
           hideModeToggle
@@ -285,7 +290,13 @@ export function DrawingSurfaceScreen({
             </div>
           </button>
         </div>
-        <Button variant="secondary" onClick={() => setPhase('choose')}>
+        <Button
+          variant="secondary"
+          onClick={() => {
+            onDraftPaperChange?.(null)
+            setPhase('choose')
+          }}
+        >
           Back
         </Button>
       </Card>
@@ -305,7 +316,10 @@ export function DrawingSurfaceScreen({
         </button>
         <button
           type="button"
-          onClick={() => setPhase('paper')}
+          onClick={() => {
+            onDraftPaperChange?.(draftPaper)
+            setPhase('paper')
+          }}
           className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
         >
           <p className="text-base font-semibold text-ink">Paper</p>

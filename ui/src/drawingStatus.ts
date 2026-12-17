@@ -10,6 +10,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { noteAlive } from './connection'
 import { getState, isMockMode } from './api'
 import type { DrawingEnd } from './types'
+import { virtualBot, type VirtualDrawingEvent } from './simulation/virtualBot'
 
 export interface DrawingStatus {
   /** Board-issued ID of the drawing. */
@@ -55,6 +56,7 @@ const QUIET_CHECK_MS = 5000
 
 let view: DrawingView = EMPTY
 let source: EventSource | null = null
+let virtualUnsub: (() => void) | null = null
 // Goes up at each open() and close(), so an answer for an older screen is dropped.
 let session = 0
 let lastEventAt = 0
@@ -75,9 +77,7 @@ function set(next: DrawingView) {
   for (const l of listeners) l()
 }
 
-function onStatus(event: MessageEvent<string>) {
-  noteAlive()
-  const data = JSON.parse(event.data) as DrawingStatus | ({ done: true } & DrawingEnd)
+function handleStatusData(data: VirtualDrawingEvent) {
   // A status that was on its way when /getState showed the end must not take the end away.
   if (view.end) return
   const drawingId = view.drawingId ?? data.id
@@ -101,13 +101,41 @@ function onStatus(event: MessageEvent<string>) {
   set({ drawingId, status: data, strokes, end: null })
 }
 
+function onStatus(event: MessageEvent<string>) {
+  noteAlive()
+  const data = JSON.parse(event.data) as VirtualDrawingEvent
+  handleStatusData(data)
+}
+
 function open(initialId: number | null) {
-  if (source || isMockMode()) return
+  if (source || virtualUnsub) return
   session++
   checkingEnded = false
   checkAgain = false
   // A new strokes list: onStatus adds to it in place.
   set({ drawingId: initialId, status: null, strokes: [], end: null })
+  if (isMockMode()) {
+    lastEventAt = Date.now()
+    virtualUnsub = virtualBot.subscribeDrawingEvents(handleStatusData)
+    // Emit an immediate snapshot if the virtual bot is already running or just finished.
+    const snap = virtualBot.getSnapshot()
+    if (snap.drawing && snap.drawingId !== null && (initialId === null || snap.drawingId === initialId)) {
+      handleStatusData({
+        id: snap.drawingId,
+        progress: snap.progress,
+        x: snap.x,
+        y: snap.y,
+        penDown: snap.penDown,
+        width: snap.geometry.width,
+        height: Math.max(snap.loadedHeight, 100),
+        paused: snap.paused,
+        returningHome: snap.returningHome,
+      })
+    } else if (!snap.drawing && snap.lastDrawing && (initialId === null || snap.lastDrawing.id === initialId)) {
+      handleStatusData({ done: true, ...snap.lastDrawing })
+    }
+    return
+  }
   // An EventSource connects again by itself after an error.
   source = new EventSource('/events')
   source.addEventListener('drawing', onStatus)
@@ -126,7 +154,7 @@ function onVisibility() {
 
 /** Shows the end of the drawing when the board no longer draws it. */
 export async function checkEnded() {
-  if (view.end || !source) return
+  if (view.end || (!source && !virtualUnsub)) return
   if (checkingEnded) {
     // A check is already in flight (for example before a 409): ask once more when it returns.
     checkAgain = true
@@ -179,6 +207,8 @@ function close() {
   checkAgain = false
   source?.close()
   source = null
+  virtualUnsub?.()
+  virtualUnsub = null
   clearInterval(quietTimer)
   document.removeEventListener('visibilitychange', onVisibility)
   set(EMPTY)
