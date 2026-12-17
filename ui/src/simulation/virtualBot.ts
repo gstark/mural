@@ -28,7 +28,8 @@ const DEFAULT_PEN_COLOR = '#181818'
 const DEFAULT_PEN_WIDTH_MM = 0.8
 const STATUS_INTERVAL_SEC = 0.25
 const PEN_ACTION_SEC = 0.25
-const MAX_STROKE_POINTS = 120_000
+const MAX_STROKE_POINTS = 400_000
+const MAX_SPEED_MULTIPLIER = 5000
 
 const PUSHER_ANGLES: Record<PenPosition, number> = {
   up: 5,
@@ -194,6 +195,7 @@ export class VirtualBot {
   private loadedHeight = 0
 
   private queue: QueueStep[] = []
+  private queueHead = 0
   private currentStep: QueueStep | null = null
   private speedMultiplier = 1
 
@@ -239,9 +241,29 @@ export class VirtualBot {
     }
   }
 
+  private hasQueuedSteps(): boolean {
+    return this.queueHead < this.queue.length
+  }
+
+  private clearQueue() {
+    this.queue = []
+    this.queueHead = 0
+  }
+
+  private dequeueStep(): QueueStep | null {
+    if (this.queueHead >= this.queue.length) return null
+    const next = this.queue[this.queueHead++]
+    if (this.queueHead >= this.queue.length) {
+      this.queue = []
+      this.queueHead = 0
+    }
+    return next
+  }
+
   getSnapshot = (): VirtualBotSnapshot => {
     if (!this.snapshotCache) {
-      const moving = this.currentStep !== null || this.queue.length > 0 || this.jogLeftSpeed !== 0 || this.jogRightSpeed !== 0
+      const moving =
+        this.currentStep !== null || this.hasQueuedSteps() || this.jogLeftSpeed !== 0 || this.jogRightSpeed !== 0
       const drawing = this.runCtx !== null
       const progress = this.runCtx
         ? this.runCtx.totalDistance > 0
@@ -350,7 +372,7 @@ export class VirtualBot {
   }
 
   setSpeedMultiplier(multiplier: number) {
-    const clamped = clamp(multiplier, 1, 120)
+    const clamped = clamp(multiplier, 1, MAX_SPEED_MULTIPLIER)
     if (clamped === this.speedMultiplier) return
     this.speedMultiplier = clamped
     this.emitSnapshot()
@@ -392,7 +414,7 @@ export class VirtualBot {
   }
 
   private stopAllMotion() {
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.tracing = false
     this.paused = false
@@ -407,7 +429,7 @@ export class VirtualBot {
   }
 
   private isBusyForNewCommand(): boolean {
-    return this.runCtx !== null || this.tracing || this.currentStep !== null || this.queue.length > 0
+    return this.runCtx !== null || this.tracing || this.currentStep !== null || this.hasQueuedSteps()
   }
 
   // -------------------------------------------------------------------------
@@ -483,7 +505,7 @@ export class VirtualBot {
     const ty = clamp(y, 0, 5000)
     // Cancel any previous simple point move so rapid corner taps feel crisp.
     if (!this.runCtx && !this.tracing) {
-      this.queue = []
+      this.clearQueue()
       this.currentStep = null
       this.jogLeftSpeed = 0
       this.jogRightSpeed = 0
@@ -646,7 +668,7 @@ export class VirtualBot {
     const home = this.getHomeCoordinates()
     this.tracing = true
     this.traceKind = 'tracing'
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.queue.push({ kind: 'pen', position: 'up', duration: PEN_ACTION_SEC, elapsed: 0 })
 
@@ -711,7 +733,7 @@ export class VirtualBot {
 
     this.tracing = true
     this.traceKind = 'marks'
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.queue.push({ kind: 'pen', position: 'up', duration: PEN_ACTION_SEC, elapsed: 0 })
 
@@ -739,7 +761,7 @@ export class VirtualBot {
 
   stopTrace() {
     if (!this.tracing) return
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.activeInkStroke = null
     const home = this.getHomeCoordinates()
@@ -763,7 +785,7 @@ export class VirtualBot {
     const travelSpeed = Math.max(drawSpeed, DEFAULT_MOVE_SPEED_STEPS)
     const lines = this.loadedCommandsText.split('\n')
 
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.paused = false
     this.returningHome = false
@@ -914,7 +936,7 @@ export class VirtualBot {
     this.paused = false
     this.returningHome = true
     this.activeInkStroke = null
-    this.queue = []
+    this.clearQueue()
     this.currentStep = null
     this.queue.push({ kind: 'pen', position: 'up', duration: PEN_ACTION_SEC, elapsed: 0, commandIndex: this.runCtx.commandIndex })
     const home = this.getHomeCoordinates()
@@ -936,7 +958,7 @@ export class VirtualBot {
       phase,
       freeHeap: 210_000,
       motion: {
-        moving: this.currentStep !== null || this.queue.length > 0 || this.jogLeftSpeed !== 0 || this.jogRightSpeed !== 0,
+        moving: this.currentStep !== null || this.hasQueuedSteps() || this.jogLeftSpeed !== 0 || this.jogRightSpeed !== 0,
         homed: this.homed,
         x: this.x,
         y: this.y,
@@ -980,7 +1002,7 @@ export class VirtualBot {
   private needsLoop(): boolean {
     if (this.jogLeftSpeed !== 0 || this.jogRightSpeed !== 0) return true
     if (this.paused) return false
-    return this.currentStep !== null || this.queue.length > 0
+    return this.currentStep !== null || this.hasQueuedSteps()
   }
 
   private appendInkPoint(x: number, y: number) {
@@ -1005,25 +1027,28 @@ export class VirtualBot {
     this.inkVersion++
   }
 
-  private updatePosition(nx: number, ny: number, recordInk: boolean, dtUsed: number) {
+  private advancePosition(nx: number, ny: number, recordInk: boolean) {
     if (recordInk) {
       this.appendInkPoint(nx, ny)
     } else {
       this.activeInkStroke = null
     }
-    const prevLeft = this.leftSteps
-    const prevRight = this.rightSteps
     this.x = nx
     this.y = ny
-    const solved = beltLengths(this.geometry, nx, ny, this.gamma)
+  }
+
+  private solveKinematicsAtCurrentPosition(dtElapsed: number) {
+    const prevLeft = this.leftSteps
+    const prevRight = this.rightSteps
+    const solved = beltLengths(this.geometry, this.x, this.y, this.gamma)
     this.gamma = solved.gamma
     this.leftSteps = solved.left
     this.rightSteps = solved.right
     this.leftLoad = solved.leftLoad
     this.rightLoad = solved.rightLoad
-    if (dtUsed > 1e-5) {
-      this.leftSpeed = (this.leftSteps - prevLeft) / dtUsed
-      this.rightSpeed = (this.rightSteps - prevRight) / dtUsed
+    if (dtElapsed > 1e-5) {
+      this.leftSpeed = (this.leftSteps - prevLeft) / dtElapsed
+      this.rightSpeed = (this.rightSteps - prevRight) / dtElapsed
     }
   }
 
@@ -1062,11 +1087,12 @@ export class VirtualBot {
 
     let remaining = dtRealSec * this.speedMultiplier
     let changed = false
-    let opsBudget = 2000
+    let positionMoved = false
+    let opsBudget = 25_000
 
     while (remaining > 1e-6 && opsBudget-- > 0) {
       if (!this.currentStep) {
-        this.currentStep = this.queue.shift() ?? null
+        this.currentStep = this.dequeueStep()
         if (!this.currentStep) break
         if (this.currentStep.kind === 'move' && this.currentStep.returningHome) {
           this.returningHome = true
@@ -1100,7 +1126,8 @@ export class VirtualBot {
         if (this.runCtx && !step.returningHome) {
           this.runCtx.doneDistance += step.distance * (frac - prevFrac)
         }
-        this.updatePosition(nx, ny, step.penDown, Math.max(advance, 1e-4))
+        this.advancePosition(nx, ny, step.penDown)
+        positionMoved = true
         if (frac >= 1) {
           if (this.runCtx && step.commandIndex !== undefined) {
             this.runCtx.commandIndex = step.commandIndex
@@ -1122,7 +1149,8 @@ export class VirtualBot {
           }
         }
         const pt = evalCubic(step.p0, step.c1, step.c2, step.p3, frac)
-        this.updatePosition(pt.x, pt.y, step.penDown, Math.max(advance, 1e-4))
+        this.advancePosition(pt.x, pt.y, step.penDown)
+        positionMoved = true
         if (frac >= 1) {
           if (this.runCtx && step.commandIndex !== undefined) {
             this.runCtx.commandIndex = step.commandIndex
@@ -1132,8 +1160,12 @@ export class VirtualBot {
       }
     }
 
+    if (positionMoved) {
+      this.solveKinematicsAtCurrentPosition(Math.max(dtRealSec * this.speedMultiplier, 1e-4))
+    }
+
     // Queue finished?
-    if (!this.currentStep && this.queue.length === 0) {
+    if (!this.currentStep && !this.hasQueuedSteps()) {
       this.leftSpeed = 0
       this.rightSpeed = 0
       this.activeInkStroke = null

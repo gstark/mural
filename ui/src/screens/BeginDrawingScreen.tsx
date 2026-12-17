@@ -9,7 +9,7 @@ import { showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
-import { formatDuration, useDrawingWork } from '../hooks/useDrawingTime'
+import { formatDuration, useDrawingWork, useMultiPassWork } from '../hooks/useDrawingTime'
 import { formatPenSpec, loadSavedPenWidth, type PenSpec } from '../penWidth'
 import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 import { PassPenBanner } from '../components/PassPenBanner'
@@ -186,11 +186,21 @@ export function BeginDrawingScreen({
 
   // null after a reload: the page then has no commands to measure.
   const simCommands = commands
-  const drawingWork = useDrawingWork(simCommands, state)
-  const totalJobWork = useDrawingWork(stitchedMultiPass ? stitchedMultiPass.commands : null, state)
+  const multiPassWorks = useMultiPassWork(isMultiPass && multiPassJob ? multiPassJob.layers : null, state)
+  const drawingWork = useDrawingWork(isMultiPass ? null : simCommands, state)
+  const passSeconds = useMemo(
+    () => (multiPassWorks ? multiPassWorks.map((w) => (w ? drawingSeconds(w, speed) : null)) : null),
+    [multiPassWorks, speed],
+  )
   // The plan of all lines at this speed. A large drawing has 100000 lines and more.
-  const drawingSec = useMemo(() => (drawingWork ? drawingSeconds(drawingWork, speed) : null), [drawingWork, speed])
-  const totalJobSec = useMemo(() => (totalJobWork ? drawingSeconds(totalJobWork, speed) : null), [totalJobWork, speed])
+  const drawingSec = useMemo(() => {
+    if (isMultiPass && activeLayer && passSeconds) return passSeconds[activeLayer.passIndex] ?? null
+    return drawingWork ? drawingSeconds(drawingWork, speed) : null
+  }, [isMultiPass, activeLayer, passSeconds, drawingWork, speed])
+  const totalJobSec = useMemo(() => {
+    if (!passSeconds || passSeconds.some((s) => s === null)) return null
+    return passSeconds.reduce<number>((sum, s) => sum + (s ?? 0), 0)
+  }, [passSeconds])
   const bounds = useMemo(() => (commands ? drawingBounds(commands) : null), [commands])
 
   const controlsDisabled = busy || tracing
@@ -369,6 +379,8 @@ export function BeginDrawingScreen({
         <PassPenBanner
           job={multiPassJob}
           heading={`Loaded for Pass ${activeLayer.passIndex + 1} of ${multiPassJob.layers.length}`}
+          passSeconds={passSeconds}
+          speedSteps={speed}
         />
       )}
       <div className="space-y-2">

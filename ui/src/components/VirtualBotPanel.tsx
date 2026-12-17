@@ -10,7 +10,11 @@ interface Props {
   wallColor?: string | null
 }
 
-const SPEED_OPTIONS = [1, 5, 20, 60] as const
+const SPEED_OPTIONS = [1, 5, 20, 60, 200, 500, 1000] as const
+
+function formatSimSpeed(speed: number): string {
+  return speed >= 1000 ? `${speed / 1000}k×` : `${speed}×`
+}
 
 const ACTIVITY_LABELS: Record<VirtualActivity, string> = {
   idle: 'Homed',
@@ -487,7 +491,7 @@ export function VirtualBotViewport({
                     snap.speedMultiplier === spd ? 'bg-marker text-white' : 'text-muted hover:text-ink'
                   }`}
                 >
-                  {spd}×
+                  {formatSimSpeed(spd)}
                 </button>
               ))}
             </div>

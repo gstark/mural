@@ -6,10 +6,11 @@ import { showErrorAlert } from '../components/AlertModal'
 import { ApiError, clearDisplayPrompt, isMockMode, pauseDrawing, resumeDrawing, setDisplayPrompt, stopDrawing } from '../api'
 import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
-import { formatDuration } from '../hooks/useDrawingTime'
+import { formatCompactDuration, formatDuration, useMultiPassWork } from '../hooks/useDrawingTime'
 import {
   buildTimeline,
   doneSvgPath,
+  drawingSeconds,
   plannedSvgPath,
   remainingSeconds,
   type Timeline,
@@ -156,6 +157,11 @@ export function DrawingBeganScreen({
 
   const activePass = currentPassLayer(multiPassJob)
   const isMultiPass = Boolean(multiPassJob && multiPassJob.layers.length > 1 && activePass)
+  const multiPassWorks = useMultiPassWork(isMultiPass && multiPassJob ? multiPassJob.layers : null, state)
+  const passSeconds = useMemo(
+    () => (multiPassWorks ? multiPassWorks.map((w) => (w ? drawingSeconds(w, speed) : null)) : null),
+    [multiPassWorks, speed],
+  )
 
   const completedUnderlays = useMemo(() => {
     if (!multiPassJob || multiPassJob.completedIndices.length === 0) return []
@@ -284,6 +290,11 @@ export function DrawingBeganScreen({
                   <div className="min-w-0 flex-1">
                     <span className="font-medium text-ink">{passDisplayName(layer)}</span>
                     <span className="ml-1.5 text-muted">{formatPenSpec(layer.pen)}</span>
+                    {passSeconds?.[idx] != null && (
+                      <span className="ml-1.5 text-muted tabular-nums">
+                        · ~{formatCompactDuration(passSeconds[idx]!)}
+                      </span>
+                    )}
                   </div>
                   <span
                     className={`text-[11px] font-medium shrink-0 ${
@@ -424,6 +435,8 @@ export function DrawingBeganScreen({
         <PassPenBanner
           job={multiPassJob}
           heading={`Pass ${activePass.passIndex + 1} of ${multiPassJob.layers.length}`}
+          passSeconds={passSeconds}
+          speedSteps={speed}
           compact
         />
       )}
