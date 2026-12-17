@@ -622,6 +622,8 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     URL.revokeObjectURL(url)
   }
 
+  const isMultiPenActive = Boolean(renderer.supportsMultiPen && penKit.multiPenEnabled)
+
   function handleAccept() {
     if (!result || !commandsText || exceedsStorage) return
     onAccept(commandsText, {
@@ -699,7 +701,6 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
   const stylePresets = PEN_STYLE_PRESETS[penSpec.style]
   const activeStyleMeta = PEN_STYLE_OPTIONS.find((o) => o.value === penSpec.style)
-  const isMultiPenActive = Boolean(renderer.supportsMultiPen && penKit.multiPenEnabled)
   const hasMultiLayers = Boolean(result?.layers && result.layers.length > 0)
 
   return (
