@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ProgressBar } from '../components/ProgressBar'
 import { showErrorAlert } from '../components/AlertModal'
-import { ApiError, clearDisplayPrompt, pauseDrawing, resumeDrawing, setDisplayPrompt, stopDrawing } from '../api'
+import { ApiError, clearDisplayPrompt, isMockMode, pauseDrawing, resumeDrawing, setDisplayPrompt, stopDrawing } from '../api'
 import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
 import { formatDuration } from '../hooks/useDrawingTime'
@@ -15,7 +15,10 @@ import {
   type Timeline,
 } from '../simulation/timeline'
 import type { BackendState } from '../types'
+import { loadSavedPaperUnit, type PaperLayout } from '../paper'
 import { PassPenBanner } from '../components/PassPenBanner'
+import { drawBadgeLabel, paperBadgeLabel, SvgPillBadge } from '../components/PaperSizeBadges'
+import { VirtualBotViewport } from '../components/VirtualBotPanel'
 import { formatPenSpec } from '../penWidth'
 import {
   LAYER_ROLE_LABELS,
@@ -38,6 +41,10 @@ interface Props {
   commands: string[] | null
   /** Speed [steps/s] selected when starting the drawing from this page. */
   speed: number
+  /** Active paper layout when in Paper mode (shows paper & drawing area borders). */
+  paperLayout?: PaperLayout | null
+  /** Active wall color for the embedded Virtual Bot viewport in dev mode. */
+  wallColor?: string | null
   /** Active multi-pass job when drawing one pass of a multi-pen drawing. */
   multiPassJob?: MultiPassJob | null
   /** Advance to another pass at home (uploads the chosen pass and opens the pen-swap step). */
@@ -57,6 +64,8 @@ export function DrawingBeganScreen({
   state,
   commands,
   speed,
+  paperLayout = null,
+  wallColor = null,
   multiPassJob = null,
   onAdvancePass,
   onContinue,
@@ -65,6 +74,7 @@ export function DrawingBeganScreen({
   const { status, end } = view
   const resync = useConnectionResync()
   const initialResync = useRef(resync)
+  const [devViewMode, setDevViewMode] = useState<'bot' | 'map'>('bot')
   // The request that waits for its answer. The status from the board then shows the result.
   const [sending, setSending] = useState(false)
   // One continue at a time: a second answer would clear the drawing that the first one opened.
@@ -206,6 +216,14 @@ export function DrawingBeganScreen({
 
       return (
         <Card title={title}>
+          {isMockMode() && (
+            <VirtualBotViewport
+              paperLayout={paperLayout}
+              wallColor={wallColor}
+              heightClass="h-[min(42dvh,360px)]"
+              showHeader
+            />
+          )}
           <p className="text-muted leading-relaxed max-w-[60ch]">
             {end.error && <>Mural could not make a move ({end.error}). </>}
             {end.atHome
@@ -351,6 +369,14 @@ export function DrawingBeganScreen({
 
     return (
       <Card title={endTitle(end)}>
+        {isMockMode() && (
+          <VirtualBotViewport
+            paperLayout={paperLayout}
+            wallColor={wallColor}
+            heightClass="h-[min(46dvh,400px)]"
+            showHeader
+          />
+        )}
         <p className="text-muted leading-relaxed max-w-[60ch]">
           {'restarted' in end ? (
             'Mural restarted during the drawing and lost its position. Home it again before the next drawing.'
@@ -403,14 +429,49 @@ export function DrawingBeganScreen({
       )}
       {status ? (
         <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
-          <div className="min-w-0 order-2 lg:order-1">
-            <DrawingMap
-              view={view}
-              timeline={timeline}
-              planned={planned}
-              activeColor={activePass ? passColorHex(activePass) : undefined}
-              completedUnderlays={completedUnderlays}
-            />
+          <div className="min-w-0 order-2 lg:order-1 space-y-2.5">
+            {isMockMode() && (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs text-muted">Live view</span>
+                <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
+                  <button
+                    type="button"
+                    onClick={() => setDevViewMode('bot')}
+                    className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                      devViewMode === 'bot' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    Virtual Bot
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDevViewMode('map')}
+                    className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                      devViewMode === 'map' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    }`}
+                  >
+                    Path map
+                  </button>
+                </div>
+              </div>
+            )}
+            {isMockMode() && devViewMode === 'bot' ? (
+              <VirtualBotViewport
+                paperLayout={paperLayout}
+                wallColor={wallColor}
+                heightClass="h-[min(56dvh,460px)]"
+                showHeader
+              />
+            ) : (
+              <DrawingMap
+                view={view}
+                timeline={timeline}
+                planned={planned}
+                paperLayout={paperLayout}
+                activeColor={activePass ? passColorHex(activePass) : undefined}
+                completedUnderlays={completedUnderlays}
+              />
+            )}
           </div>
           <div className="min-w-0 space-y-5 order-1 lg:order-2 lg:border-l lg:border-line lg:pl-7">
             <div className="flex items-baseline justify-between gap-4">
@@ -480,12 +541,14 @@ function DrawingMap({
   view,
   timeline,
   planned,
+  paperLayout = null,
   activeColor,
   completedUnderlays = [],
 }: {
   view: DrawingView
   timeline: Timeline | null
   planned: { d: string; maxY: number } | null
+  paperLayout?: PaperLayout | null
   activeColor?: string
   completedUnderlays?: Array<{ id: string; color: string; d: string; maxY: number }>
 }) {
@@ -494,18 +557,22 @@ function DrawingMap({
   const done =
     timeline && status.commandIndex !== undefined ? doneSvgPath(timeline, status.commandIndex, status) : null
   const usePaperCanvas = Boolean(activeColor || completedUnderlays.length > 0)
+  const unit = loadSavedPaperUnit()
   // The home position can be below a short drawing, so the pen must stay inside the picture.
   const height = Math.max(
     status.height,
     status.y,
+    paperLayout ? paperLayout.paperTop + paperLayout.paperHeight : 0,
     planned?.maxY ?? 0,
     ...completedUnderlays.map((u) => u.maxY),
     ...view.strokes.map(lowest),
   )
   const pad = status.width * 0.03
+  const padBottom = paperLayout ? Math.max(pad, status.width * 0.075) : pad
+  const badgeFs = Math.max(12, status.width * 0.025)
   return (
     <svg
-      viewBox={`${-pad} ${-pad} ${status.width + 2 * pad} ${height + 2 * pad}`}
+      viewBox={`${-pad} ${-pad} ${status.width + 2 * pad} ${height + pad + padBottom}`}
       className="w-full rounded-control border border-line bg-wall"
       role="img"
       aria-label={`Pen at ${Math.round(status.x)} mm from the left and ${Math.round(status.y)} mm from the top`}
@@ -517,6 +584,47 @@ function DrawingMap({
         strokeDasharray="6 4"
         vectorEffect="non-scaling-stroke"
       />
+      {paperLayout && (
+        <>
+          <rect
+            x={paperLayout.paperLeft}
+            y={paperLayout.paperTop}
+            width={paperLayout.paperWidth}
+            height={paperLayout.paperHeight}
+            className="fill-paper stroke-ink/75"
+            strokeWidth="1.5"
+            vectorEffect="non-scaling-stroke"
+          />
+          <rect
+            x={paperLayout.canvasLeft}
+            y={paperLayout.canvasTop}
+            width={paperLayout.canvasWidth}
+            height={paperLayout.canvasHeight}
+            className="fill-none stroke-marker"
+            strokeWidth="1.4"
+            strokeDasharray="6 4"
+            vectorEffect="non-scaling-stroke"
+          />
+          <SvgPillBadge
+            cx={paperLayout.canvasLeft + paperLayout.canvasWidth / 2}
+            cy={
+              paperLayout.canvasTop - paperLayout.paperTop >= badgeFs * 2.1
+                ? paperLayout.canvasTop - badgeFs * 1.15
+                : paperLayout.canvasTop + badgeFs * 1.15
+            }
+            text={drawBadgeLabel(paperLayout, unit)}
+            fontSize={badgeFs}
+            variant="draw"
+          />
+          <SvgPillBadge
+            cx={paperLayout.paperLeft + paperLayout.paperWidth / 2}
+            cy={paperLayout.paperTop + paperLayout.paperHeight + badgeFs * 1.35}
+            text={paperBadgeLabel(paperLayout, unit)}
+            fontSize={badgeFs}
+            variant="paper"
+          />
+        </>
+      )}
       {completedUnderlays.map((layer) => (
         <path
           key={layer.id}

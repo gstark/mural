@@ -741,7 +741,7 @@ export default function App() {
       try {
         const nextState = await selectLibraryCommands(meta)
         addDebugEntry('ui', `Used cached commands for "${meta.name}" (${meta.id})`)
-        setRenderedCommands(null)
+        setRenderedCommands(isMockMode() ? virtualBot.getLoadedCommands() || null : null)
         setLibraryRequest(null)
         startNew()
         if (meta.penSpec) {
@@ -951,6 +951,46 @@ export default function App() {
     await showErrorAlert(message)
   }
 
+  const step = stepOf(uiPhase)
+  const wideScreen =
+    uiPhase === 'DrawingPreview' ||
+    uiPhase === 'RasterSelect' ||
+    uiPhase === 'SvgSelect' ||
+    uiPhase === 'PaperValidate' ||
+    uiPhase === 'DrawingBegan'
+  const boardDistance =
+    backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
+  const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
+  const virtualTopDistance =
+    draftDistance !== null && draftDistance > 100
+      ? draftDistance
+      : boardDistance ?? 1667
+  const virtualWallColor = useWallColor(virtualTopDistance)
+
+  // Keep the virtual bot's hanging pin spacing synced while previewing distances on Step 2.
+  useEffect(() => {
+    if (!isMockMode() || step !== 'distance') return
+    if (draftDistance !== null && draftDistance > 100) {
+      virtualBot.setGeometry(draftDistance, backendState?.pulleyDiameter, true)
+    }
+  }, [step, draftDistance, backendState?.pulleyDiameter])
+
+  // Keep the virtual bot's active ink color & width synced with the active pen or pass.
+  useEffect(() => {
+    if (!isMockMode()) return
+    virtualBot.setPenAppearance(activePenSpec?.color, activePenWidthMm ?? activePenSpec?.tipWidthMm)
+  }, [activePenSpec, activePenWidthMm])
+
+  const virtualPaperLayout = useMemo(() => {
+    const activePaper = step === 'surface' ? (draftPaper ?? paper) : paper
+    if (step !== 'surface' && paperLayout) return paperLayout
+    if (!activePaper) return null
+    const safeX = backendState?.safeXFraction ?? 0.2
+    const safeY = backendState?.safeYFraction ?? 0.25
+    const safeW = virtualTopDistance * (1 - 2 * safeX)
+    return computePaperLayout(activePaper, virtualTopDistance, safeW, safeX, safeY)
+  }, [step, draftPaper, paperLayout, paper, virtualTopDistance, backendState?.safeXFraction, backendState?.safeYFraction])
+
   let currentScreen
   switch (uiPhase) {
     case 'loading':
@@ -1156,6 +1196,9 @@ export default function App() {
             if (multiPassJob) persistMultiPass(multiPassJob, drawingId)
             followedDrawingRef.current = next
             setFollowedDrawing(next)
+            setBackendState((prev) =>
+              prev ? { ...prev, drawing: true, drawingId: drawingId ?? undefined } : prev,
+            )
             setDrawingScreenKey((k) => k + 1)
             setUiPhase('DrawingBegan')
           }}
@@ -1171,6 +1214,8 @@ export default function App() {
           state={backendState}
           commands={followedDrawing?.commands ?? null}
           speed={followedDrawing?.speed ?? 650}
+          paperLayout={paperLayout}
+          wallColor={virtualWallColor}
           multiPassJob={multiPassJob}
           onAdvancePass={handleAdvancePass}
           onContinue={handleDrawingDone}
@@ -1189,46 +1234,6 @@ export default function App() {
   useEffect(() => {
     if (content.current) content.current.inert = connectionLost
   }, [connectionLost])
-
-  const step = stepOf(uiPhase)
-  const wideScreen =
-    uiPhase === 'DrawingPreview' ||
-    uiPhase === 'RasterSelect' ||
-    uiPhase === 'SvgSelect' ||
-    uiPhase === 'PaperValidate' ||
-    uiPhase === 'DrawingBegan'
-  const boardDistance =
-    backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
-  const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
-  const virtualTopDistance =
-    draftDistance !== null && draftDistance > 100
-      ? draftDistance
-      : boardDistance ?? 1667
-  const virtualWallColor = useWallColor(virtualTopDistance)
-
-  // Keep the virtual bot's hanging pin spacing synced while previewing distances on Step 2.
-  useEffect(() => {
-    if (!isMockMode() || step !== 'distance') return
-    if (draftDistance !== null && draftDistance > 100) {
-      virtualBot.setGeometry(draftDistance, backendState?.pulleyDiameter, true)
-    }
-  }, [step, draftDistance, backendState?.pulleyDiameter])
-
-  // Keep the virtual bot's active ink color & width synced with the active pen or pass.
-  useEffect(() => {
-    if (!isMockMode()) return
-    virtualBot.setPenAppearance(activePenSpec?.color, activePenWidthMm ?? activePenSpec?.tipWidthMm)
-  }, [activePenSpec, activePenWidthMm])
-
-  const virtualPaperLayout = useMemo(() => {
-    const activePaper = step === 'surface' ? (draftPaper ?? paper) : paper
-    if (step !== 'surface' && paperLayout) return paperLayout
-    if (!activePaper) return null
-    const safeX = backendState?.safeXFraction ?? 0.2
-    const safeY = backendState?.safeYFraction ?? 0.25
-    const safeW = virtualTopDistance * (1 - 2 * safeX)
-    return computePaperLayout(activePaper, virtualTopDistance, safeW, safeX, safeY)
-  }, [step, draftPaper, paperLayout, paper, virtualTopDistance, backendState?.safeXFraction, backendState?.safeYFraction])
 
   return (
     <div className="min-h-dvh bg-wall">
@@ -1284,7 +1289,9 @@ export default function App() {
           }
         />
         {!connectionLost && !isMockMode() && <ConnectionBadge status={connection} />}
-        {isMockMode() && <VirtualBotPanel paperLayout={virtualPaperLayout} wallColor={virtualWallColor} />}
+        {isMockMode() && uiPhase !== 'DrawingBegan' && (
+          <VirtualBotPanel paperLayout={virtualPaperLayout} wallColor={virtualWallColor} />
+        )}
       </div>
       {backendState?.homingReturn && <HomingModal state={backendState} onState={handleModalState} />}
       {penOpen && backendState && (

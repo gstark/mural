@@ -4,7 +4,7 @@ import { HOME_Y, PULLEY_AXIS_DISTANCE, tangentPoints } from '../simulation/kinem
 import { buildTimeline, CURVE, MOVE, poseAt, type Pose, type Timeline } from '../simulation/timeline'
 import { subCubic } from '../simulation/cubicCurve'
 import { formatDuration } from '../hooks/useDrawingTime'
-import { formatMeasurement, loadSavedPaperUnit, type PaperLayout, type PaperUnit } from '../paper'
+import { formatDimensions, formatMeasurement, formatPaperSize, loadSavedPaperUnit, type PaperLayout, type PaperUnit } from '../paper'
 
 export interface SimulationPassSegment {
   /** Inclusive start event index in the timeline (0-based command event index). */
@@ -619,29 +619,30 @@ function useScene(
     if (tl && pose) {
       const g = tl.geometry
       if (paperLayout) {
-        // Paper mode: render the physical paper sheet in white, with an optional dashed inner margin guide.
+        // Paper mode: render the physical paper sheet with crisp dark solid border, and the
+        // active drawing area with the signature dashed marker border.
         const px0 = g.offsetX + paperLayout.paperLeft
         const py0 = g.offsetY + paperLayout.paperTop
         ctx.fillStyle = p.paper
         ctx.fillRect(px0, py0, paperLayout.paperWidth, paperLayout.paperHeight)
-        ctx.strokeStyle = p.line
+        ctx.strokeStyle = p.ink
+        ctx.globalAlpha = 0.72
         ctx.lineWidth = 1.5 * px
         ctx.strokeRect(px0, py0, paperLayout.paperWidth, paperLayout.paperHeight)
+        ctx.globalAlpha = 1
 
-        if (paperLayout.hasInsetCanvas) {
-          ctx.strokeStyle = p.line
-          ctx.globalAlpha = 0.65
-          ctx.lineWidth = 1 * px
-          ctx.setLineDash([5 * px, 4 * px])
-          ctx.strokeRect(
-            g.offsetX + paperLayout.canvasLeft,
-            g.offsetY + paperLayout.canvasTop,
-            paperLayout.canvasWidth,
-            paperLayout.canvasHeight,
-          )
-          ctx.setLineDash([])
-          ctx.globalAlpha = 1
-        }
+        ctx.strokeStyle = p.marker
+        ctx.globalAlpha = 0.9
+        ctx.lineWidth = 1.4 * px
+        ctx.setLineDash([5 * px, 3.5 * px])
+        ctx.strokeRect(
+          g.offsetX + paperLayout.canvasLeft,
+          g.offsetY + paperLayout.canvasTop,
+          paperLayout.canvasWidth,
+          paperLayout.canvasHeight,
+        )
+        ctx.setLineDash([])
+        ctx.globalAlpha = 1
       } else {
         // Full wall mode: white drawing area filling the safe zone.
         ctx.fillStyle = p.paper
@@ -748,6 +749,38 @@ function label(ctx: CanvasRenderingContext2D, p: Palette, text: string, x: numbe
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
   ctx.fillText(text, left, y + 0.5)
+}
+
+const PILL_FONT = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace'
+
+/** Pill badge matching the Virtual Bot's `Paper W × H` and `Draw W × H` style. */
+function pillBadge(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  cx: number,
+  cy: number,
+  bg: string,
+  fg: string,
+  border: string,
+) {
+  ctx.save()
+  ctx.font = PILL_FONT
+  const tw = ctx.measureText(text).width
+  const padX = 6
+  const h = 18
+  const w = tw + padX * 2
+  ctx.fillStyle = bg
+  ctx.beginPath()
+  ctx.roundRect(cx - w / 2, cy - h / 2, w, h, 5)
+  ctx.fill()
+  ctx.strokeStyle = border
+  ctx.lineWidth = 1.25
+  ctx.stroke()
+  ctx.fillStyle = fg
+  ctx.textAlign = 'center'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(text, cx, cy + 0.5)
+  ctx.restore()
 }
 
 /** A dimension line between two screen points, with end ticks across it. */
@@ -863,32 +896,37 @@ function drawDimensions(
     label(ctx, p, diagText, mx, my)
   }
 
-  // The size of the paper / drawing area: width under it, height at its right side.
-  const yW = ab + 20
-  dimension(ctx, p, [al, yW], [ar, yW])
-  const wideLabel = paperLayout
-    ? `${fmtDim(boxWidth, unit)} paper`
-    : `${mm(boxWidth)} wide`
-  label(ctx, p, wideLabel, (al + ar) / 2, yW)
+  // The size of the paper / drawing area.
+  if (paperLayout) {
+    const u = unit ?? 'in'
+    // Signature `Paper W × H` pill centered cleanly below the paper's bottom edge.
+    pillBadge(ctx, `Paper ${formatPaperSize(paperLayout.paper, u)}`, (al + ar) / 2, ab + 15, p.plaster, p.ink, p.line)
 
-  const xH = ar + 16
-  dimension(ctx, p, [xH, at_], [xH, ab])
-  const high = paperLayout
-    ? `${fmtDim(boxHeight, unit)} high`
-    : `${mm(boxHeight)} high`
-  ctx.font = DIM_FONT
-  // At the right of the line when it fits on the screen, else at its left, inside the area.
-  const fits = xH + 6 + ctx.measureText(high).width + 8 < viewWidth
-  label(ctx, p, high, fits ? xH + 6 : xH - 6, (at_ + ab) / 2, fits ? 'left' : 'right')
+    // Signature `Draw W × H` pill centered right above the drawing area's top edge.
+    const [dl, dt] = at(g.offsetX + paperLayout.canvasLeft, g.offsetY + paperLayout.canvasTop)
+    const [dr] = at(g.offsetX + paperLayout.canvasLeft + paperLayout.canvasWidth, g.offsetY + paperLayout.canvasTop)
+    const drawY = dt - at_ >= 24 ? dt - 13 : dt + 13
+    pillBadge(
+      ctx,
+      `Draw ${formatDimensions(paperLayout.canvasWidth, paperLayout.canvasHeight, u)}`,
+      (dl + dr) / 2,
+      drawY,
+      p.paper,
+      p.marker,
+      p.marker,
+    )
+  } else {
+    const yW = ab + 20
+    dimension(ctx, p, [al, yW], [ar, yW])
+    label(ctx, p, `${mm(boxWidth)} wide`, (al + ar) / 2, yW)
 
-  // When Paper mode has an inset drawing area, note its size cleanly above the paper's top edge.
-  if (paperLayout && paperLayout.hasInsetCanvas) {
-    const u = unit ?? 'mm'
-    const fullText = `Drawing area: ${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`
-    const shortText = `${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`
+    const xH = ar + 16
+    dimension(ctx, p, [xH, at_], [xH, ab])
+    const high = `${mm(boxHeight)} high`
     ctx.font = DIM_FONT
-    const printText = ctx.measureText(fullText).width + 16 < ar - al ? fullText : shortText
-    label(ctx, p, printText, (al + ar) / 2, at_ - 14)
+    // At the right of the line when it fits on the screen, else at its left, inside the area.
+    const fits = xH + 6 + ctx.measureText(high).width + 8 < viewWidth
+    label(ctx, p, high, fits ? xH + 6 : xH - 6, (at_ + ab) / 2, fits ? 'left' : 'right')
   }
 }
 

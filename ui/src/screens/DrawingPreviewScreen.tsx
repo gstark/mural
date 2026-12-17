@@ -21,7 +21,8 @@ import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
 import { PenKitPanel } from '../components/PenKitPanel'
 import { useWallColor } from '../hooks/useWallColor'
-import { applyPaperCanvasToCommands, type PaperLayout } from '../paper'
+import { applyPaperCanvasToCommands, loadSavedPaperUnit, type PaperLayout } from '../paper'
+import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from '../components/PaperSizeBadges'
 import {
   DEFAULT_INK_COLOR,
   MAX_PEN_WIDTH_MM,
@@ -355,7 +356,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const ctxCanvasH = paperLayout ? paperLayout.canvasHeight : previewHeight
   const ctxOffsetX = ctxBoxX
   const ctxOffsetY = ctxBoxY
-  const ctxTotalH = Math.max(ctxBoxY + ctxBoxH, ctxCanvasY + previewHeight)
+  const paperUnit = useMemo(loadSavedPaperUnit, [])
+  const ctxPaperPadBottom = paperLayout ? Math.max(85, (topDist ?? 1000) * 0.085) : 0
+  const ctxTotalH = Math.max(ctxBoxY + ctxBoxH + ctxPaperPadBottom, ctxCanvasY + previewHeight)
   const ctxBoxLeftPct = topDist ? (ctxBoxX / topDist) * 100 : 0
   const ctxBoxTopPct = topDist ? (ctxBoxY / ctxTotalH) * 100 : 0
   const ctxBoxWidthPct = topDist ? (ctxBoxW / topDist) * 100 : 100
@@ -700,6 +703,12 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(22rem,1fr)] xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,1fr)] lg:gap-8 lg:items-start">
         {/* Preview column — sticky on desktop so slider edits are visible live without scrolling */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+          {paperLayout && !contextActive && (
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} />
+              <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} />
+            </div>
+          )}
           <CommandPreviewCanvas
             commands={result?.commands ?? null}
             layers={result?.layers ?? null}
@@ -726,7 +735,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
                   >
                     {paperLayout && (
-                      <div className="absolute bg-white border border-line shadow-sm pointer-events-none" style={contextPaperStyle} />
+                      <div className="absolute bg-white border-[1.5px] border-ink/75 shadow-sm pointer-events-none" style={contextPaperStyle} />
                     )}
                     <div className="absolute overflow-hidden pointer-events-none" style={contextDrawingStyle}>
                       <img
@@ -735,7 +744,30 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                         className={`block w-full h-auto transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
                       />
                     </div>
-                    <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
+                    <div
+                      className={`absolute border-[1.5px] border-dashed pointer-events-none z-10 ${
+                        paperLayout ? 'border-marker' : 'border-line'
+                      }`}
+                      style={contextDrawingStyle}
+                    />
+                    {paperLayout && (
+                      <>
+                        <div
+                          className={`absolute z-20 pointer-events-none -translate-x-1/2 ${
+                            ctxDrawingTopPct - ctxBoxTopPct >= 6 ? '-translate-y-[calc(100%+3px)]' : 'translate-y-1'
+                          }`}
+                          style={{ left: `${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`, top: `${ctxDrawingTopPct}%` }}
+                        >
+                          <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
+                        </div>
+                        <div
+                          className="absolute z-20 pointer-events-none -translate-x-1/2 translate-y-1"
+                          style={{ left: `${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`, top: `${ctxBoxTopPct + ctxBoxHeightPct}%` }}
+                        >
+                          <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
+                        </div>
+                      </>
+                    )}
                     <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
                     <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
                     <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
@@ -744,9 +776,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxBoxTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
                     <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxBoxLeftPct}%`, top: `${ctxMidYPct}%` }} />
                     <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
-                    <DimLabel left={`${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`} top={`max(calc(${ctxBoxTopPct}% - 9px), 25px)`}>{fmtMm(ctxBoxW)}</DimLabel>
-                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxBoxTopPct}%`, height: `${ctxBoxHeightPct}%` }} />
-                    <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxBoxH)}</DimLabel>
+                    {!paperLayout && (
+                      <>
+                        <DimLabel left={`${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`} top={`max(calc(${ctxBoxTopPct}% - 9px), 25px)`}>{fmtMm(ctxBoxW)}</DimLabel>
+                        <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxBoxTopPct}%`, height: `${ctxBoxHeightPct}%` }} />
+                        <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxBoxH)}</DimLabel>
+                      </>
+                    )}
                   </div>
                   {pBusy && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
@@ -1196,10 +1232,10 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
       <div className="space-y-3 pt-1">
         <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
-          {isMockMode() ? 'Continue to export (.zip)' : 'Accept'}
+          Accept
         </Button>
         {isMockMode() && (
-          <Button variant="secondary" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
+          <Button variant="quiet" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
             Download commands (.txt)
           </Button>
         )}

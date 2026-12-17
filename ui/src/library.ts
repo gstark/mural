@@ -7,7 +7,7 @@ import type { PenSpec } from './penWidth'
 import type { PenKitConfig } from './penKit'
 import type { RenderLayer } from './types'
 import { addDebugEntry } from './debugLog'
-import { getMockState, isMockMode } from './api'
+import { getMockState, isMockMode, selectMockLibraryCommands } from './api'
 
 export interface LibraryMeta {
   id: string
@@ -217,8 +217,7 @@ export async function selectLibraryCommands(meta: LibraryMeta): Promise<BackendS
     if (!entry || entry.commands === null) {
       throw new Error('Select failed: 404 No cached commands')
     }
-    const state = getMockState()
-    return { ...state, phase: state.homed ? 'PenCalibration' : 'RetractBelts' }
+    return selectMockLibraryCommands(entry.commands)
   }
   const res = await fetch('/librarySelect', {
     method: 'POST',

@@ -83,6 +83,7 @@ export interface VirtualBotSnapshot {
   drawingId: number | null
   lastDrawing: DrawingEnd | null
   progress: number
+  commandIndex: number
   /** Target point during active point/pen-up travel, in safe-zone coords [mm] */
   targetPoint: { x: number; y: number } | null
   /** Bounds of the currently loaded command file, if any */
@@ -288,6 +289,7 @@ export class VirtualBot {
         drawingId: this.runCtx?.id ?? null,
         lastDrawing: this.lastDrawing,
         progress,
+        commandIndex: this.runCtx?.commandIndex ?? 0,
         targetPoint,
         loadedBounds: this.loadedBounds,
         loadedHeight: this.loadedHeight,

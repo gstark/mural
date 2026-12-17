@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import {
-  formatDimensions,
   formatPaperSize,
   loadSavedPaperUnit,
   PAPER_UNITS,
@@ -10,10 +9,12 @@ import {
   type PaperUnit,
 } from '../paper'
 import { PaperDrawAreaControls } from './PaperSetupPanel'
+import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from './PaperSizeBadges'
 
 /**
  * Displays an image or SVG preview positioned inside the physical paper sheet outline,
- * with a dashed frame showing the active drawing area (clipped to the printable range).
+ * with the signature solid paper border + bottom `Paper` badge and dashed marker drawing
+ * area border + top `Draw` badge.
  */
 export function PaperPreviewFrame({
   layout,
@@ -30,14 +31,16 @@ export function PaperPreviewFrame({
   const topPct = ((layout.canvasTop - layout.paperTop) / layout.paperHeight) * 100
   const widthPct = (layout.canvasWidth / layout.paperWidth) * 100
   const heightPct = (layout.canvasHeight / layout.paperHeight) * 100
+  const drawCenterXPct = leftPct + widthPct / 2
+  const badgeAbove = topPct >= 10
 
   return (
-    <div className="flex justify-center rounded-[min(1vw,12px)] border border-line bg-well/60 p-3">
+    <div className="flex flex-col items-center gap-2 rounded-[min(1vw,12px)] border border-line bg-well/60 px-3 pt-4 pb-3">
       <div
-        className="relative bg-white border border-line shadow-sm overflow-hidden max-w-full"
+        className="relative bg-white border-[1.5px] border-ink/75 shadow-sm max-w-full"
         style={{
           aspectRatio: `${layout.paperWidth} / ${layout.paperHeight}`,
-          width: `min(100%, calc(min(52dvh, 460px) * ${layout.paperWidth / layout.paperHeight}))`,
+          width: `min(100%, calc(min(48dvh, 430px) * ${layout.paperWidth / layout.paperHeight}))`,
         }}
       >
         {/* Printable drawing area inside the paper sheet */}
@@ -53,21 +56,26 @@ export function PaperPreviewFrame({
           {previewUrl ? (
             <img src={previewUrl} alt={alt} className="block w-full h-auto select-none pointer-events-none" />
           ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-marker/5 text-center p-2">
-              <span className="text-xs font-semibold text-ink tabular-nums">
-                {formatDimensions(layout.canvasWidth, layout.canvasHeight, unit)}
-              </span>
-              <span className="text-[11px] text-muted">Drawing area</span>
-            </div>
+            <div className="w-full h-full bg-marker/[0.06]" />
           )}
-          {layout.hasInsetCanvas && (
-            <div
-              className="absolute inset-0 border border-dashed border-marker/80 pointer-events-none"
-              aria-hidden="true"
-            />
-          )}
+          <div
+            className="absolute inset-0 border-[1.5px] border-dashed border-marker pointer-events-none"
+            aria-hidden="true"
+          />
+        </div>
+
+        {/* Floating `Draw W × H` pill badge anchored to the top of the drawing area */}
+        <div
+          className={`absolute z-10 pointer-events-none -translate-x-1/2 ${
+            badgeAbove ? '-translate-y-[calc(100%+4px)]' : 'translate-y-1.5'
+          }`}
+          style={{ left: `${drawCenterXPct}%`, top: `${topPct}%` }}
+        >
+          <DrawPillBadge label={drawBadgeLabel(layout, unit)} />
         </div>
       </div>
+
+      <PaperPillBadge label={paperBadgeLabel(layout, unit)} />
     </div>
   )
 }

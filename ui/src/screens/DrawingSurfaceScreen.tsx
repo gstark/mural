@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { PaperPlacementInstructions, PaperSetupPanel } from '../components/PaperSetupPanel'
+import { DrawPillBadge, PaperPillBadge } from '../components/PaperSizeBadges'
 import {
   computePaperLayout,
   DEFAULT_PAPER,
@@ -64,20 +65,19 @@ function OrientationIcon({
         y={y}
         width={w}
         height={h}
-        rx={3}
-        className="fill-plaster/60 stroke-current"
-        strokeWidth={2}
+        rx={2.5}
+        className="fill-paper stroke-ink/75"
+        strokeWidth={1.75}
       />
       <rect
         x={innerX}
         y={innerY}
         width={innerW}
         height={innerH}
-        rx={1.5}
-        stroke="currentColor"
-        strokeOpacity={paper?.drawArea ? 0.8 : 0.45}
-        strokeWidth={1.25}
-        strokeDasharray="3 2.5"
+        rx={1}
+        className="fill-marker/10 stroke-marker"
+        strokeWidth={1.35}
+        strokeDasharray="3 2"
       />
     </svg>
   )
@@ -238,8 +238,8 @@ export function DrawingSurfaceScreen({
     const portraitPaper = orientPaperConfig(draftPaper, false)
     const landscapeLabel = formatPaperSize(landscapePaper, unit)
     const portraitLabel = formatPaperSize(portraitPaper, unit)
-    const landscapeDrawBox = landscapePaper.drawArea ? resolvePaperDrawBox(landscapePaper) : null
-    const portraitDrawBox = portraitPaper.drawArea ? resolvePaperDrawBox(portraitPaper) : null
+    const landscapeDrawBox = resolvePaperDrawBox(landscapePaper)
+    const portraitDrawBox = resolvePaperDrawBox(portraitPaper)
 
     return (
       <Card title="Paper size" subtitle="Choose your sheet size and drawing area, then pick an orientation.">
@@ -263,14 +263,15 @@ export function DrawingSurfaceScreen({
             className="group rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center space-y-2"
           >
             <OrientationIcon orientation="landscape" paper={landscapePaper} />
-            <div>
+            <div className="space-y-1.5">
               <p className="text-base font-semibold text-ink">Landscape</p>
-              <p className="text-xs text-muted tabular-nums mt-0.5">{landscapeLabel}</p>
-              {landscapeDrawBox && (
-                <p className="text-[11px] text-marker tabular-nums mt-0.5">
-                  Draw {formatDimensions(landscapeDrawBox.width, landscapeDrawBox.height, unit)}
-                </p>
-              )}
+              <div className="flex flex-col items-center gap-1">
+                <PaperPillBadge label={`Paper ${landscapeLabel}`} className="text-[10px]" />
+                <DrawPillBadge
+                  label={`Draw ${formatDimensions(landscapeDrawBox.width, landscapeDrawBox.height, unit)}`}
+                  className="text-[10px]"
+                />
+              </div>
             </div>
           </button>
           <button
@@ -279,14 +280,15 @@ export function DrawingSurfaceScreen({
             className="group rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center space-y-2"
           >
             <OrientationIcon orientation="portrait" paper={portraitPaper} />
-            <div>
+            <div className="space-y-1.5">
               <p className="text-base font-semibold text-ink">Portrait</p>
-              <p className="text-xs text-muted tabular-nums mt-0.5">{portraitLabel}</p>
-              {portraitDrawBox && (
-                <p className="text-[11px] text-marker tabular-nums mt-0.5">
-                  Draw {formatDimensions(portraitDrawBox.width, portraitDrawBox.height, unit)}
-                </p>
-              )}
+              <div className="flex flex-col items-center gap-1">
+                <PaperPillBadge label={`Paper ${portraitLabel}`} className="text-[10px]" />
+                <DrawPillBadge
+                  label={`Draw ${formatDimensions(portraitDrawBox.width, portraitDrawBox.height, unit)}`}
+                  className="text-[10px]"
+                />
+              </div>
             </div>
           </button>
         </div>

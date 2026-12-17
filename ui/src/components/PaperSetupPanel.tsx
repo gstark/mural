@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { UndoControls } from './UndoControls'
+import { drawBadgeLabel, paperBadgeLabel, SvgPillBadge } from './PaperSizeBadges'
 import {
   clampPaperDrawArea,
   cleanDecimal,
@@ -10,7 +11,6 @@ import {
   formatDimensions,
   formatDual,
   formatMeasurement,
-  formatPaperSize,
   formatUnitValue,
   loadSavedPaperUnit,
   mmToUnit,
@@ -112,11 +112,10 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
     wallRightFromRightNailMm,
     wallTopBelowNailsMm,
     wallDiagonalToTopCornerMm,
-    paper,
   } = layout
   const padX = Math.max(150, topDistance * 0.16)
   const padTop = Math.max(105, topDistance * 0.095)
-  const padBottom = Math.max(paper.drawArea ? 115 : 70, topDistance * (paper.drawArea ? 0.11 : 0.06))
+  const padBottom = Math.max(125, topDistance * 0.12)
   const totalW = topDistance + padX * 2
   const totalH = padTop + wallTopBelowNailsMm + paperHeight + padBottom
 
@@ -129,7 +128,6 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
   const canvasX = padX + layout.minSafeX + layout.canvasLeft
   const canvasY = padTop + minSafeY + layout.canvasTop
   const canvasCenterX = canvasX + layout.canvasWidth / 2
-  const canvasCenterY = canvasY + layout.canvasHeight / 2
 
   // Scale strokes and typography relative to viewBox so labels stay large and legible on any wall size.
   const scaleUnit = Math.max(totalW, totalH)
@@ -255,97 +253,50 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         {formatDual(topDistance, unit)}
       </text>
 
-      {/* Paper sheet */}
+      {/* Paper sheet (crisp dark solid border) */}
       <rect
         x={paperX}
         y={paperY}
         width={paperWidth}
         height={paperHeight}
         fill="#ffffff"
-        fillOpacity="0.95"
-        stroke="#818cf8"
-        strokeWidth={stroke * 1.4}
+        fillOpacity="0.96"
+        stroke="#334155"
+        strokeWidth={stroke * 1.6}
       />
-      {/* Printable canvas inside margin / custom draw area */}
-      {layout.hasInsetCanvas && (
-        <rect
-          x={canvasX}
-          y={canvasY}
-          width={layout.canvasWidth}
-          height={layout.canvasHeight}
-          fill={paper.drawArea ? '#6366f1' : 'none'}
-          fillOpacity={paper.drawArea ? '0.08' : undefined}
-          stroke="#6366f1"
-          strokeOpacity={paper.drawArea ? '0.85' : '0.6'}
-          strokeWidth={stroke * (paper.drawArea ? 1.25 : 1)}
-          strokeDasharray={`${stroke * 3} ${stroke * 2.5}`}
-        />
-      )}
+      {/* Drawing area (dashed marker border) */}
+      <rect
+        x={canvasX}
+        y={canvasY}
+        width={layout.canvasWidth}
+        height={layout.canvasHeight}
+        fill={layout.hasInsetCanvas ? '#6366f1' : 'none'}
+        fillOpacity={layout.hasInsetCanvas ? '0.07' : undefined}
+        stroke="#6366f1"
+        strokeOpacity="0.9"
+        strokeWidth={stroke * 1.4}
+        strokeDasharray={`${stroke * 3.5} ${stroke * 2.5}`}
+      />
 
-      {/* Paper / draw-area size labels */}
-      {paper.drawArea ? (
-        <>
-          <text
-            x={canvasCenterX}
-            y={canvasCenterY - fs * 0.35}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#312e81"
-            fontSize={Math.min(fs * 0.9, Math.max(fs * 0.55, layout.canvasWidth * 0.14))}
-            fontWeight="700"
-            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-          >
-            {formatDimensions(layout.canvasWidth, layout.canvasHeight, unit)}
-          </text>
-          <text
-            x={canvasCenterX}
-            y={canvasCenterY + fs * 0.65}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#4338ca"
-            fontSize={Math.min(fs * 0.68, Math.max(fs * 0.45, layout.canvasWidth * 0.11))}
-          >
-            Draw area
-          </text>
-          <text
-            x={centerX}
-            y={paperY + paperHeight + fs * 1.1}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#cbd5e1"
-            fontSize={fs * 0.78}
-            fontWeight="600"
-            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-          >
-            {formatPaperSize(paper, unit)} paper
-          </text>
-        </>
-      ) : (
-        <>
-          <text
-            x={centerX}
-            y={paperY + paperHeight * 0.48}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#1e293b"
-            fontSize={fs * 0.95}
-            fontWeight="700"
-            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-          >
-            {formatPaperSize(paper, unit)}
-          </text>
-          <text
-            x={centerX}
-            y={paperY + paperHeight * 0.48 + fs * 1.15}
-            textAnchor="middle"
-            dominantBaseline="central"
-            fill="#475569"
-            fontSize={fs * 0.72}
-          >
-            Paper
-          </text>
-        </>
-      )}
+      {/* Signature `Draw W × H` and `Paper W × H` pill badges */}
+      <SvgPillBadge
+        cx={canvasCenterX}
+        cy={
+          canvasY - paperY >= fs * 2.1
+            ? canvasY - fs * 1.05
+            : canvasY + fs * 1.15
+        }
+        text={drawBadgeLabel(layout, unit)}
+        fontSize={fs * 0.85}
+        variant="draw"
+      />
+      <SvgPillBadge
+        cx={centerX}
+        cy={paperY + paperHeight + fs * 1.35}
+        text={paperBadgeLabel(layout, unit)}
+        fontSize={fs * 0.85}
+        variant="paper"
+      />
 
       {/* Top vertical drop dimension (nail line -> top edge of paper) */}
       <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">

@@ -392,91 +392,63 @@ function renderVirtualWall(
   }
 }
 
-export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
+/** Reusable live Virtual Bot canvas with telemetry, speed selector, and clear-ink control. */
+export function VirtualBotViewport({
+  paperLayout,
+  wallColor = null,
+  heightClass = 'h-56',
+  showHeader = false,
+}: {
+  paperLayout: PaperLayout | null
+  wallColor?: string | null
+  heightClass?: string
+  showHeader?: boolean
+}) {
   const snap = useSyncExternalStore(virtualBot.subscribe, virtualBot.getSnapshot)
-  const [open, setOpen] = useState(true)
-  const [expanded, setExpanded] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
   useEffect(() => {
-    if (!open || !canvasRef.current) return
+    if (!canvasRef.current) return
     renderVirtualWall(canvasRef.current, snap, paperLayout, wallColor)
-  }, [open, expanded, snap, paperLayout, wallColor])
+  }, [snap, paperLayout, wallColor, heightClass])
 
   useEffect(() => {
-    if (!open || !canvasRef.current || typeof ResizeObserver === 'undefined') return
+    if (!canvasRef.current || typeof ResizeObserver === 'undefined') return
     const el = canvasRef.current
     const ro = new ResizeObserver(() => {
       renderVirtualWall(el, virtualBot.getSnapshot(), paperLayout, wallColor)
     })
     ro.observe(el)
     return () => ro.disconnect()
-  }, [open, paperLayout, wallColor])
+  }, [paperLayout, wallColor])
 
+  const tiltDeg = (snap.gamma * 180) / Math.PI
   const statusColor =
     snap.paused
       ? 'bg-caution'
       : snap.moving || snap.drawing || snap.tracing
         ? 'bg-marker animate-pulse'
         : 'bg-ok'
-
   const activityText =
     snap.activity === 'drawing' ? `Drawing ${snap.progress}%` : ACTIVITY_LABELS[snap.activity]
 
-  if (!open) {
-    return (
-      <div className="fixed bottom-3 left-3 z-40">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-mono border bg-plaster border-line text-ink shadow-md hover:border-marker transition-colors"
-        >
-          <span className={`w-2 h-2 rounded-full ${statusColor}`} />
-          <span>Virtual Bot</span>
-          <span className="text-muted">· {activityText}</span>
-        </button>
-      </div>
-    )
-  }
-
-  const tiltDeg = (snap.gamma * 180) / Math.PI
-
   return (
-    <aside
-      aria-label="Virtual Mural bot simulator"
-      className={`fixed bottom-3 left-3 z-30 flex flex-col rounded-card border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
-        expanded ? 'w-[min(46rem,calc(100vw-1.5rem))]' : 'w-[min(23rem,calc(100vw-1.5rem))]'
-      }`}
-    >
-      {/* Header */}
-      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-well/70 text-xs">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
-          <span className="font-semibold text-ink whitespace-nowrap">Virtual Bot</span>
-          <span className="text-muted truncate tabular-nums">· {activityText}</span>
+    <div className="flex flex-col rounded-control border border-line bg-plaster overflow-hidden">
+      {showHeader && (
+        <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-well/70 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
+            <span className="font-semibold text-ink whitespace-nowrap">Virtual Bot</span>
+            <span className="text-muted truncate tabular-nums">· {activityText}</span>
+          </div>
+          <span className="font-mono text-[11px] text-muted tabular-nums">
+            load {snap.leftLoad.toFixed(2)}× / {snap.rightLoad.toFixed(2)}×
+          </span>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            onClick={() => setExpanded((e) => !e)}
-            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-ink hover:border-marker"
-            title={expanded ? 'Compact view' : 'Larger view'}
-          >
-            {expanded ? 'Compact' : 'Expand'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setOpen(false)}
-            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-muted hover:text-ink"
-            title="Minimize virtual bot"
-          >
-            Hide
-          </button>
-        </div>
-      </div>
+      )}
 
       {/* Live wall canvas */}
-      <div className={expanded ? 'h-[min(60vh,32rem)] w-full' : 'h-56 w-full'}>
+      <div className={`${heightClass} w-full`}>
         <canvas ref={canvasRef} className="block w-full h-full" />
       </div>
 
@@ -531,6 +503,80 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
           </button>
         </div>
       </div>
+    </div>
+  )
+}
+
+export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
+  const snap = useSyncExternalStore(virtualBot.subscribe, virtualBot.getSnapshot)
+  const [open, setOpen] = useState(true)
+  const [expanded, setExpanded] = useState(false)
+
+  const statusColor =
+    snap.paused
+      ? 'bg-caution'
+      : snap.moving || snap.drawing || snap.tracing
+        ? 'bg-marker animate-pulse'
+        : 'bg-ok'
+
+  const activityText =
+    snap.activity === 'drawing' ? `Drawing ${snap.progress}%` : ACTIVITY_LABELS[snap.activity]
+
+  if (!open) {
+    return (
+      <div className="fixed bottom-3 left-3 z-40">
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-mono border bg-plaster border-line text-ink shadow-md hover:border-marker transition-colors"
+        >
+          <span className={`w-2 h-2 rounded-full ${statusColor}`} />
+          <span>Virtual Bot</span>
+          <span className="text-muted">· {activityText}</span>
+        </button>
+      </div>
+    )
+  }
+
+  return (
+    <aside
+      aria-label="Virtual Mural bot simulator"
+      className={`fixed bottom-3 left-3 z-30 flex flex-col rounded-card border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
+        expanded ? 'w-[min(46rem,calc(100vw-1.5rem))]' : 'w-[min(23rem,calc(100vw-1.5rem))]'
+      }`}
+    >
+      {/* Header */}
+      <div className="flex items-center justify-between gap-2 px-3 py-2 border-b border-line bg-well/70 text-xs">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
+          <span className="font-semibold text-ink whitespace-nowrap">Virtual Bot</span>
+          <span className="text-muted truncate tabular-nums">· {activityText}</span>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setExpanded((e) => !e)}
+            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-ink hover:border-marker"
+            title={expanded ? 'Compact view' : 'Larger view'}
+          >
+            {expanded ? 'Compact' : 'Expand'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setOpen(false)}
+            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-muted hover:text-ink"
+            title="Minimize virtual bot"
+          >
+            Hide
+          </button>
+        </div>
+      </div>
+
+      <VirtualBotViewport
+        paperLayout={paperLayout}
+        wallColor={wallColor}
+        heightClass={expanded ? 'h-[min(60vh,32rem)]' : 'h-56'}
+      />
     </aside>
   )
 }

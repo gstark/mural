@@ -123,6 +123,7 @@ function open(initialId: number | null) {
       handleStatusData({
         id: snap.drawingId,
         progress: snap.progress,
+        commandIndex: snap.commandIndex,
         x: snap.x,
         y: snap.y,
         penDown: snap.penDown,

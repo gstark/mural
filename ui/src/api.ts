@@ -234,7 +234,17 @@ export const doneWithPhase = (): Promise<BackendState> => {
 
 export function enterLocalExportPhase(): BackendState {
   _mockState = { ..._mockState, commandsReady: true, phase: 'BeginDrawing', homed: true }
-  return { ..._mockState }
+  return syncMockState()
+}
+
+export function selectMockLibraryCommands(commandsText: string): BackendState {
+  virtualBot.loadCommands(commandsText)
+  _mockState = {
+    ..._mockState,
+    commandsReady: true,
+    phase: _mockState.homed ? 'PenCalibration' : 'RetractBelts',
+  }
+  return syncMockState()
 }
 
 export const setTopDistance = (distance: number): Promise<BackendState> => {
