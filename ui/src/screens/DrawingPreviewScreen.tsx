@@ -341,16 +341,32 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const topDist = (state.topDistance && state.topDistance > 0) ? state.topDistance : null
   const wallColor = useWallColor(topDist)
   const wallStyle = wallColor ? { backgroundColor: wallColor } : undefined
-  const ctxOffsetX = topDist ? topDist * state.safeXFraction : 0
-  const ctxOffsetY = topDist ? topDist * state.safeYFraction : 0
-  const ctxTotalH = ctxOffsetY + previewHeight
-  const ctxDrawingLeftPct  = topDist ? (ctxOffsetX / topDist) * 100 : 0
-  const ctxDrawingTopPct   = topDist ? (ctxOffsetY / ctxTotalH) * 100 : 0
-  const ctxDrawingWidthPct = topDist ? (previewWidth / topDist) * 100 : 100
-  const ctxDrawingHeightPct = topDist ? (previewHeight / ctxTotalH) * 100 : 100
-  const ctxLeftGapXPct  = ctxDrawingLeftPct / 2
-  const ctxRightGapXPct = ctxDrawingLeftPct + ctxDrawingWidthPct + ctxDrawingLeftPct / 2
-  const ctxMidYPct      = ctxDrawingTopPct + ctxDrawingHeightPct / 2
+  const ctxBoxX = paperLayout
+    ? paperLayout.minSafeX + paperLayout.paperLeft
+    : topDist ? topDist * state.safeXFraction : 0
+  const ctxBoxY = paperLayout
+    ? paperLayout.minSafeY + paperLayout.paperTop
+    : topDist ? topDist * state.safeYFraction : 0
+  const ctxBoxW = paperLayout ? paperLayout.paperWidth : previewWidth
+  const ctxBoxH = paperLayout ? paperLayout.paperHeight : previewHeight
+  const ctxCanvasX = paperLayout ? paperLayout.minSafeX + paperLayout.canvasLeft : ctxBoxX
+  const ctxCanvasY = paperLayout ? paperLayout.minSafeY + paperLayout.canvasTop : ctxBoxY
+  const ctxCanvasW = paperLayout ? paperLayout.canvasWidth : previewWidth
+  const ctxCanvasH = paperLayout ? paperLayout.canvasHeight : previewHeight
+  const ctxOffsetX = ctxBoxX
+  const ctxOffsetY = ctxBoxY
+  const ctxTotalH = Math.max(ctxBoxY + ctxBoxH, ctxCanvasY + previewHeight)
+  const ctxBoxLeftPct = topDist ? (ctxBoxX / topDist) * 100 : 0
+  const ctxBoxTopPct = topDist ? (ctxBoxY / ctxTotalH) * 100 : 0
+  const ctxBoxWidthPct = topDist ? (ctxBoxW / topDist) * 100 : 100
+  const ctxBoxHeightPct = topDist ? (ctxBoxH / ctxTotalH) * 100 : 100
+  const ctxDrawingLeftPct  = topDist ? (ctxCanvasX / topDist) * 100 : 0
+  const ctxDrawingTopPct   = topDist ? (ctxCanvasY / ctxTotalH) * 100 : 0
+  const ctxDrawingWidthPct = topDist ? (ctxCanvasW / topDist) * 100 : 100
+  const ctxDrawingHeightPct = topDist ? (ctxCanvasH / ctxTotalH) * 100 : 100
+  const ctxLeftGapXPct  = ctxBoxLeftPct / 2
+  const ctxRightGapXPct = ctxBoxLeftPct + ctxBoxWidthPct + Math.max(0, 100 - (ctxBoxLeftPct + ctxBoxWidthPct)) / 2
+  const ctxMidYPct      = ctxBoxTopPct + ctxBoxHeightPct / 2
 
   const contextActive = showContext && !!topDist
 
@@ -637,6 +653,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     setPreviewErrorState({ error, forCommands })
   }, [])
 
+  const contextPaperStyle: React.CSSProperties = {
+    position: 'absolute',
+    left:   `${ctxBoxLeftPct}%`,
+    top:    `${ctxBoxTopPct}%`,
+    width:  `${ctxBoxWidthPct}%`,
+    height: `${ctxBoxHeightPct}%`,
+  }
+
   const contextDrawingStyle: React.CSSProperties = {
     position: 'absolute',
     left:   `${ctxDrawingLeftPct}%`,
@@ -701,24 +725,28 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     className="relative"
                     style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
                   >
+                    {paperLayout && (
+                      <div className="absolute bg-white border border-line shadow-sm pointer-events-none" style={contextPaperStyle} />
+                    )}
+                    <div className="absolute overflow-hidden pointer-events-none" style={contextDrawingStyle}>
+                      <img
+                        src={url}
+                        alt="Render preview in wall context"
+                        className={`block w-full h-auto transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
+                      />
+                    </div>
                     <div className="absolute border border-dashed border-line pointer-events-none z-10" style={contextDrawingStyle} />
                     <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
                     <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
-                    <img
-                      src={url}
-                      alt="Render preview in wall context"
-                      className={`transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
-                      style={contextDrawingStyle}
-                    />
                     <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
                     <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
-                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxDrawingTopPct}%` }} />
-                    <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxDrawingTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
-                    <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxDrawingLeftPct}%`, top: `${ctxMidYPct}%` }} />
+                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxBoxTopPct}%` }} />
+                    <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxBoxTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
+                    <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxBoxLeftPct}%`, top: `${ctxMidYPct}%` }} />
                     <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
-                    <DimLabel left={`${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`} top={`max(calc(${ctxDrawingTopPct}% - 9px), 25px)`}>{fmtMm(previewWidth)}</DimLabel>
-                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxDrawingTopPct}%`, bottom: 0 }} />
-                    <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(previewHeight)}</DimLabel>
+                    <DimLabel left={`${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`} top={`max(calc(${ctxBoxTopPct}% - 9px), 25px)`}>{fmtMm(ctxBoxW)}</DimLabel>
+                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxBoxTopPct}%`, height: `${ctxBoxHeightPct}%` }} />
+                    <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxBoxH)}</DimLabel>
                   </div>
                   {pBusy && (
                     <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">

@@ -3,7 +3,7 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showErrorAlert } from '../components/AlertModal'
 import { libraryFileUrl, listLibrary, type LibraryMeta } from '../library'
-import { formatPaperSize, type PaperConfig } from '../paper'
+import { formatPaperSummary, type PaperConfig } from '../paper'
 import { formatPenSpec } from '../penWidth'
 import {
   LAYER_ROLE_LABELS,
@@ -115,7 +115,7 @@ export function DrawingSelectScreen({
         <span className="text-muted truncate">
           Surface:{' '}
           <span className="text-ink font-medium">
-            {paper ? `Paper (${formatPaperSize(paper)})` : 'Full wall'}
+            {paper ? `Paper (${formatPaperSummary(paper)})` : 'Full wall'}
           </span>
         </span>
         <button

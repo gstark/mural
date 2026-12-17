@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { UndoControls } from './UndoControls'
 import {
+  clampPaperDrawArea,
   cleanDecimal,
+  clonePaperConfig,
   computePaperLayout,
   DEFAULT_PAPER,
   evaluatePaperKinematics,
+  formatDimensions,
   formatDual,
   formatMeasurement,
   formatPaperSize,
@@ -12,8 +15,10 @@ import {
   loadSavedPaperUnit,
   mmToUnit,
   optimalTopOffsetMm,
+  orientPaperConfig,
   PAPER_PRESETS,
   PAPER_UNITS,
+  resolvePaperDrawBox,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
@@ -111,7 +116,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
   } = layout
   const padX = Math.max(150, topDistance * 0.16)
   const padTop = Math.max(105, topDistance * 0.095)
-  const padBottom = Math.max(70, topDistance * 0.06)
+  const padBottom = Math.max(paper.drawArea ? 115 : 70, topDistance * (paper.drawArea ? 0.11 : 0.06))
   const totalW = topDistance + padX * 2
   const totalH = padTop + wallTopBelowNailsMm + paperHeight + padBottom
 
@@ -123,6 +128,8 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
   const paperRight = paperX + paperWidth
   const canvasX = padX + layout.minSafeX + layout.canvasLeft
   const canvasY = padTop + minSafeY + layout.canvasTop
+  const canvasCenterX = canvasX + layout.canvasWidth / 2
+  const canvasCenterY = canvasY + layout.canvasHeight / 2
 
   // Scale strokes and typography relative to viewBox so labels stay large and legible on any wall size.
   const scaleUnit = Math.max(totalW, totalH)
@@ -259,44 +266,86 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         stroke="#818cf8"
         strokeWidth={stroke * 1.4}
       />
-      {/* Printable canvas inside margin */}
-      {paper.marginMm > 0 && (
+      {/* Printable canvas inside margin / custom draw area */}
+      {layout.hasInsetCanvas && (
         <rect
           x={canvasX}
           y={canvasY}
           width={layout.canvasWidth}
           height={layout.canvasHeight}
-          fill="none"
+          fill={paper.drawArea ? '#6366f1' : 'none'}
+          fillOpacity={paper.drawArea ? '0.08' : undefined}
           stroke="#6366f1"
-          strokeOpacity="0.6"
-          strokeWidth={stroke}
+          strokeOpacity={paper.drawArea ? '0.85' : '0.6'}
+          strokeWidth={stroke * (paper.drawArea ? 1.25 : 1)}
           strokeDasharray={`${stroke * 3} ${stroke * 2.5}`}
         />
       )}
 
-      {/* Paper size label inside the sheet */}
-      <text
-        x={centerX}
-        y={paperY + paperHeight * 0.48}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fill="#1e293b"
-        fontSize={fs * 0.95}
-        fontWeight="700"
-        fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
-      >
-        {formatPaperSize(paper, unit)}
-      </text>
-      <text
-        x={centerX}
-        y={paperY + paperHeight * 0.48 + fs * 1.15}
-        textAnchor="middle"
-        dominantBaseline="central"
-        fill="#475569"
-        fontSize={fs * 0.72}
-      >
-        Paper
-      </text>
+      {/* Paper / draw-area size labels */}
+      {paper.drawArea ? (
+        <>
+          <text
+            x={canvasCenterX}
+            y={canvasCenterY - fs * 0.35}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#312e81"
+            fontSize={Math.min(fs * 0.9, Math.max(fs * 0.55, layout.canvasWidth * 0.14))}
+            fontWeight="700"
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          >
+            {formatDimensions(layout.canvasWidth, layout.canvasHeight, unit)}
+          </text>
+          <text
+            x={canvasCenterX}
+            y={canvasCenterY + fs * 0.65}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#4338ca"
+            fontSize={Math.min(fs * 0.68, Math.max(fs * 0.45, layout.canvasWidth * 0.11))}
+          >
+            Draw area
+          </text>
+          <text
+            x={centerX}
+            y={paperY + paperHeight + fs * 1.1}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#cbd5e1"
+            fontSize={fs * 0.78}
+            fontWeight="600"
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          >
+            {formatPaperSize(paper, unit)} paper
+          </text>
+        </>
+      ) : (
+        <>
+          <text
+            x={centerX}
+            y={paperY + paperHeight * 0.48}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#1e293b"
+            fontSize={fs * 0.95}
+            fontWeight="700"
+            fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+          >
+            {formatPaperSize(paper, unit)}
+          </text>
+          <text
+            x={centerX}
+            y={paperY + paperHeight * 0.48 + fs * 1.15}
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#475569"
+            fontSize={fs * 0.72}
+          >
+            Paper
+          </text>
+        </>
+      )}
 
       {/* Top vertical drop dimension (nail line -> top edge of paper) */}
       <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">
@@ -414,11 +463,23 @@ export function PaperPlacementInstructions({
           </li>
         )}
         <li>
-          <span className="text-ink font-medium">Printable canvas:</span>{' '}
+          <span className="text-ink font-medium">{layout.paper.drawArea ? 'Drawing area:' : 'Printable canvas:'}</span>{' '}
           <span className="tabular-nums text-ink">
             {formatDual(layout.canvasWidth, unit)} × {formatDual(layout.canvasHeight, unit)}
           </span>
-          {layout.paper.marginMm > 0 ? ` (${formatDual(layout.paper.marginMm, unit)} border)` : ' (no border)'}
+          {layout.paper.drawArea ? (
+            layout.paper.drawArea.offsetXMm !== undefined || layout.paper.drawArea.offsetYMm !== undefined ? (
+              ` (${formatMeasurement(layout.canvasInsetLeftMm, unit)} from left, ${formatMeasurement(layout.canvasInsetTopMm, unit)} from top)`
+            ) : Math.abs(layout.canvasInsetLeftMm - layout.canvasInsetTopMm) < 0.25 ? (
+              ` (centered · ${formatMeasurement(layout.canvasInsetLeftMm, unit)} margin)`
+            ) : (
+              ` (centered · ${formatMeasurement(layout.canvasInsetLeftMm, unit)} L/R, ${formatMeasurement(layout.canvasInsetTopMm, unit)} T/B)`
+            )
+          ) : layout.paper.marginMm > 0 ? (
+            ` (${formatDual(layout.paper.marginMm, unit)} border)`
+          ) : (
+            ' (no border)'
+          )}
         </li>
       </ul>
       {kinematics && (
@@ -444,13 +505,14 @@ export function PaperPlacementInstructions({
   )
 }
 
-function DimensionInput({
+export function DimensionInput({
   label,
   valueMm,
   unit,
   minMm,
   maxMm,
   onChangeMm,
+  disabled = false,
 }: {
   label: string
   valueMm: number
@@ -458,6 +520,7 @@ function DimensionInput({
   minMm: number
   maxMm: number
   onChangeMm: (mm: number) => void
+  disabled?: boolean
 }) {
   const [draft, setDraft] = useState<string | null>(null)
   const displayed = draft !== null ? draft : formatUnitValue(valueMm, unit)
@@ -476,6 +539,7 @@ function DimensionInput({
         step="any"
         min={minVal}
         max={maxVal}
+        disabled={disabled}
         value={displayed}
         onFocus={() => setDraft(formatUnitValue(valueMm, unit))}
         onBlur={() => setDraft(null)}
@@ -485,13 +549,237 @@ function DimensionInput({
           const parsed = parseFloat(raw)
           if (!Number.isFinite(parsed)) return
           const mm = cleanDecimal(unitToMm(parsed, unit))
-          if (mm >= minMm && mm <= maxMm) {
-            onChangeMm(mm)
+          if (mm >= minMm - 0.05 && mm <= maxMm + 0.05) {
+            onChangeMm(cleanDecimal(Math.min(maxMm, Math.max(minMm, mm))))
           }
         }}
-        className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
+        className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums disabled:opacity-50"
       />
     </label>
+  )
+}
+
+export function PaperDrawAreaControls({
+  paper,
+  unit,
+  onChange,
+  compact = false,
+}: {
+  paper: PaperConfig
+  unit: PaperUnit
+  onChange: (next: PaperConfig) => void
+  compact?: boolean
+}) {
+  const box = resolvePaperDrawBox(paper)
+  const isCustomArea = Boolean(paper.drawArea)
+  const isCustomOffset = Boolean(
+    paper.drawArea && (paper.drawArea.offsetXMm !== undefined || paper.drawArea.offsetYMm !== undefined),
+  )
+  const maxMarginMm = Math.max(0, Math.min(150, (Math.min(paper.widthMm, paper.heightMm) - 10) / 2))
+  const minDrawW = Math.min(10, paper.widthMm)
+  const minDrawH = Math.min(10, paper.heightMm)
+  const maxOffsetX = Math.max(0, cleanDecimal(paper.widthMm - box.width))
+  const maxOffsetY = Math.max(0, cleanDecimal(paper.heightMm - box.height))
+
+  function enableCustomArea() {
+    if (paper.drawArea) return
+    onChange(
+      clampPaperDrawArea({
+        ...paper,
+        drawArea: {
+          widthMm: cleanDecimal(box.width),
+          heightMm: cleanDecimal(box.height),
+        },
+      }),
+    )
+  }
+
+  function enableBorderMargin() {
+    if (!paper.drawArea) return
+    const next = clonePaperConfig(paper)
+    delete next.drawArea
+    onChange(next)
+  }
+
+  function updateDrawArea(patch: { widthMm?: number; heightMm?: number; offsetXMm?: number; offsetYMm?: number }) {
+    const base = paper.drawArea ?? { widthMm: cleanDecimal(box.width), heightMm: cleanDecimal(box.height) }
+    onChange(
+      clampPaperDrawArea({
+        ...paper,
+        drawArea: {
+          ...base,
+          ...patch,
+        },
+      }),
+    )
+  }
+
+  function setCentered(centered: boolean) {
+    if (!paper.drawArea) return
+    if (centered) {
+      onChange({
+        ...paper,
+        drawArea: {
+          widthMm: paper.drawArea.widthMm,
+          heightMm: paper.drawArea.heightMm,
+        },
+      })
+    } else {
+      onChange(
+        clampPaperDrawArea({
+          ...paper,
+          drawArea: {
+            widthMm: paper.drawArea.widthMm,
+            heightMm: paper.drawArea.heightMm,
+            offsetXMm: cleanDecimal(box.insetLeft),
+            offsetYMm: cleanDecimal(box.insetTop),
+          },
+        }),
+      )
+    }
+  }
+
+  return (
+    <div className="space-y-2.5 rounded-control border border-line bg-well/30 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-ink">Drawing area</span>
+        <div
+          role="group"
+          aria-label="Drawing area mode"
+          className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
+        >
+          <button
+            type="button"
+            aria-pressed={!isCustomArea}
+            onClick={enableBorderMargin}
+            className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+              !isCustomArea ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+            }`}
+          >
+            Border margin
+          </button>
+          <button
+            type="button"
+            aria-pressed={isCustomArea}
+            onClick={enableCustomArea}
+            className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+              isCustomArea ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+            }`}
+          >
+            Custom size
+          </button>
+        </div>
+      </div>
+
+      {!isCustomArea ? (
+        <div className={compact ? 'grid grid-cols-[minmax(0,1fr)_auto] gap-3 items-end' : 'space-y-1.5'}>
+          <DimensionInput
+            label="Border margin"
+            valueMm={paper.marginMm}
+            unit={unit}
+            minMm={0}
+            maxMm={maxMarginMm}
+            onChangeMm={(mm) => onChange({ ...paper, marginMm: mm })}
+          />
+          <p className={`text-xs text-muted tabular-nums ${compact ? 'pb-2 text-right' : ''}`}>
+            Draws on <span className="text-ink font-medium">{formatDimensions(box.width, box.height, unit)}</span>
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-2.5">
+          <div className="grid grid-cols-2 gap-2">
+            <DimensionInput
+              label="Draw width"
+              valueMm={box.width}
+              unit={unit}
+              minMm={minDrawW}
+              maxMm={paper.widthMm}
+              onChangeMm={(mm) => updateDrawArea({ widthMm: mm })}
+            />
+            <DimensionInput
+              label="Draw height"
+              valueMm={box.height}
+              unit={unit}
+              minMm={minDrawH}
+              maxMm={paper.heightMm}
+              onChangeMm={(mm) => updateDrawArea({ heightMm: mm })}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+            <span className="text-xs text-muted">Position on sheet</span>
+            <div
+              role="group"
+              aria-label="Drawing area position"
+              className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
+            >
+              <button
+                type="button"
+                aria-pressed={!isCustomOffset}
+                onClick={() => setCentered(true)}
+                className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                  !isCustomOffset ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                Centered
+              </button>
+              <button
+                type="button"
+                aria-pressed={isCustomOffset}
+                onClick={() => setCentered(false)}
+                className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
+                  isCustomOffset ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                }`}
+              >
+                Custom offset
+              </button>
+            </div>
+          </div>
+
+          {!isCustomOffset ? (
+            <p className="text-xs text-muted tabular-nums">
+              {Math.abs(box.insetLeft - box.insetTop) < 0.25 ? (
+                <>
+                  Centered · <span className="text-ink">{formatMeasurement(box.insetLeft, unit)}</span> margin on all 4 sides
+                </>
+              ) : (
+                <>
+                  Centered · <span className="text-ink">{formatMeasurement(box.insetLeft, unit)}</span> left/right,{' '}
+                  <span className="text-ink">{formatMeasurement(box.insetTop, unit)}</span> top/bottom
+                </>
+              )}
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <div className="grid grid-cols-2 gap-2">
+                <DimensionInput
+                  label="From left edge"
+                  valueMm={box.insetLeft}
+                  unit={unit}
+                  minMm={0}
+                  maxMm={maxOffsetX}
+                  disabled={maxOffsetX <= 0}
+                  onChangeMm={(mm) => updateDrawArea({ offsetXMm: mm })}
+                />
+                <DimensionInput
+                  label="From top edge"
+                  valueMm={box.insetTop}
+                  unit={unit}
+                  minMm={0}
+                  maxMm={maxOffsetY}
+                  disabled={maxOffsetY <= 0}
+                  onChangeMm={(mm) => updateDrawArea({ offsetYMm: mm })}
+                />
+              </div>
+              <p className="text-xs text-muted tabular-nums">
+                Remaining: <span className="text-ink">{formatMeasurement(box.insetRight, unit)}</span> right,{' '}
+                <span className="text-ink">{formatMeasurement(box.insetBottom, unit)}</span> bottom
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -511,7 +799,7 @@ export function PaperSetupPanel({
   const [redoStack, setRedoStack] = useState<(PaperConfig | null)[]>([])
 
   function applyChange(next: PaperConfig | null) {
-    setUndoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    setUndoStack((prev) => [...prev.slice(-49), paper ? clonePaperConfig(paper) : null])
     setRedoStack([])
     onChange(next)
   }
@@ -520,7 +808,7 @@ export function PaperSetupPanel({
     if (undoStack.length === 0) return
     const previous = undoStack[undoStack.length - 1]
     setUndoStack((prev) => prev.slice(0, -1))
-    setRedoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    setRedoStack((prev) => [...prev.slice(-49), paper ? clonePaperConfig(paper) : null])
     onChange(previous)
   }
 
@@ -528,7 +816,7 @@ export function PaperSetupPanel({
     if (redoStack.length === 0) return
     const next = redoStack[redoStack.length - 1]
     setRedoStack((prev) => prev.slice(0, -1))
-    setUndoStack((prev) => [...prev.slice(-49), paper ? { ...paper } : null])
+    setUndoStack((prev) => [...prev.slice(-49), paper ? clonePaperConfig(paper) : null])
     onChange(next)
   }
 
@@ -590,7 +878,7 @@ export function PaperSetupPanel({
 
   function selectPreset(presetId: string) {
     if (presetId === 'custom') {
-      applyChange({ ...(paper ?? DEFAULT_PAPER), presetId: 'custom' })
+      applyChange({ ...(paper ? clonePaperConfig(paper) : { ...DEFAULT_PAPER }), presetId: 'custom' })
       return
     }
     const preset = PAPER_PRESETS.find((p) => p.id === presetId)
@@ -598,32 +886,23 @@ export function PaperSetupPanel({
     const w = isLandscape ? Math.max(preset.widthMm, preset.heightMm) : Math.min(preset.widthMm, preset.heightMm)
     const h = isLandscape ? Math.min(preset.widthMm, preset.heightMm) : Math.max(preset.widthMm, preset.heightMm)
     applyChange(
-      withAutoDrop({
-        widthMm: cleanDecimal(w),
-        heightMm: cleanDecimal(h),
-        marginMm: paper?.marginMm ?? DEFAULT_PAPER.marginMm,
-        topOffsetMm: paper?.topOffsetMm ?? 0,
-        presetId: preset.id,
-      }),
+      withAutoDrop(
+        clampPaperDrawArea({
+          widthMm: cleanDecimal(w),
+          heightMm: cleanDecimal(h),
+          marginMm: paper?.marginMm ?? DEFAULT_PAPER.marginMm,
+          ...(paper?.drawArea ? { drawArea: { ...paper.drawArea } } : {}),
+          topOffsetMm: paper?.topOffsetMm ?? 0,
+          presetId: preset.id,
+        }),
+      ),
     )
   }
 
   function setOrientation(landscape: boolean) {
     if (!paper) return
-    const short = Math.min(paper.widthMm, paper.heightMm)
-    const long = Math.max(paper.widthMm, paper.heightMm)
-    applyChange(
-      withAutoDrop({
-        ...paper,
-        widthMm: landscape ? long : short,
-        heightMm: landscape ? short : long,
-      }),
-    )
+    applyChange(withAutoDrop(orientPaperConfig(paper, landscape)))
   }
-
-  const maxMarginMm = paper
-    ? Math.max(0, Math.min(150, (Math.min(paper.widthMm, paper.heightMm) - 10) / 2))
-    : 150
 
   return (
     <div className={hideModeToggle ? 'space-y-3' : 'space-y-3 pt-2 border-t border-line'}>
@@ -729,76 +1008,55 @@ export function PaperSetupPanel({
             )}
           </div>
 
-          {topDistance && topDistance > 0 ? (
-            <>
-              <div className="grid grid-cols-2 gap-2">
-                <DimensionInput
-                  label="Width"
-                  valueMm={paper.widthMm}
-                  unit={unit}
-                  minMm={50}
-                  maxMm={5000}
-                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, widthMm: mm, presetId: 'custom' }))}
-                />
-                <DimensionInput
-                  label="Height"
-                  valueMm={paper.heightMm}
-                  unit={unit}
-                  minMm={50}
-                  maxMm={5000}
-                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, heightMm: mm, presetId: 'custom' }))}
-                />
-              </div>
+          <div className="grid grid-cols-2 gap-2">
+            <DimensionInput
+              label="Sheet width"
+              valueMm={paper.widthMm}
+              unit={unit}
+              minMm={50}
+              maxMm={5000}
+              onChangeMm={(mm) =>
+                applyChange(
+                  topDistance && topDistance > 0
+                    ? withAutoDrop(clampPaperDrawArea({ ...paper, widthMm: mm, presetId: 'custom' }))
+                    : clampPaperDrawArea({ ...paper, widthMm: mm, presetId: 'custom' }),
+                )
+              }
+            />
+            <DimensionInput
+              label="Sheet height"
+              valueMm={paper.heightMm}
+              unit={unit}
+              minMm={50}
+              maxMm={5000}
+              onChangeMm={(mm) =>
+                applyChange(
+                  topDistance && topDistance > 0
+                    ? withAutoDrop(clampPaperDrawArea({ ...paper, heightMm: mm, presetId: 'custom' }))
+                    : clampPaperDrawArea({ ...paper, heightMm: mm, presetId: 'custom' }),
+                )
+              }
+            />
+          </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <DimensionInput
-                  label="Border margin"
-                  valueMm={paper.marginMm}
-                  unit={unit}
-                  minMm={0}
-                  maxMm={maxMarginMm}
-                  onChangeMm={(mm) => applyChange(withAutoDrop({ ...paper, marginMm: mm }))}
-                />
-                <DimensionInput
-                  label="Extra drop from top"
-                  valueMm={paper.topOffsetMm}
-                  unit={unit}
-                  minMm={0}
-                  maxMm={2000}
-                  onChangeMm={(mm) => {
-                    setDropEdited(true)
-                    applyChange({ ...paper, topOffsetMm: mm })
-                  }}
-                />
-              </div>
-            </>
-          ) : (
-            <div className="grid grid-cols-3 gap-2 items-end">
-              <DimensionInput
-                label="Width"
-                valueMm={paper.widthMm}
-                unit={unit}
-                minMm={50}
-                maxMm={5000}
-                onChangeMm={(mm) => applyChange({ ...paper, widthMm: mm, presetId: 'custom' })}
-              />
-              <DimensionInput
-                label="Height"
-                valueMm={paper.heightMm}
-                unit={unit}
-                minMm={50}
-                maxMm={5000}
-                onChangeMm={(mm) => applyChange({ ...paper, heightMm: mm, presetId: 'custom' })}
-              />
-              <DimensionInput
-                label="Margin"
-                valueMm={paper.marginMm}
-                unit={unit}
-                minMm={0}
-                maxMm={maxMarginMm}
-                onChangeMm={(mm) => applyChange({ ...paper, marginMm: mm })}
-              />
-            </div>
+          <PaperDrawAreaControls
+            paper={paper}
+            unit={unit}
+            onChange={(next) => applyChange(topDistance && topDistance > 0 ? withAutoDrop(next) : next)}
+          />
+
+          {topDistance && topDistance > 0 && (
+            <DimensionInput
+              label="Extra drop from top"
+              valueMm={paper.topOffsetMm}
+              unit={unit}
+              minMm={0}
+              maxMm={2000}
+              onChangeMm={(mm) => {
+                setDropEdited(true)
+                applyChange({ ...paper, topOffsetMm: mm })
+              }}
+            />
           )}
 
           {kinematics && Math.abs(paper.topOffsetMm - kinematics.optimalTopOffsetMm) >= 2 && (

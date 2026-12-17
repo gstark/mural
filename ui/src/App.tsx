@@ -1066,6 +1066,9 @@ export default function App() {
         <SvgUploadScreen
           state={renderBackendState!}
           canvasHeight={paperLayout?.canvasHeight}
+          paper={paper}
+          paperLayout={paperLayout}
+          onPaperChange={handlePaperChange}
           initialState={svgState ?? undefined}
           onPreview={handleSvgPreview}
           onBack={handleBackToInputSelect}
@@ -1077,6 +1080,9 @@ export default function App() {
         <RasterUploadScreen
           state={renderBackendState!}
           canvasHeight={paperLayout?.canvasHeight}
+          paper={paper}
+          paperLayout={paperLayout}
+          onPaperChange={handlePaperChange}
           initialState={rasterState ?? undefined}
           onPreview={handleRasterPreview}
           onBack={handleBackToInputSelect}

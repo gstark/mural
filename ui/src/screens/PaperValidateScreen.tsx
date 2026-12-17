@@ -4,7 +4,7 @@ import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { showErrorAlert } from '../components/AlertModal'
 import { PaperSetupPanel } from '../components/PaperSetupPanel'
-import { computePaperLayout, formatPaperSize, type PaperConfig, type PaperLayout } from '../paper'
+import { computePaperLayout, formatPaperSummary, type PaperConfig, type PaperLayout } from '../paper'
 import type { BackendState, DrawingCorner } from '../types'
 
 interface Props {
@@ -58,7 +58,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
   function handleCorner(corner: DrawingCorner) {
     if (!layout) return
     const pt = targetMode === 'paper' ? layout.paperCorners[corner] : layout.canvasCorners[corner]
-    const label = `${CORNER_LABELS[corner]} (${targetMode === 'paper' ? 'paper' : 'margin'})`
+    const label = `${CORNER_LABELS[corner]} (${targetMode === 'paper' ? 'paper' : 'draw area'})`
     void moveTo(label, () => botToPoint(pt.x, pt.y))
   }
 
@@ -69,7 +69,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
       title="Paper & canvas check"
       subtitle={
         paper
-          ? `Active paper: ${formatPaperSize(paper)}. Send the pen (pen up) to any corner to verify placement on the wall.`
+          ? `Active paper: ${formatPaperSummary(paper)}. Send the pen (pen up) to any corner to verify placement on the wall.`
           : 'Enable Paper mode to lock drawings to a physical sheet and check its four corners.'
       }
     >
@@ -84,7 +84,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
           <div className="min-w-0 space-y-3 lg:order-2 lg:sticky lg:top-6 lg:border-l lg:border-line lg:pl-7">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium text-ink">Move pen to corner</span>
-              {layout.paper.marginMm > 0 && (
+              {layout.hasInsetCanvas && (
                 <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
                   <button
                     type="button"
@@ -104,7 +104,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
                       targetMode === 'canvas' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
                     }`}
                   >
-                    Printable margin
+                    Drawing area
                   </button>
                 </div>
               )}

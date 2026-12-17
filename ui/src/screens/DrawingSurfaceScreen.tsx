@@ -6,9 +6,13 @@ import {
   computePaperLayout,
   DEFAULT_PAPER,
   evaluatePaperKinematics,
+  formatDimensions,
   formatDual,
   formatPaperSize,
+  formatPaperSummary,
   loadSavedPaperUnit,
+  orientPaperConfig,
+  resolvePaperDrawBox,
   type PaperConfig,
   type PaperUnit,
 } from '../paper'
@@ -24,13 +28,29 @@ interface Props {
   onImportJob: (job: LoadedMuralJob) => Promise<void>
 }
 
-function OrientationIcon({ orientation }: { orientation: 'landscape' | 'portrait' }) {
+function OrientationIcon({
+  orientation,
+  paper,
+}: {
+  orientation: 'landscape' | 'portrait'
+  paper?: PaperConfig
+}) {
   const isLandscape = orientation === 'landscape'
   const w = isLandscape ? 38 : 26
   const h = isLandscape ? 26 : 38
   const x = (44 - w) / 2
   const y = (44 - h) / 2
-  const inset = 5
+  let innerX = x + 5
+  let innerY = y + 5
+  let innerW = w - 10
+  let innerH = h - 10
+  if (paper && paper.widthMm > 0 && paper.heightMm > 0) {
+    const box = resolvePaperDrawBox(paper)
+    innerX = x + (box.insetLeft / paper.widthMm) * w
+    innerY = y + (box.insetTop / paper.heightMm) * h
+    innerW = Math.max(4, (box.width / paper.widthMm) * w)
+    innerH = Math.max(4, (box.height / paper.heightMm) * h)
+  }
   return (
     <svg
       viewBox="0 0 44 44"
@@ -48,13 +68,13 @@ function OrientationIcon({ orientation }: { orientation: 'landscape' | 'portrait
         strokeWidth={2}
       />
       <rect
-        x={x + inset}
-        y={y + inset}
-        width={w - inset * 2}
-        height={h - inset * 2}
+        x={innerX}
+        y={innerY}
+        width={innerW}
+        height={innerH}
         rx={1.5}
         stroke="currentColor"
-        strokeOpacity={0.45}
+        strokeOpacity={paper?.drawArea ? 0.8 : 0.45}
         strokeWidth={1.25}
         strokeDasharray="3 2.5"
       />
@@ -91,13 +111,7 @@ export function DrawingSurfaceScreen({
   }, [loadedJob])
 
   function pickOrientation(landscape: boolean) {
-    const shortSide = Math.min(draftPaper.widthMm, draftPaper.heightMm)
-    const longSide = Math.max(draftPaper.widthMm, draftPaper.heightMm)
-    const oriented: PaperConfig = {
-      ...draftPaper,
-      widthMm: landscape ? longSide : shortSide,
-      heightMm: landscape ? shortSide : longSide,
-    }
+    const oriented = orientPaperConfig(draftPaper, landscape)
     setDraftPaper(oriented)
     onChoosePaper(oriented)
   }
@@ -150,7 +164,7 @@ export function DrawingSurfaceScreen({
             <dd className="text-ink tabular-nums">{formatDual(manifest.topDistance, unit)}</dd>
             <dt className="text-muted">Surface</dt>
             <dd className="text-ink">
-              {manifest.paper ? `Paper · ${formatPaperSize(manifest.paper, unit)}` : 'Full wall'}
+              {manifest.paper ? `Paper · ${formatPaperSummary(manifest.paper, unit)}` : 'Full wall'}
             </dd>
             {loadedJob.layers && loadedJob.layers.length > 1 ? (
               <>
@@ -218,13 +232,15 @@ export function DrawingSurfaceScreen({
   }
 
   if (phase === 'paper') {
-    const shortSide = Math.min(draftPaper.widthMm, draftPaper.heightMm)
-    const longSide = Math.max(draftPaper.widthMm, draftPaper.heightMm)
-    const landscapeLabel = formatPaperSize({ ...draftPaper, widthMm: longSide, heightMm: shortSide }, unit)
-    const portraitLabel = formatPaperSize({ ...draftPaper, widthMm: shortSide, heightMm: longSide }, unit)
+    const landscapePaper = orientPaperConfig(draftPaper, true)
+    const portraitPaper = orientPaperConfig(draftPaper, false)
+    const landscapeLabel = formatPaperSize(landscapePaper, unit)
+    const portraitLabel = formatPaperSize(portraitPaper, unit)
+    const landscapeDrawBox = landscapePaper.drawArea ? resolvePaperDrawBox(landscapePaper) : null
+    const portraitDrawBox = portraitPaper.drawArea ? resolvePaperDrawBox(portraitPaper) : null
 
     return (
-      <Card title="Paper size" subtitle="Choose your sheet size and border margin, then pick an orientation.">
+      <Card title="Paper size" subtitle="Choose your sheet size and drawing area, then pick an orientation.">
         <PaperSetupPanel
           paper={draftPaper}
           onChange={(next) => {
@@ -241,10 +257,15 @@ export function DrawingSurfaceScreen({
             onClick={() => pickOrientation(true)}
             className="group rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center space-y-2"
           >
-            <OrientationIcon orientation="landscape" />
+            <OrientationIcon orientation="landscape" paper={landscapePaper} />
             <div>
               <p className="text-base font-semibold text-ink">Landscape</p>
               <p className="text-xs text-muted tabular-nums mt-0.5">{landscapeLabel}</p>
+              {landscapeDrawBox && (
+                <p className="text-[11px] text-marker tabular-nums mt-0.5">
+                  Draw {formatDimensions(landscapeDrawBox.width, landscapeDrawBox.height, unit)}
+                </p>
+              )}
             </div>
           </button>
           <button
@@ -252,10 +273,15 @@ export function DrawingSurfaceScreen({
             onClick={() => pickOrientation(false)}
             className="group rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center space-y-2"
           >
-            <OrientationIcon orientation="portrait" />
+            <OrientationIcon orientation="portrait" paper={portraitPaper} />
             <div>
               <p className="text-base font-semibold text-ink">Portrait</p>
               <p className="text-xs text-muted tabular-nums mt-0.5">{portraitLabel}</p>
+              {portraitDrawBox && (
+                <p className="text-[11px] text-marker tabular-nums mt-0.5">
+                  Draw {formatDimensions(portraitDrawBox.width, portraitDrawBox.height, unit)}
+                </p>
+              )}
             </div>
           </button>
         </div>
@@ -285,7 +311,7 @@ export function DrawingSurfaceScreen({
           <p className="text-base font-semibold text-ink">Paper</p>
           <p className="text-sm text-muted mt-1">
             {paper
-              ? `Pick sheet size and orientation (last used ${formatPaperSize(paper)})`
+              ? `Pick sheet size and orientation (last used ${formatPaperSummary(paper)})`
               : 'Pick sheet size and orientation, then compute or set pin distance'}
           </p>
         </button>

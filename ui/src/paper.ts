@@ -76,17 +76,49 @@ export function formatMeasurement(mm: number, unit: PaperUnit): string {
   return `${val} ${unit}`
 }
 
+export interface PaperDrawArea {
+  /** Desired drawing area width inside the paper [mm] */
+  widthMm: number
+  /** Desired drawing area height inside the paper [mm] */
+  heightMm: number
+  /** Optional horizontal offset from the paper's left edge [mm]. Omit to center horizontally. */
+  offsetXMm?: number
+  /** Optional vertical offset from the paper's top edge [mm]. Omit to center vertically. */
+  offsetYMm?: number
+}
+
 export interface PaperConfig {
   /** Sheet width [mm] */
   widthMm: number
   /** Sheet height [mm] */
   heightMm: number
-  /** Uniform inset margin on all 4 sides [mm] */
+  /** Uniform inset margin on all 4 sides [mm] (used when drawArea is not set) */
   marginMm: number
+  /** Optional explicit sub-region within the paper to draw on (overrides marginMm when set) */
+  drawArea?: PaperDrawArea | null
   /** Extra vertical offset below the top safe line (minSafeY) [mm], default 0 */
   topOffsetMm: number
   /** Optional preset identifier for UI display */
   presetId?: string
+}
+
+export interface ResolvedDrawBox {
+  /** Inset from paper's left edge to drawing area left edge [mm] */
+  insetLeft: number
+  /** Inset from paper's top edge to drawing area top edge [mm] */
+  insetTop: number
+  /** Inset from drawing area right edge to paper's right edge [mm] */
+  insetRight: number
+  /** Inset from drawing area bottom edge to paper's bottom edge [mm] */
+  insetBottom: number
+  /** Drawing area width inside the paper [mm] (before wall safeWidth clamping) */
+  width: number
+  /** Drawing area height inside the paper [mm] */
+  height: number
+  /** True when an explicit custom drawArea is active */
+  isCustomArea: boolean
+  /** True when custom drawArea specifies an explicit left/top offset instead of centering */
+  isCustomOffset: boolean
 }
 
 export interface PaperPreset {
@@ -129,11 +161,18 @@ export interface PaperLayout {
   paperTop: number
   paperWidth: number
   paperHeight: number
-  /** Printable canvas rectangle (paper inset by margin, clamped to [0, safeWidth]) in safe-zone coords [mm] */
+  /** Printable canvas rectangle (inset by margin or custom drawArea, clamped to [0, safeWidth]) in safe-zone coords [mm] */
   canvasLeft: number
   canvasTop: number
   canvasWidth: number
   canvasHeight: number
+  /** True when the printable canvas is strictly smaller than the paper sheet on at least one edge */
+  hasInsetCanvas: boolean
+  /** Inset from each physical paper edge to the printable canvas [mm] */
+  canvasInsetLeftMm: number
+  canvasInsetRightMm: number
+  canvasInsetTopMm: number
+  canvasInsetBottomMm: number
   /** Tape-measure placement from the nails [mm] */
   wallLeftFromLeftNailMm: number
   wallRightFromRightNailMm: number
@@ -150,32 +189,173 @@ export interface PaperLayout {
   canvasCenter: PaperPoint
 }
 
+export function isPaperDrawArea(value: unknown, paperWidthMm: number, paperHeightMm: number): value is PaperDrawArea {
+  if (typeof value !== 'object' || value === null) return false
+  const d = value as Record<string, unknown>
+  if (
+    typeof d.widthMm !== 'number' ||
+    !Number.isFinite(d.widthMm) ||
+    d.widthMm < 10 ||
+    d.widthMm > paperWidthMm + 0.5
+  ) {
+    return false
+  }
+  if (
+    typeof d.heightMm !== 'number' ||
+    !Number.isFinite(d.heightMm) ||
+    d.heightMm < 10 ||
+    d.heightMm > paperHeightMm + 0.5
+  ) {
+    return false
+  }
+  if (
+    d.offsetXMm !== undefined &&
+    (typeof d.offsetXMm !== 'number' || !Number.isFinite(d.offsetXMm) || d.offsetXMm < 0 || d.offsetXMm > paperWidthMm)
+  ) {
+    return false
+  }
+  if (
+    d.offsetYMm !== undefined &&
+    (typeof d.offsetYMm !== 'number' || !Number.isFinite(d.offsetYMm) || d.offsetYMm < 0 || d.offsetYMm > paperHeightMm)
+  ) {
+    return false
+  }
+  return true
+}
+
 export function isPaperConfig(value: unknown): value is PaperConfig {
   if (typeof value !== 'object' || value === null) return false
   const p = value as Record<string, unknown>
-  return (
-    typeof p.widthMm === 'number' &&
-    Number.isFinite(p.widthMm) &&
-    p.widthMm >= 50 &&
-    p.widthMm <= 5000 &&
-    typeof p.heightMm === 'number' &&
-    Number.isFinite(p.heightMm) &&
-    p.heightMm >= 50 &&
-    p.heightMm <= 5000 &&
-    typeof p.marginMm === 'number' &&
-    Number.isFinite(p.marginMm) &&
-    p.marginMm >= 0 &&
-    p.marginMm * 2 < Math.min(p.widthMm, p.heightMm) &&
-    typeof p.topOffsetMm === 'number' &&
-    Number.isFinite(p.topOffsetMm) &&
-    p.topOffsetMm >= 0 &&
-    p.topOffsetMm <= 2000 &&
-    (p.presetId === undefined || typeof p.presetId === 'string')
-  )
+  if (
+    typeof p.widthMm !== 'number' ||
+    !Number.isFinite(p.widthMm) ||
+    p.widthMm < 50 ||
+    p.widthMm > 5000 ||
+    typeof p.heightMm !== 'number' ||
+    !Number.isFinite(p.heightMm) ||
+    p.heightMm < 50 ||
+    p.heightMm > 5000 ||
+    typeof p.marginMm !== 'number' ||
+    !Number.isFinite(p.marginMm) ||
+    p.marginMm < 0 ||
+    p.marginMm * 2 >= Math.min(p.widthMm, p.heightMm) ||
+    typeof p.topOffsetMm !== 'number' ||
+    !Number.isFinite(p.topOffsetMm) ||
+    p.topOffsetMm < 0 ||
+    p.topOffsetMm > 2000 ||
+    (p.presetId !== undefined && typeof p.presetId !== 'string')
+  ) {
+    return false
+  }
+  if (p.drawArea !== undefined && p.drawArea !== null && !isPaperDrawArea(p.drawArea, p.widthMm, p.heightMm)) {
+    return false
+  }
+  return true
 }
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v))
+}
+
+export function clonePaperConfig(paper: PaperConfig): PaperConfig {
+  return {
+    ...paper,
+    ...(paper.drawArea ? { drawArea: { ...paper.drawArea } } : {}),
+  }
+}
+
+/** Clamps a paper config's custom drawArea (and margin) so it always fits inside widthMm × heightMm. */
+export function clampPaperDrawArea(paper: PaperConfig): PaperConfig {
+  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
+  const marginMm = clamp(paper.marginMm, 0, maxMargin)
+  if (!paper.drawArea) {
+    return marginMm === paper.marginMm ? paper : { ...paper, marginMm }
+  }
+  const minDim = Math.min(10, paper.widthMm, paper.heightMm)
+  const widthMm = cleanDecimal(clamp(paper.drawArea.widthMm, minDim, paper.widthMm))
+  const heightMm = cleanDecimal(clamp(paper.drawArea.heightMm, minDim, paper.heightMm))
+  const maxX = Math.max(0, paper.widthMm - widthMm)
+  const maxY = Math.max(0, paper.heightMm - heightMm)
+  const drawArea: PaperDrawArea = {
+    widthMm,
+    heightMm,
+    ...(paper.drawArea.offsetXMm !== undefined
+      ? { offsetXMm: cleanDecimal(clamp(paper.drawArea.offsetXMm, 0, maxX)) }
+      : {}),
+    ...(paper.drawArea.offsetYMm !== undefined
+      ? { offsetYMm: cleanDecimal(clamp(paper.drawArea.offsetYMm, 0, maxY)) }
+      : {}),
+  }
+  return { ...paper, marginMm, drawArea }
+}
+
+/**
+ * Sets a sheet to landscape or portrait orientation. When the sheet actually rotates 90°,
+ * any custom drawArea rotates with it so proportions and fit are preserved.
+ */
+export function orientPaperConfig(paper: PaperConfig, landscape: boolean): PaperConfig {
+  const isSquare = Math.abs(paper.widthMm - paper.heightMm) < 0.01
+  const currentlyLandscape = paper.widthMm > paper.heightMm
+  if (isSquare || currentlyLandscape === landscape) {
+    return clampPaperDrawArea(clonePaperConfig(paper))
+  }
+  const short = Math.min(paper.widthMm, paper.heightMm)
+  const long = Math.max(paper.widthMm, paper.heightMm)
+  const nextDrawArea: PaperDrawArea | null | undefined = paper.drawArea
+    ? {
+        widthMm: paper.drawArea.heightMm,
+        heightMm: paper.drawArea.widthMm,
+        ...(paper.drawArea.offsetYMm !== undefined ? { offsetXMm: paper.drawArea.offsetYMm } : {}),
+        ...(paper.drawArea.offsetXMm !== undefined ? { offsetYMm: paper.drawArea.offsetXMm } : {}),
+      }
+    : paper.drawArea
+  return clampPaperDrawArea({
+    ...paper,
+    widthMm: landscape ? long : short,
+    heightMm: landscape ? short : long,
+    drawArea: nextDrawArea,
+  })
+}
+
+/** Resolves the drawing box relative to the paper sheet's top-left corner [mm]. */
+export function resolvePaperDrawBox(paper: PaperConfig): ResolvedDrawBox {
+  if (paper.drawArea) {
+    const minW = Math.min(10, paper.widthMm)
+    const minH = Math.min(10, paper.heightMm)
+    const width = Math.max(1, clamp(paper.drawArea.widthMm, minW, paper.widthMm))
+    const height = Math.max(1, clamp(paper.drawArea.heightMm, minH, paper.heightMm))
+    const maxX = Math.max(0, paper.widthMm - width)
+    const maxY = Math.max(0, paper.heightMm - height)
+    const insetLeft =
+      paper.drawArea.offsetXMm !== undefined ? clamp(paper.drawArea.offsetXMm, 0, maxX) : maxX / 2
+    const insetTop =
+      paper.drawArea.offsetYMm !== undefined ? clamp(paper.drawArea.offsetYMm, 0, maxY) : maxY / 2
+    const insetRight = Math.max(0, paper.widthMm - width - insetLeft)
+    const insetBottom = Math.max(0, paper.heightMm - height - insetTop)
+    return {
+      insetLeft,
+      insetTop,
+      insetRight,
+      insetBottom,
+      width,
+      height,
+      isCustomArea: true,
+      isCustomOffset: paper.drawArea.offsetXMm !== undefined || paper.drawArea.offsetYMm !== undefined,
+    }
+  }
+
+  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
+  const margin = clamp(paper.marginMm, 0, maxMargin)
+  return {
+    insetLeft: margin,
+    insetTop: margin,
+    insetRight: margin,
+    insetBottom: margin,
+    width: Math.max(1, paper.widthMm - 2 * margin),
+    height: Math.max(1, paper.heightMm - 2 * margin),
+    isCustomArea: false,
+    isCustomOffset: false,
+  }
 }
 
 /**
@@ -197,15 +377,23 @@ export function computePaperLayout(
   const paperRight = paperLeft + paper.widthMm
   const paperBottom = paperTop + paper.heightMm
 
-  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
-  const margin = clamp(paper.marginMm, 0, maxMargin)
+  const box = resolvePaperDrawBox(paper)
 
-  const canvasLeft = clamp(paperLeft + margin, 0, safeWidth)
-  const canvasRight = clamp(paperRight - margin, canvasLeft, safeWidth)
-  const canvasTop = paperTop + margin
-  const canvasBottom = Math.max(canvasTop, paperBottom - margin)
+  const canvasLeft = clamp(paperLeft + box.insetLeft, 0, safeWidth)
+  const canvasRight = clamp(paperLeft + box.insetLeft + box.width, canvasLeft, safeWidth)
+  const canvasTop = paperTop + box.insetTop
+  const canvasBottom = Math.max(canvasTop, paperTop + box.insetTop + box.height)
   const canvasWidth = Math.max(1, canvasRight - canvasLeft)
   const canvasHeight = Math.max(1, canvasBottom - canvasTop)
+  const canvasInsetLeftMm = Math.max(0, canvasLeft - paperLeft)
+  const canvasInsetRightMm = Math.max(0, paperRight - canvasRight)
+  const canvasInsetTopMm = Math.max(0, canvasTop - paperTop)
+  const canvasInsetBottomMm = Math.max(0, paperBottom - canvasBottom)
+  const hasInsetCanvas =
+    canvasInsetLeftMm > 0.25 ||
+    canvasInsetRightMm > 0.25 ||
+    canvasInsetTopMm > 0.25 ||
+    canvasInsetBottomMm > 0.25
 
   const clampedPaperLeft = clamp(paperLeft, 0, safeWidth)
   const clampedPaperRight = clamp(paperRight, 0, safeWidth)
@@ -229,6 +417,11 @@ export function computePaperLayout(
     canvasTop,
     canvasWidth,
     canvasHeight,
+    hasInsetCanvas,
+    canvasInsetLeftMm,
+    canvasInsetRightMm,
+    canvasInsetTopMm,
+    canvasInsetBottomMm,
     wallLeftFromLeftNailMm,
     wallRightFromRightNailMm,
     wallTopBelowNailsMm,
@@ -261,25 +454,38 @@ export function formatDual(mm: number, unit: PaperUnit = 'in'): string {
   return `${formatMeasurement(mm, unit)} (${formatMeasurement(mm, secondaryUnitFor(unit))})`
 }
 
-/** Short label for a paper config, e.g. `22" × 28"`, `558.8 × 711.2 mm`, or `55.88 × 71.12 cm`. */
-export function formatPaperSize(paper: PaperConfig, unit?: PaperUnit): string {
+/** Formats a width × height pair in the requested unit (or auto-detects imperial vs mm when omitted). */
+export function formatDimensions(widthMm: number, heightMm: number, unit?: PaperUnit): string {
   if (unit === 'in') {
-    return `${fmtTrimmed(paper.widthMm / MM_PER_INCH, 2)}" × ${fmtTrimmed(paper.heightMm / MM_PER_INCH, 2)}"`
+    return `${fmtTrimmed(widthMm / MM_PER_INCH, 2)}" × ${fmtTrimmed(heightMm / MM_PER_INCH, 2)}"`
   }
   if (unit === 'cm') {
-    return `${fmtTrimmed(paper.widthMm / 10, 2)} × ${fmtTrimmed(paper.heightMm / 10, 2)} cm`
+    return `${fmtTrimmed(widthMm / 10, 2)} × ${fmtTrimmed(heightMm / 10, 2)} cm`
   }
   if (unit === 'mm') {
-    return `${fmtTrimmed(paper.widthMm, 2)} × ${fmtTrimmed(paper.heightMm, 2)} mm`
+    return `${fmtTrimmed(widthMm, 2)} × ${fmtTrimmed(heightMm, 2)} mm`
   }
-  const inW = paper.widthMm / MM_PER_INCH
-  const inH = paper.heightMm / MM_PER_INCH
+  const inW = widthMm / MM_PER_INCH
+  const inH = heightMm / MM_PER_INCH
   const looksImperial =
     Math.abs(inW - Math.round(inW * 2) / 2) < 0.05 && Math.abs(inH - Math.round(inH * 2) / 2) < 0.05
   if (looksImperial) {
     return `${fmtTrimmed(inW, 2)}" × ${fmtTrimmed(inH, 2)}"`
   }
-  return `${fmtTrimmed(paper.widthMm, 2)} × ${fmtTrimmed(paper.heightMm, 2)} mm`
+  return `${fmtTrimmed(widthMm, 2)} × ${fmtTrimmed(heightMm, 2)} mm`
+}
+
+/** Short label for a paper config, e.g. `22" × 28"`, `558.8 × 711.2 mm`, or `55.88 × 71.12 cm`. */
+export function formatPaperSize(paper: PaperConfig, unit?: PaperUnit): string {
+  return formatDimensions(paper.widthMm, paper.heightMm, unit)
+}
+
+/** Label for a paper sheet that also calls out an active custom draw area, e.g. `18" × 22" (draw 12" × 16")`. */
+export function formatPaperSummary(paper: PaperConfig, unit?: PaperUnit): string {
+  const sheet = formatPaperSize(paper, unit)
+  if (!paper.drawArea) return sheet
+  const box = resolvePaperDrawBox(paper)
+  return `${sheet} (draw ${formatDimensions(box.width, box.height, unit)})`
 }
 
 /**
@@ -619,23 +825,24 @@ function solveAtFramePoint(topDistance: number, fx: number, fy: number) {
   return beltLengths(g, x, y, first.gamma)
 }
 
-/** Smallest frameY (>= minSafeY) where peak belt load across a centered horizontal span of widthMm
+/** Smallest frameY (>= minSafeY) where peak belt load across horizontal span [fxLeft, fxRight]
  *  stays at or below targetLoad (default 0.85, the firmware's LoadLimit pull speed cap). */
 function optimalDrawTopFrameYMm(
   topDistance: number,
-  widthMm: number,
+  fxLeft: number,
+  fxRight: number,
   safeYFraction = 0.25,
   targetLoad = 0.85,
 ): number {
   const minSafeY = topDistance * safeYFraction
   const maxDrop = Math.max(minSafeY, topDistance * 1.1)
-  const halfW = Math.max(0, Math.min(widthMm / 2, topDistance / 2 - 60))
-  const cx = topDistance / 2
+  const clampedLeft = clamp(fxLeft, 60, topDistance - 60)
+  const clampedRight = clamp(fxRight, clampedLeft, topDistance - 60)
 
   const maxLoadAtY = (fy: number) => {
     let worst = 0
     for (let i = 0; i <= 8; i++) {
-      const fx = cx - halfW + (2 * halfW * i) / 8
+      const fx = clampedLeft + ((clampedRight - clampedLeft) * i) / 8
       const s = solveAtFramePoint(topDistance, fx, fy)
       worst = Math.max(worst, s.leftLoad, s.rightLoad)
     }
@@ -664,14 +871,15 @@ export function optimalTopOffsetMm(
   safeYFraction = 0.25,
   targetLoad = 0.85,
 ): number {
-  const safeWidth = topDistance * (1 - 2 * safeXFraction)
+  const minSafeX = topDistance * safeXFraction
   const minSafeY = topDistance * safeYFraction
-  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
-  const margin = clamp(paper.marginMm, 0, maxMargin)
-  const drawWidth = Math.max(10, Math.min(paper.widthMm - 2 * margin, safeWidth))
+  const box = resolvePaperDrawBox(paper)
+  const paperLeftFrameX = (topDistance - paper.widthMm) / 2
+  const drawLeftFrameX = clamp(paperLeftFrameX + box.insetLeft, minSafeX, topDistance - minSafeX)
+  const drawRightFrameX = clamp(paperLeftFrameX + box.insetLeft + box.width, drawLeftFrameX, topDistance - minSafeX)
 
-  const drawTopFrameY = optimalDrawTopFrameYMm(topDistance, drawWidth, safeYFraction, targetLoad)
-  const paperTopFrameY = Math.max(minSafeY, drawTopFrameY - margin)
+  const drawTopFrameY = optimalDrawTopFrameYMm(topDistance, drawLeftFrameX, drawRightFrameX, safeYFraction, targetLoad)
+  const paperTopFrameY = Math.max(minSafeY, drawTopFrameY - box.insetTop)
   return Math.max(0, Math.ceil(paperTopFrameY - minSafeY))
 }
 
@@ -682,20 +890,22 @@ export function optimalPinDistance(
   safeXFraction = 0.2,
   safeYFraction = 0.25,
 ): number {
-  const maxMargin = Math.max(0, Math.min(paper.widthMm, paper.heightMm) / 2 - 5)
-  const margin = clamp(paper.marginMm, 0, maxMargin)
-  const drawW = Math.max(10, paper.widthMm - 2 * margin)
-  const drawH = Math.max(10, paper.heightMm - 2 * margin)
+  const box = resolvePaperDrawBox(paper)
+  const drawH = Math.max(10, box.height)
   const safeSpan = 1 - 2 * safeXFraction
   const minD = Math.max(600, Math.ceil(paper.widthMm / safeSpan / 10) * 10)
   const maxD = Math.max(4000, Math.ceil((paper.widthMm * 4) / 10) * 10)
 
   for (let d = minD; d <= maxD; d += 10) {
-    const drawTopY = optimalDrawTopFrameYMm(d, drawW, safeYFraction, 0.85)
+    const paperLeftFrameX = (d - paper.widthMm) / 2
+    const drawLeftX = paperLeftFrameX + box.insetLeft
+    const drawRightX = drawLeftX + box.width
+    const drawTopY = optimalDrawTopFrameYMm(d, drawLeftX, drawRightX, safeYFraction, 0.85)
     const botY = drawTopY + drawH
-    const corner = solveAtFramePoint(d, d / 2 - drawW / 2, botY)
-    const minLoad = Math.min(corner.leftLoad, corner.rightLoad)
-    const tiltDeg = (Math.abs(corner.gamma) * 180) / Math.PI
+    const leftCorner = solveAtFramePoint(d, drawLeftX, botY)
+    const rightCorner = solveAtFramePoint(d, drawRightX, botY)
+    const minLoad = Math.min(leftCorner.leftLoad, leftCorner.rightLoad, rightCorner.leftLoad, rightCorner.rightLoad)
+    const tiltDeg = Math.max((Math.abs(leftCorner.gamma) * 180) / Math.PI, (Math.abs(rightCorner.gamma) * 180) / Math.PI)
     if (minLoad >= 0.36 && tiltDeg <= 30.0) {
       return d
     }
@@ -713,8 +923,9 @@ export function evaluatePaperKinematics(
 ): PaperKinematicsSummary {
   const safeWidth = topDistance * (1 - 2 * safeXFraction)
   const layout = computePaperLayout(paper, topDistance, safeWidth, safeXFraction, safeYFraction)
-  const cx = topDistance / 2
-  const halfW = layout.canvasWidth / 2
+  const fxLeft = layout.minSafeX + layout.canvasLeft
+  const fxRight = fxLeft + layout.canvasWidth
+  const fxMid = (fxLeft + fxRight) / 2
   const fyTop = layout.minSafeY + layout.canvasTop
   const fyBot = fyTop + layout.canvasHeight
 
@@ -722,7 +933,7 @@ export function evaluatePaperKinematics(
   let minLoad = Infinity
   let maxTiltDeg = 0
   for (const fy of [fyTop, (fyTop + fyBot) / 2, fyBot]) {
-    for (const fx of [cx - halfW, cx, cx + halfW]) {
+    for (const fx of [fxLeft, fxMid, fxRight]) {
       const s = solveAtFramePoint(topDistance, fx, fy)
       maxLoad = Math.max(maxLoad, s.leftLoad, s.rightLoad)
       minLoad = Math.min(minLoad, s.leftLoad, s.rightLoad)

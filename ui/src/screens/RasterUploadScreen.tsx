@@ -1,28 +1,72 @@
 import { useState, useEffect, useRef } from 'react'
 import type { BackendState } from '../types'
 import { parseRasterImage, getRasterPreviewDataUrl, type RasterImageState } from '../rasterControl'
-import { nudge, zoom, transformText, type AffineTransform } from '../svgControl'
-import { fitTransformToCanvas } from '../paper'
+import { nudge, zoom, transformText, DEFAULT_TRANSFORM, type AffineTransform } from '../svgControl'
+import { fitTransformToCanvas, formatDimensions, type PaperConfig, type PaperLayout } from '../paper'
 import { showAlert } from '../components/AlertModal'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { DPad } from '../components/DPad'
+import { PaperPreviewFrame, PaperRangeEditor, usePaperUnitState } from '../components/PaperPreviewFrame'
 
 interface Props {
   state: BackendState
   canvasHeight?: number
+  paper?: PaperConfig | null
+  paperLayout?: PaperLayout | null
+  onPaperChange?: (paper: PaperConfig) => void
   initialState?: RasterImageState
   onPreview: (imageState: RasterImageState) => void
   onBack: () => void
 }
 
-export function RasterUploadScreen({ state, canvasHeight, initialState, onPreview, onBack }: Props) {
+export function RasterUploadScreen({
+  state,
+  canvasHeight,
+  paper = null,
+  paperLayout = null,
+  onPaperChange,
+  initialState,
+  onPreview,
+  onBack,
+}: Props) {
   const [imageState, setImageState] = useState<RasterImageState | null>(initialState ?? null)
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
   const [txText, setTxText] = useState(initialState ? transformText(initialState.transform) : '')
   const [undoStack, setUndoStack] = useState<AffineTransform[]>([])
   const [redoStack, setRedoStack] = useState<AffineTransform[]>([])
+  const [unit, setUnit] = usePaperUnitState()
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const effectiveCanvasWidth = state.safeWidth ?? 1000
+  const effectiveCanvasHeight = paperLayout?.canvasHeight ?? canvasHeight
+  const sizedForRef = useRef<{ width: number; height?: number }>({
+    width: initialState?.width ?? effectiveCanvasWidth,
+    height: effectiveCanvasHeight,
+  })
+
+  // Re-fit the loaded image whenever the user changes the drawing area on the paper.
+  useEffect(() => {
+    const prev = sizedForRef.current
+    const widthChanged = Math.abs(effectiveCanvasWidth - prev.width) > 0.05
+    const heightChanged =
+      effectiveCanvasHeight !== prev.height &&
+      (effectiveCanvasHeight === undefined ||
+        prev.height === undefined ||
+        Math.abs(effectiveCanvasHeight - prev.height) > 0.05)
+    if (!widthChanged && !heightChanged) return
+    sizedForRef.current = { width: effectiveCanvasWidth, height: effectiveCanvasHeight }
+    if (!imageState) return
+
+    const nextHeight = (effectiveCanvasWidth / imageState.naturalWidth) * imageState.naturalHeight
+    const nextTransform = effectiveCanvasHeight
+      ? fitTransformToCanvas(imageState.naturalWidth, imageState.naturalHeight, effectiveCanvasWidth, effectiveCanvasHeight)
+      : ([...DEFAULT_TRANSFORM] as AffineTransform)
+    setImageState((cur) => (cur ? { ...cur, width: effectiveCanvasWidth, height: nextHeight, transform: nextTransform } : cur))
+    setTxText(transformText(nextTransform))
+    setUndoStack([])
+    setRedoStack([])
+  }, [effectiveCanvasWidth, effectiveCanvasHeight, imageState])
 
   // Revoke raw file object URL when imageState changes or component unmounts
   useEffect(() => {
@@ -69,12 +113,13 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
       return
     }
     try {
-      const canvasWidth = state.safeWidth ?? 1000
+      const canvasWidth = effectiveCanvasWidth
       const parsedBase = await parseRasterImage(file, canvasWidth)
-      const initialTransform = canvasHeight
-        ? fitTransformToCanvas(parsedBase.naturalWidth, parsedBase.naturalHeight, canvasWidth, canvasHeight)
+      const initialTransform = effectiveCanvasHeight
+        ? fitTransformToCanvas(parsedBase.naturalWidth, parsedBase.naturalHeight, canvasWidth, effectiveCanvasHeight)
         : parsedBase.transform
       const parsed = { ...parsedBase, transform: initialTransform }
+      sizedForRef.current = { width: canvasWidth, height: effectiveCanvasHeight }
       setImageState(parsed)
       setTxText(transformText(parsed.transform))
       setUndoStack([])
@@ -137,28 +182,54 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
 
   function handleZoom(dir: Parameters<typeof zoom>[0]) {
     if (!imageState) return
+    if (dir === 'reset' && effectiveCanvasHeight) {
+      applyTransform(
+        fitTransformToCanvas(imageState.naturalWidth, imageState.naturalHeight, imageState.width, effectiveCanvasHeight),
+      )
+      return
+    }
     applyTransform(zoom(dir, imageState.transform))
   }
+
+  const drawnWidthMm = imageState ? imageState.width * imageState.transform[0] : 0
+  const drawnHeightMm = imageState ? imageState.height * imageState.transform[3] : 0
 
   return (
     <Card title="Select Raster Image" subtitle="Use high-contrast images for best results">
       {previewDataUrl && imageState ? (
         <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
           <div className="min-w-0 space-y-2 lg:sticky lg:top-6">
-            <img
-              src={previewDataUrl}
-              alt="Image preview"
-              className="w-full rounded-[min(1vw,12px)] border border-line object-contain max-h-64 sm:max-h-80 lg:max-h-[min(58dvh,560px)]"
-            />
-            <p className="text-center text-xs text-muted">
+            {paperLayout ? (
+              <PaperPreviewFrame layout={paperLayout} previewUrl={previewDataUrl} alt="Image preview on paper" unit={unit} />
+            ) : (
+              <img
+                src={previewDataUrl}
+                alt="Image preview"
+                className="w-full rounded-[min(1vw,12px)] border border-line object-contain max-h-64 sm:max-h-80 lg:max-h-[min(58dvh,560px)]"
+              />
+            )}
+            <p className="text-center text-xs text-muted tabular-nums">
               {imageState.naturalWidth} × {imageState.naturalHeight}px →{' '}
               <span className="text-ink">
-                {imageState.width.toFixed(0)} × {imageState.height.toFixed(0)} mm
+                {paperLayout
+                  ? formatDimensions(drawnWidthMm, drawnHeightMm, unit)
+                  : `${drawnWidthMm.toFixed(0)} × ${drawnHeightMm.toFixed(0)} mm`}
               </span>
+              {paperLayout && (
+                <>
+                  {' '}in{' '}
+                  <span className="text-ink">{formatDimensions(paperLayout.canvasWidth, paperLayout.canvasHeight, unit)}</span>{' '}
+                  draw area
+                </>
+              )}
             </p>
           </div>
 
           <div className="min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-7">
+            {paper && paperLayout && onPaperChange && (
+              <PaperRangeEditor paper={paper} unit={unit} onUnitChange={setUnit} onChange={onPaperChange} />
+            )}
+
             <div className="flex justify-center py-1">
               <DPad
                 onNudge={handleNudge}
@@ -189,6 +260,13 @@ export function RasterUploadScreen({ state, canvasHeight, initialState, onPrevie
         </div>
       ) : (
         <div className="max-w-lg mx-auto w-full space-y-4">
+          {paper && paperLayout && onPaperChange && (
+            <>
+              <PaperPreviewFrame layout={paperLayout} previewUrl={null} alt="Paper drawing area" unit={unit} />
+              <PaperRangeEditor paper={paper} unit={unit} onUnitChange={setUnit} onChange={onPaperChange} />
+            </>
+          )}
+
           <input
             ref={fileRef}
             type="file"

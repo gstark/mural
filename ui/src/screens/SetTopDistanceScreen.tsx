@@ -47,11 +47,25 @@ function parseDistance(text: string): number | null {
 
 function samePaper(a: PaperConfig | null | undefined, b: PaperConfig): boolean {
   if (!a) return false
+  if (
+    Math.abs(a.widthMm - b.widthMm) >= 0.2 ||
+    Math.abs(a.heightMm - b.heightMm) >= 0.2 ||
+    Math.abs(a.marginMm - b.marginMm) >= 0.2 ||
+    Math.abs(a.topOffsetMm - b.topOffsetMm) >= 0.5
+  ) {
+    return false
+  }
+  const da = a.drawArea ?? null
+  const db = b.drawArea ?? null
+  if (da === null && db === null) return true
+  if (da === null || db === null) return false
+  const sameOpt = (x?: number, y?: number) =>
+    (x === undefined && y === undefined) || (x !== undefined && y !== undefined && Math.abs(x - y) < 0.2)
   return (
-    Math.abs(a.widthMm - b.widthMm) < 0.2 &&
-    Math.abs(a.heightMm - b.heightMm) < 0.2 &&
-    Math.abs(a.marginMm - b.marginMm) < 0.2 &&
-    Math.abs(a.topOffsetMm - b.topOffsetMm) < 0.5
+    Math.abs(da.widthMm - db.widthMm) < 0.2 &&
+    Math.abs(da.heightMm - db.heightMm) < 0.2 &&
+    sameOpt(da.offsetXMm, db.offsetXMm) &&
+    sameOpt(da.offsetYMm, db.offsetYMm)
   )
 }
 

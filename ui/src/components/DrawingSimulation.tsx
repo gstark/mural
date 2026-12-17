@@ -628,7 +628,7 @@ function useScene(
         ctx.lineWidth = 1.5 * px
         ctx.strokeRect(px0, py0, paperLayout.paperWidth, paperLayout.paperHeight)
 
-        if (paperLayout.paper.marginMm > 0) {
+        if (paperLayout.hasInsetCanvas) {
           ctx.strokeStyle = p.line
           ctx.globalAlpha = 0.65
           ctx.lineWidth = 1 * px
@@ -881,8 +881,8 @@ function drawDimensions(
   const fits = xH + 6 + ctx.measureText(high).width + 8 < viewWidth
   label(ctx, p, high, fits ? xH + 6 : xH - 6, (at_ + ab) / 2, fits ? 'left' : 'right')
 
-  // When Paper mode has an inset margin, note the printable area size cleanly above the paper's top edge.
-  if (paperLayout && paperLayout.paper.marginMm > 0) {
+  // When Paper mode has an inset drawing area, note its size cleanly above the paper's top edge.
+  if (paperLayout && paperLayout.hasInsetCanvas) {
     const u = unit ?? 'mm'
     const fullText = `Drawing area: ${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`
     const shortText = `${formatMeasurement(paperLayout.canvasWidth, u)} × ${formatMeasurement(paperLayout.canvasHeight, u)}`

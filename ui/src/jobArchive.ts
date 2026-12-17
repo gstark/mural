@@ -3,7 +3,7 @@
 // preview image into a standard ZIP archive (DEFLATE via Web CompressionStream when available,
 // STORE fallback) with zero third-party dependencies so the ESP32 bundle stays small.
 
-import { computePaperLayout, formatDual, formatPaperSize, isPaperConfig, type PaperConfig } from './paper'
+import { clonePaperConfig, computePaperLayout, formatDimensions, formatDual, formatPaperSummary, isPaperConfig, type PaperConfig } from './paper'
 import { formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
 import type { MultiPassLayer } from './multiPass'
 import type { RenderLayerRole } from './types'
@@ -377,7 +377,7 @@ function buildReadmeText(manifest: MuralJobManifest): string {
     `Mural Offline Job: ${manifest.name}`,
     `Created: ${manifest.createdAt}`,
     `Pin distance: ${formatDual(manifest.topDistance, 'mm')}`,
-    `Surface: ${manifest.paper ? `Paper (${formatPaperSize(manifest.paper)})` : 'Full wall'}`,
+    `Surface: ${manifest.paper ? `Paper (${formatPaperSummary(manifest.paper)})` : 'Full wall'}`,
   ]
   if (manifest.paper) {
     const safeWidth = manifest.topDistance * (1 - 2 * manifest.safeXFraction)
@@ -391,6 +391,11 @@ function buildReadmeText(manifest: MuralJobManifest): string {
     lines.push(`Paper top edge below nail line: ${formatDual(layout.wallTopBelowNailsMm, 'in')}`)
     lines.push(`Paper inward from each nail: ${formatDual(layout.wallLeftFromLeftNailMm, 'in')}`)
     lines.push(`Diagonal nail to top corner: ${formatDual(layout.wallDiagonalToTopCornerMm, 'in')}`)
+    if (layout.hasInsetCanvas) {
+      lines.push(
+        `Drawing area inside paper: ${formatDimensions(layout.canvasWidth, layout.canvasHeight, 'in')} (${formatDimensions(layout.canvasWidth, layout.canvasHeight, 'mm')})`,
+      )
+    }
   }
   if (manifest.layers && manifest.layers.length > 1) {
     lines.push(`Multi-pen passes (${manifest.layers.length}, lightest/broadest -> darkest/finest):`)
@@ -477,7 +482,7 @@ export async function createJobArchive(input: MuralJobArchiveInput): Promise<{
     topDistance: Math.round(input.topDistance),
     safeXFraction,
     safeYFraction,
-    paper: input.paper ? { ...input.paper } : null,
+    paper: input.paper ? clonePaperConfig(input.paper) : null,
     penSpec: firstPenSpec,
     penWidthMm: input.penWidthMm ?? firstPenSpec?.tipWidthMm ?? null,
     speed: Math.round(input.speed),

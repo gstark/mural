@@ -68,6 +68,21 @@ export function parseSvg(svgString: string, safeWidth: number): SvgState {
   return { originalDoc: doc, width: safeWidth, baseHeight, transform: DEFAULT_TRANSFORM }
 }
 
+/** Returns a rescaled copy of an SvgState for a new target drawing width [mm]. */
+export function rescaleSvgState(state: SvgState, newWidth: number): SvgState {
+  const clone = state.originalDoc.cloneNode(true) as Document
+  const svgEl = clone.documentElement
+  const newBaseHeight = (newWidth / state.width) * state.baseHeight
+  svgEl.setAttribute('width', String(newWidth))
+  svgEl.setAttribute('height', String(newBaseHeight))
+  return {
+    ...state,
+    originalDoc: clone,
+    width: newWidth,
+    baseHeight: newBaseHeight,
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Transforms
 // ---------------------------------------------------------------------------

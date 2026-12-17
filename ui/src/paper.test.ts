@@ -1,22 +1,28 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
   applyPaperCanvasToCommands,
+  clampPaperDrawArea,
   cleanDecimal,
   computePaperLayout,
   DEFAULT_PAPER,
   DEFAULT_REGISTRATION_MARK_MM,
   evaluatePaperKinematics,
   fitTransformToCanvas,
+  formatDimensions,
   formatDual,
   formatMeasurement,
   formatPaperSize,
+  formatPaperSummary,
   formatUnitValue,
   generateRegistrationMarksCommands,
+  isPaperConfig,
   loadSavedPaperUnit,
   MM_PER_INCH,
   mmToUnit,
   optimalPinDistance,
   optimalTopOffsetMm,
+  orientPaperConfig,
+  resolvePaperDrawBox,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
@@ -362,5 +368,137 @@ describe('applyPaperCanvasToCommands with cubic Bezier commands', () => {
       const [x] = l.split(' ').map(Number)
       expect(x).toBeLessThanOrEqual(layout.canvasLeft + layout.canvasWidth + 0.15)
     }
+  })
+})
+
+describe('custom draw area within paper', () => {
+  it('centers a 12" × 16" drawing area inside an 18" × 22" sheet while keeping wall placement on the full sheet', () => {
+    const paper: PaperConfig = {
+      widthMm: 18 * MM_PER_INCH,
+      heightMm: 22 * MM_PER_INCH,
+      marginMm: 15,
+      drawArea: {
+        widthMm: 12 * MM_PER_INCH,
+        heightMm: 16 * MM_PER_INCH,
+      },
+      topOffsetMm: 0,
+    }
+    const layout = computePaperLayout(paper, 1219, 731.4, 0.2, 0.25)
+
+    // Physical paper is 18" × 22" (457.2 × 558.8 mm)
+    expect(layout.paperWidth).toBeCloseTo(457.2, 1)
+    expect(layout.paperHeight).toBeCloseTo(558.8, 1)
+    expect(layout.wallLeftFromLeftNailMm).toBeCloseTo((1219 - 457.2) / 2, 1)
+
+    // Drawing canvas is 12" × 16" (304.8 × 406.4 mm) centered with 3" (76.2 mm) inset on all 4 sides
+    expect(layout.hasInsetCanvas).toBe(true)
+    expect(layout.canvasWidth).toBeCloseTo(304.8, 1)
+    expect(layout.canvasHeight).toBeCloseTo(406.4, 1)
+    expect(layout.canvasInsetLeftMm).toBeCloseTo(76.2, 1)
+    expect(layout.canvasInsetRightMm).toBeCloseTo(76.2, 1)
+    expect(layout.canvasInsetTopMm).toBeCloseTo(76.2, 1)
+    expect(layout.canvasInsetBottomMm).toBeCloseTo(76.2, 1)
+    expect(layout.canvasLeft).toBeCloseTo(layout.paperLeft + 76.2, 1)
+    expect(layout.canvasTop).toBeCloseTo(layout.paperTop + 76.2, 1)
+    expect(layout.canvasCenter.x).toBeCloseTo(layout.paperLeft + layout.paperWidth / 2, 1)
+    expect(layout.canvasCenter.y).toBeCloseTo(layout.paperTop + layout.paperHeight / 2, 1)
+
+    // Commands clip strictly to the 12" × 16" box and translate into its safe-zone position
+    const raw = ['d500', 'h500', 'p0', '0 0', 'p1', '400 500', 'p0'].join('\n')
+    const out = applyPaperCanvasToCommands(raw, layout)
+    const coords = out
+      .split('\n')
+      .slice(2)
+      .filter((l) => l !== 'p0' && l !== 'p1')
+      .map((l) => l.split(' ').map(Number))
+    expect(coords.length).toBe(2)
+    expect(coords[0][0]).toBeCloseTo(layout.canvasLeft, 1)
+    expect(coords[0][1]).toBeCloseTo(layout.canvasTop, 1)
+    expect(coords[1][0]).toBeLessThanOrEqual(layout.canvasLeft + layout.canvasWidth + 0.1)
+    expect(coords[1][1]).toBeLessThanOrEqual(layout.canvasTop + layout.canvasHeight + 0.1)
+
+    expect(formatPaperSummary(paper, 'in')).toBe('18" × 22" (draw 12" × 16")')
+    expect(formatDimensions(layout.canvasWidth, layout.canvasHeight, 'in')).toBe('12" × 16"')
+  })
+
+  it('supports non-square margin differences and explicit custom offsets clamped to the sheet', () => {
+    const paper: PaperConfig = {
+      widthMm: 18 * MM_PER_INCH,
+      heightMm: 24 * MM_PER_INCH,
+      marginMm: 0,
+      drawArea: {
+        widthMm: 12 * MM_PER_INCH,
+        heightMm: 16 * MM_PER_INCH,
+        offsetXMm: 1 * MM_PER_INCH,
+        offsetYMm: 2 * MM_PER_INCH,
+      },
+      topOffsetMm: 10,
+    }
+    const box = resolvePaperDrawBox(paper)
+    expect(box.isCustomArea).toBe(true)
+    expect(box.isCustomOffset).toBe(true)
+    expect(box.insetLeft).toBeCloseTo(25.4, 2)
+    expect(box.insetRight).toBeCloseTo(5 * MM_PER_INCH, 2)
+    expect(box.insetTop).toBeCloseTo(50.8, 2)
+    expect(box.insetBottom).toBeCloseTo(6 * MM_PER_INCH, 2)
+
+    const layout = computePaperLayout(paper, 1219, 731.4, 0.2, 0.25)
+    expect(layout.canvasLeft).toBeCloseTo(layout.paperLeft + 25.4, 1)
+    expect(layout.canvasTop).toBeCloseTo(10 + 50.8, 1)
+
+    // Shrinking the paper clamps drawArea width/height and offsets cleanly inside the new sheet
+    const shrunk = clampPaperDrawArea({ ...paper, widthMm: 200, heightMm: 250 })
+    expect(shrunk.drawArea?.widthMm).toBe(200)
+    expect(shrunk.drawArea?.heightMm).toBe(250)
+    expect(shrunk.drawArea?.offsetXMm).toBe(0)
+    expect(shrunk.drawArea?.offsetYMm).toBe(0)
+  })
+
+  it('rotates custom drawArea when sheet orientation flips, and preserves it when orientation is unchanged', () => {
+    const portrait: PaperConfig = {
+      widthMm: 18 * MM_PER_INCH,
+      heightMm: 22 * MM_PER_INCH,
+      marginMm: 15,
+      drawArea: { widthMm: 12 * MM_PER_INCH, heightMm: 16 * MM_PER_INCH },
+      topOffsetMm: 0,
+    }
+    // Flipping portrait -> landscape swaps both sheet and draw area
+    const landscape = orientPaperConfig(portrait, true)
+    expect(landscape.widthMm).toBeCloseTo(22 * MM_PER_INCH, 2)
+    expect(landscape.heightMm).toBeCloseTo(18 * MM_PER_INCH, 2)
+    expect(landscape.drawArea?.widthMm).toBeCloseTo(16 * MM_PER_INCH, 2)
+    expect(landscape.drawArea?.heightMm).toBeCloseTo(12 * MM_PER_INCH, 2)
+
+    // Keeping portrait preserves a landscape draw area inside a portrait sheet
+    const landscapeArtOnPortraitSheet: PaperConfig = {
+      ...portrait,
+      drawArea: { widthMm: 16 * MM_PER_INCH, heightMm: 12 * MM_PER_INCH },
+    }
+    const stillPortrait = orientPaperConfig(landscapeArtOnPortraitSheet, false)
+    expect(stillPortrait.drawArea?.widthMm).toBeCloseTo(16 * MM_PER_INCH, 2)
+    expect(stillPortrait.drawArea?.heightMm).toBeCloseTo(12 * MM_PER_INCH, 2)
+  })
+
+  it('validates drawArea in isPaperConfig and uses drawArea for kinematics optimization', () => {
+    const valid: PaperConfig = {
+      widthMm: 18 * MM_PER_INCH,
+      heightMm: 22 * MM_PER_INCH,
+      marginMm: 15,
+      drawArea: { widthMm: 12 * MM_PER_INCH, heightMm: 16 * MM_PER_INCH },
+      topOffsetMm: 0,
+    }
+    expect(isPaperConfig(valid)).toBe(true)
+    expect(isPaperConfig({ ...valid, drawArea: { widthMm: 5, heightMm: 100 } })).toBe(false)
+    expect(isPaperConfig({ ...valid, drawArea: { widthMm: 600, heightMm: 100 } })).toBe(false)
+    expect(isPaperConfig({ ...valid, drawArea: { widthMm: 200, heightMm: 200, offsetXMm: -1 } })).toBe(false)
+
+    // Smaller centered draw area inside the same sheet needs less extra top drop because it starts further down and narrower
+    const fullSheet: PaperConfig = { widthMm: 18 * MM_PER_INCH, heightMm: 22 * MM_PER_INCH, marginMm: 0, topOffsetMm: 0 }
+    const fullDrop = optimalTopOffsetMm(fullSheet, 1100)
+    const insetDrop = optimalTopOffsetMm(valid, 1100)
+    expect(insetDrop).toBeLessThan(fullDrop)
+
+    const kin = evaluatePaperKinematics({ ...valid, topOffsetMm: insetDrop }, 1100)
+    expect(kin.maxLoad).toBeLessThanOrEqual(0.86)
   })
 })

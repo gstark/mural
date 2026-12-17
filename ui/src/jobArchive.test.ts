@@ -12,7 +12,13 @@ describe('jobArchive', () => {
     const { blob, filename, manifest } = await createJobArchive({
       name: 'IMG_2573 face brightened.png',
       topDistance: 1500,
-      paper: { ...DEFAULT_PAPER, widthMm: 711.2, heightMm: 558.8, topOffsetMm: 251 },
+      paper: {
+        ...DEFAULT_PAPER,
+        widthMm: 711.2,
+        heightMm: 558.8,
+        drawArea: { widthMm: 406.4, heightMm: 304.8 },
+        topOffsetMm: 251,
+      },
       penSpec: { tipWidthMm: 0.8, label: 'Sharpie Fine', inkFlow: 1 },
       speed: 750,
       rendererId: 'rasterZigZag',
@@ -31,6 +37,8 @@ describe('jobArchive', () => {
     expect(loaded.manifest.name).toBe('IMG_2573 face brightened.png')
     expect(loaded.manifest.topDistance).toBe(1500)
     expect(loaded.manifest.paper?.widthMm).toBe(711.2)
+    expect(loaded.manifest.paper?.drawArea?.widthMm).toBe(406.4)
+    expect(loaded.manifest.paper?.drawArea?.heightMm).toBe(304.8)
     expect(loaded.manifest.paper?.topOffsetMm).toBe(251)
     expect(loaded.manifest.penWidthMm).toBe(0.8)
     expect(loaded.manifest.speed).toBe(750)
