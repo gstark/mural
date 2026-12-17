@@ -311,10 +311,14 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   }, [renderer.id])
 
   const penWidthMm = penSpec.tipWidthMm
-  const previewWidth = svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000
-  const previewHeight = svgState
-    ? getRenderedHeight(svgState)
-    : imageState ? getRasterRenderedHeight(imageState) : 1000
+  const previewWidth = paperLayout
+    ? paperLayout.canvasWidth
+    : (svgState?.width ?? imageState?.width ?? state.safeWidth ?? 1000)
+  const previewHeight = paperLayout
+    ? paperLayout.canvasHeight
+    : svgState
+      ? getRenderedHeight(svgState)
+      : imageState ? getRasterRenderedHeight(imageState) : 1000
 
   // Transformed source preview URL for side-by-side / toggle comparison.
   useEffect(() => {
@@ -703,12 +707,6 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(22rem,1fr)] xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,1fr)] lg:gap-8 lg:items-start">
         {/* Preview column — sticky on desktop so slider edits are visible live without scrolling */}
         <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
-          {paperLayout && !contextActive && (
-            <div className="flex flex-wrap items-center justify-center gap-2">
-              <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} />
-              <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} />
-            </div>
-          )}
           <CommandPreviewCanvas
             commands={result?.commands ?? null}
             layers={result?.layers ?? null}
@@ -719,6 +717,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             sourceUrl={sourceCompareUrl}
             rendering={isRendering}
             contextActive={contextActive}
+            paperLayout={paperLayout}
             onPreviewDataUrl={handlePreviewDataUrl}
             onPreviewBusyChange={handlePreviewBusy}
             onPreviewError={handlePreviewError}

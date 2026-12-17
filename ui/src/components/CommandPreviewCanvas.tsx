@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { loadSavedPaperUnit, type PaperLayout } from '../paper'
 import type { PenSpec } from '../penWidth'
 import { DEFAULT_INK_COLOR, formatPenSpec } from '../penWidth'
 import type { RenderLayer, RenderLayerRole } from '../types'
+import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from './PaperSizeBadges'
 
 const ROLE_LABELS: Record<RenderLayerRole, string> = {
   wash: 'Wash',
@@ -61,6 +63,8 @@ interface Props {
   rendering: boolean
   /** Context overlay toggle from parent. */
   contextActive: boolean
+  /** Active paper layout when in Paper mode (renders accurate paper sheet + draw area frame). */
+  paperLayout?: PaperLayout | null
   /** Context layout info when contextActive is true. */
   contextSlot?: (previewUrl: string | null, previewBusy: boolean, onEnlarge: () => void) => React.ReactNode
   /** Emits the latest wall-view PNG data URL alongside the commands array it belongs to. */
@@ -93,6 +97,7 @@ export function CommandPreviewCanvas({
   sourceUrl,
   rendering,
   contextActive,
+  paperLayout = null,
   contextSlot,
   onPreviewDataUrl,
   onPreviewBusyChange,
@@ -539,55 +544,126 @@ export function CommandPreviewCanvas({
     dragRef.current = null
   }
 
+  const paperUnit = useMemo(loadSavedPaperUnit, [])
+
+  const openEnlarged = () => {
+    if (!busy && overviewUrl) {
+      setZoom(1)
+      setPanCenter({ x: 0.5, y: 0.5 })
+      setEnlarged(true)
+    }
+  }
+
   return (
     <div className="space-y-2">
       <canvas ref={overviewCanvasRef} className="hidden" />
 
       {/* Main preview frame */}
-      <div
-        className="relative w-full max-h-64 sm:max-h-80 lg:max-h-[min(52dvh,500px)] overflow-hidden rounded-[min(1vw,12px)] border border-line bg-plaster"
-        style={{ aspectRatio: `${widthMm} / ${heightMm}`, ...wallStyle }}
-      >
-        {showOriginal && sourceUrl ? (
-          <img
-            src={sourceUrl}
-            alt="Original source image"
-            className="absolute inset-0 w-full h-full object-contain"
-          />
-        ) : contextActive && contextSlot ? (
-          contextSlot(overviewUrl, busy, () => {
-            if (!busy && overviewUrl) {
-              setZoom(1)
-              setPanCenter({ x: 0.5, y: 0.5 })
-              setEnlarged(true)
-            }
-          })
-        ) : (
-          <>
-            {overviewUrl && (
-              <img
-                src={overviewUrl}
-                alt="Physical drawing preview"
-                onClick={() => {
-                  if (!busy) {
-                    setZoom(1)
-                    setPanCenter({ x: 0.5, y: 0.5 })
-                    setEnlarged(true)
-                  }
-                }}
-                className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
-                  busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'
-                }`}
-              />
-            )}
-            {busy && (
-              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
-              </div>
-            )}
-          </>
-        )}
-      </div>
+      {paperLayout && !contextActive ? (
+        <div className="flex flex-col items-center gap-2 rounded-[min(1vw,12px)] border border-line bg-well/60 px-3 pt-4 pb-3">
+          <div
+            className="relative bg-white border-[1.5px] border-ink/75 shadow-sm max-w-full"
+            style={{
+              aspectRatio: `${paperLayout.paperWidth} / ${paperLayout.paperHeight}`,
+              width: `min(100%, calc(min(48dvh, 450px) * ${paperLayout.paperWidth / paperLayout.paperHeight}))`,
+            }}
+          >
+            {(() => {
+              const leftPct = ((paperLayout.canvasLeft - paperLayout.paperLeft) / paperLayout.paperWidth) * 100
+              const topPct = ((paperLayout.canvasTop - paperLayout.paperTop) / paperLayout.paperHeight) * 100
+              const widthPct = (paperLayout.canvasWidth / paperLayout.paperWidth) * 100
+              const heightPct = (paperLayout.canvasHeight / paperLayout.paperHeight) * 100
+              const drawCenterXPct = leftPct + widthPct / 2
+              const badgeAbove = topPct >= 10
+              return (
+                <>
+                  <div
+                    className="absolute overflow-hidden"
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                      width: `${widthPct}%`,
+                      height: `${heightPct}%`,
+                    }}
+                  >
+                    {showOriginal && sourceUrl ? (
+                      <img
+                        src={sourceUrl}
+                        alt="Original source image"
+                        className="block w-full h-auto select-none pointer-events-none"
+                      />
+                    ) : (
+                      <>
+                        {overviewUrl && (
+                          <img
+                            src={overviewUrl}
+                            alt="Physical drawing preview"
+                            onClick={openEnlarged}
+                            className={`block w-full h-full object-fill transition-opacity duration-150 ${
+                              busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'
+                            }`}
+                          />
+                        )}
+                        {busy && (
+                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                            <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                          </div>
+                        )}
+                      </>
+                    )}
+                    <div
+                      className="absolute inset-0 border-[1.5px] border-dashed border-marker pointer-events-none"
+                      aria-hidden="true"
+                    />
+                  </div>
+                  <div
+                    className={`absolute z-10 pointer-events-none -translate-x-1/2 ${
+                      badgeAbove ? '-translate-y-[calc(100%+4px)]' : 'translate-y-1.5'
+                    }`}
+                    style={{ left: `${drawCenterXPct}%`, top: `${topPct}%` }}
+                  >
+                    <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} />
+                  </div>
+                </>
+              )
+            })()}
+          </div>
+          <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} />
+        </div>
+      ) : (
+        <div
+          className="relative w-full max-h-64 sm:max-h-80 lg:max-h-[min(52dvh,500px)] overflow-hidden rounded-[min(1vw,12px)] border border-line bg-plaster"
+          style={{ aspectRatio: `${widthMm} / ${heightMm}`, ...wallStyle }}
+        >
+          {showOriginal && sourceUrl ? (
+            <img
+              src={sourceUrl}
+              alt="Original source image"
+              className="absolute inset-0 w-full h-full object-contain"
+            />
+          ) : contextActive && contextSlot ? (
+            contextSlot(overviewUrl, busy, openEnlarged)
+          ) : (
+            <>
+              {overviewUrl && (
+                <img
+                  src={overviewUrl}
+                  alt="Physical drawing preview"
+                  onClick={openEnlarged}
+                  className={`absolute inset-0 w-full h-full object-contain transition-opacity duration-150 ${
+                    busy ? 'opacity-40 cursor-wait' : 'opacity-100 cursor-zoom-in'
+                  }`}
+                />
+              )}
+              {busy && (
+                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                  <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* Preview mode bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
