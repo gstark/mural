@@ -4,8 +4,10 @@ import {
   defaultPenKitConfig,
   enabledKitPenSpecs,
   kitPenToPenSpec,
+  matchedPenKitPreset,
   normalizeKitPen,
   normalizePenKitConfig,
+  penKitLabel,
   previewPenKit,
 } from './penKit'
 
@@ -76,5 +78,20 @@ describe('penKit', () => {
     expect(specs).toHaveLength(1)
     expect(specs[0].id).toBe('a')
     expect(specs[0].surface).toBe('smooth')
+  })
+
+  it('returns the matched starter kit name or a custom label when modified', () => {
+    const def = defaultPenKitConfig()
+    expect(matchedPenKitPreset(def)?.id).toBe('staedtler-322-10')
+    expect(penKitLabel(def)).toBe('Staedtler 322 (10-Color 0.5mm)')
+
+    // Matches legacy configs without presetId stored
+    const legacy = { ...def, presetId: undefined }
+    expect(penKitLabel(legacy)).toBe('Staedtler 322 (10-Color 0.5mm)')
+
+    // Falls back to custom label when pens are customized
+    const custom = { ...def, pens: def.pens.slice(0, 3) }
+    expect(matchedPenKitPreset(custom)).toBeNull()
+    expect(penKitLabel(custom)).toBe('Custom 3-pen kit')
   })
 })

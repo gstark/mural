@@ -5,10 +5,15 @@ import { computeImageBoundsMm, type RendererParamValue } from '../renderers/inde
 import { formatDuration } from '../hooks/useDrawingTime'
 import type { PenSpec } from '../penWidth'
 import { formatPenSpec } from '../penWidth'
-import { enabledKitPenSpecs, type PenKitConfig } from '../penKit'
+import { enabledKitPenSpecs, penKitLabel, type PenKitConfig } from '../penKit'
 import type { PaperLayout } from '../paper'
 import { showAlert } from './AlertModal'
-import { OptimizerSummary } from './OptimizerSummary'
+import {
+  OptimizerSummary,
+  estimateOptimizerProgress,
+  type OptimizerOptionsConfig,
+  type OptimizerResultInfo,
+} from './OptimizerSummary'
 
 interface CopperplateOptimizeProgressPayload {
   stage: string
@@ -108,10 +113,10 @@ export function CopperplateOptimize({
   drawSpeed,
   timeLimitMin,
   lockedIds,
+  options,
   disabled,
   onRunning,
   onFound,
-  onEnableUnlimited,
 }: {
   imageState: RasterImageState
   params: Record<string, RendererParamValue>
@@ -127,6 +132,8 @@ export function CopperplateOptimize({
   timeLimitMin: number | null
   /** Parameter IDs locked by the user so the optimizer keeps their current values. */
   lockedIds?: ReadonlySet<string>
+  /** Shared dialog configuration for time limit and locked parameter controls. */
+  options: Omit<OptimizerOptionsConfig, 'targetLabel' | 'description'>
   disabled: boolean
   /** The search runs, or it ended. */
   onRunning: (running: boolean) => void
@@ -135,23 +142,21 @@ export function CopperplateOptimize({
     params: Record<string, RendererParamValue>,
     result?: RenderResult,
     penKitUpdates?: Partial<PenKitConfig>,
+    meta?: { coalesceUndo?: boolean },
   ) => void
-  /** Optional callback to switch the optimizer time limit to Unlimited. */
-  onEnableUnlimited?: () => void
 }) {
   const [progress, setProgress] = useState<CopperplateOptimizeProgressPayload | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const [timeExceeded, setTimeExceeded] = useState(false)
-  const [lastScore, setLastScore] = useState<PrintScoreBreakdown | null>(null)
+  const [resultInfo, setResultInfo] = useState<OptimizerResultInfo | null>(null)
   const [alternatives, setAlternatives] = useState<CopperplateOptimizeAlternative[]>([])
   const workerRef = useRef<Worker | null>(null)
   const runIdRef = useRef(0)
   const cancelRejectRef = useRef<(() => void) | null>(null)
+  const hasPushedSessionUndoRef = useRef(false)
 
   const kitSpecs = penKit.multiPenEnabled ? enabledKitPenSpecs(penKit, penSpec.surface) : []
   const isMultiPen = penKit.multiPenEnabled && kitSpecs.length > 0
   const penLabel = isMultiPen
-    ? `${kitSpecs.length}-pen kit (${penKit.selectionMode === 'auto' ? `up to ${penKit.maxPens}` : 'all'})`
+    ? `${penKitLabel(penKit)} (${penKit.selectionMode === 'auto' ? `up to ${penKit.maxPens}` : 'all'})`
     : formatPenSpec(penSpec)
 
   const configKey = [
@@ -169,10 +174,8 @@ export function CopperplateOptimize({
 
   // Clear stale optimization breakdown & presets whenever the pen/kit or image changes.
   useEffect(() => {
-    setLastScore(null)
+    setResultInfo(null)
     setAlternatives([])
-    setNote(null)
-    setTimeExceeded(false)
   }, [configKey, imageState])
 
   // Abort any in-flight decode or worker session if the screen unmounts.
@@ -196,7 +199,8 @@ export function CopperplateOptimize({
     onRunning(false)
   }
 
-  async function optimize() {
+  async function optimize(overrideTimeLimitMin?: number | null) {
+    const effectiveLimit = overrideTimeLimitMin === undefined ? timeLimitMin : overrideTimeLimitMin
     const runId = ++runIdRef.current
     cancelRejectRef.current?.()
     cancelRejectRef.current = null
@@ -204,8 +208,7 @@ export function CopperplateOptimize({
     workerRef.current = null
 
     setProgress({ stage: 'Preparing image', evaluations: 0, best: null })
-    setNote(null)
-    setTimeExceeded(false)
+    setResultInfo(null)
     setAlternatives([])
     onRunning(true)
 
@@ -292,7 +295,7 @@ export function CopperplateOptimize({
                   }
                 : {}),
             },
-            timeLimitSec: timeLimitMin === null ? null : timeLimitMin * 60,
+            timeLimitSec: effectiveLimit === null ? null : effectiveLimit * 60,
             maxBytes,
             initialParams,
             lockedParams: buildLockedCopperplateParams(params, lockedIds, penKit),
@@ -325,22 +328,33 @@ export function CopperplateOptimize({
           ? `, sat ${p.colorSaturation.toFixed(2)}`
           : ''
 
-      setLastScore(payload.score)
       setAlternatives(payload.alternatives.length > 1 ? payload.alternatives : [])
-      setTimeExceeded(!payload.withinTimeLimit)
-      setNote(
+      const summaryText =
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${penLabel} (${payload.evaluations} tries): density ${p.densityScale}, flow ${p.flowSmoothness}, sweep ${p.backgroundAngleDeg}°, γ ${p.gamma}${satPart}, ~${formatDuration(payload.seconds)}, ${kb} KB${payload.isMultiPen ? '/pass' : ''}, structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.` +
               (payload.limitedByBudget
-                ? timeLimitMin === null
+                ? effectiveLimit === null
                   ? ' Device storage limit prevented denser engraving.'
                   : ' Longer time limit would allow denser engraving.'
                 : '')
-          : `Best quality at minimum density (${p.densityScale}) for ${penLabel}: ~${formatDuration(payload.seconds)} exceeds your ${timeLimitMin !== null ? formatDuration(timeLimitMin * 60) : 'time'} limit — enable Unlimited time or raise the limit for fuller detail. Structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.`,
+          : `Best quality at minimum density (${p.densityScale}) for ${penLabel}: ~${formatDuration(payload.seconds)} exceeds your ${effectiveLimit !== null ? formatDuration(effectiveLimit * 60) : 'time'} limit. Structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.`
+
+      const activePreset = payload.alternatives.find(
+        (alt) => Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5,
       )
+      setResultInfo({
+        score: payload.score,
+        withinTimeLimit: payload.withinTimeLimit,
+        withinByteLimit: payload.withinByteLimit,
+        limitedByBudget: payload.limitedByBudget,
+        summaryText,
+        activePresetLabel: activePreset?.label,
+      })
 
       const { rendererParams, penKitUpdates } = splitCopperplateParams(payload.bestParams, payload.isMultiPen)
-      onFound({ ...params, ...rendererParams }, payload.renderResult, penKitUpdates)
+      const coalesceUndo = hasPushedSessionUndoRef.current
+      hasPushedSessionUndoRef.current = true
+      onFound({ ...params, ...rendererParams }, payload.renderResult, penKitUpdates, { coalesceUndo })
     } catch (err) {
       if (runWorker) {
         runWorker.terminate()
@@ -366,41 +380,54 @@ export function CopperplateOptimize({
     const merged = { ...params, ...altRenderer, ...lockedRenderer }
     const kb = Math.round(alt.commandBytes / 1024)
     const ssimPct = ((1 - alt.score.ssim) * 100).toFixed(0)
-    setLastScore(alt.score)
-    setNote(
-      `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${penLabel}: density ${merged.densityScale}, flow ${merged.flowSmoothness}, sweep ${merged.backgroundAngleDeg}°, ~${formatDuration(alt.seconds)}, ${kb} KB${isMultiPen ? '/pass' : ''}, structure ${ssimPct}%, error ${pct(alt.score.total)}.`,
-    )
+    const summaryText = `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${penLabel}: density ${merged.densityScale}, flow ${merged.flowSmoothness}, sweep ${merged.backgroundAngleDeg}°, ~${formatDuration(alt.seconds)}, ${kb} KB${isMultiPen ? '/pass' : ''}, structure ${ssimPct}%, error ${pct(alt.score.total)}.`
+    setResultInfo({
+      score: alt.score,
+      withinTimeLimit: true,
+      withinByteLimit: true,
+      summaryText,
+      activePresetLabel: alt.label,
+    })
     const safeKitUpdates =
       penKitUpdates && !(lockedIds?.has('colorSaturation')) ? penKitUpdates : undefined
-    onFound(merged, undefined, safeKitUpdates)
+    const coalesceUndo = hasPushedSessionUndoRef.current
+    hasPushedSessionUndoRef.current = true
+    onFound(merged, undefined, safeKitUpdates, { coalesceUndo })
   }
 
-  const statusText =
-    progress !== null
-      ? `${progress.stage} (eval ${progress.evaluations + 1})` +
-        (progress.best
-          ? `: best ~${formatDuration(progress.best.seconds)}, density ${progress.best.densityScale}, flow ${progress.best.flowSmoothness}, error ${pct(progress.best.toneError)}.`
-          : '…')
-      : note ??
-        `Automatically tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} for ${penLabel} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`
+  const progressInfo = progress
+    ? {
+        stage: progress.stage,
+        evaluations: progress.evaluations + 1,
+        percent: estimateOptimizerProgress(progress.stage, progress.evaluations, 'copperplate'),
+        detail: progress.best
+          ? `Best so far: ~${formatDuration(progress.best.seconds)} · density ${progress.best.densityScale} · flow ${progress.best.flowSmoothness} · error ${pct(progress.best.toneError)}`
+          : undefined,
+      }
+    : null
 
   return (
     <OptimizerSummary
       running={progress !== null}
       disabled={disabled}
-      lockedCount={lockedIds?.size ?? 0}
-      statusText={statusText}
-      warnStatus={timeExceeded}
-      onRun={() => void optimize()}
-      onCancel={cancel}
-      onEnableUnlimited={timeLimitMin !== null ? onEnableUnlimited : undefined}
-      score={lastScore}
+      options={{
+        ...options,
+        targetLabel: penLabel,
+        description: `Tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} within your time limit and device storage.`,
+      }}
+      progress={progressInfo}
+      result={resultInfo}
       presets={alternatives.map((alt) => ({
         label: alt.label,
         seconds: alt.seconds,
         totalError: alt.score.total,
       }))}
+      onRun={(overrideLimit) => void optimize(overrideLimit)}
+      onCancel={cancel}
       onSelectPreset={(i) => applyAlternative(alternatives[i])}
+      onSessionStart={() => {
+        hasPushedSessionUndoRef.current = false
+      }}
     />
   )
 }

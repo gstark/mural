@@ -48,6 +48,7 @@ import {
   clonePenKitConfig,
   enabledKitPenSpecs,
   normalizePenKitConfig,
+  penKitLabel,
   previewPenKit,
   savePenKit,
   type PenKitConfig,
@@ -336,7 +337,6 @@ export function DrawingPreviewScreen({
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(true)
-  const [showLocks, setShowLocks] = useState(false)
   const isCopperplate = renderer.id === 'copperplateFlow'
   const timeLimitKey = isCopperplate ? 'muralCopperplateTimeLimitMin' : 'muralTimeLimitMin'
   const unlimitedKey = isCopperplate ? 'muralCopperplateTimeLimitUnlimited' : 'muralTimeLimitUnlimited'
@@ -613,10 +613,13 @@ export function DrawingPreviewScreen({
     found: Record<string, RendererParamValue>,
     optimizedResult?: RenderResult,
     penKitUpdates?: Partial<PenKitConfig>,
+    meta?: { coalesceUndo?: boolean },
   ) {
     const clean = renderer.id === 'rasterZigZag' ? normalizeZigZagParams(found) : found
     const nextKit = penKitUpdates ? normalizePenKitConfig({ ...penKit, ...penKitUpdates }) : penKit
-    pushUndoSnapshot({ params, penSpec, penKit })
+    if (!meta?.coalesceUndo) {
+      pushUndoSnapshot({ params, penSpec, penKit })
+    }
     setParams(clean)
     if (penKitUpdates) setPenKit(nextKit)
     if (optimizedResult) {
@@ -797,29 +800,42 @@ export function DrawingPreviewScreen({
     () => splitRendererParams(renderer.params),
     [renderer.params],
   )
+  const primaryModified = countModifiedParams(primaryParams, params)
   const toneModified = countModifiedParams(toneParams, params)
   const advancedModified = countModifiedParams(advancedParams, params)
   const surfaceLabel = SURFACE_OPTIONS.find((s) => s.value === penSpec.surface)?.label ?? penSpec.surface
   const penSummary = isMultiPenActive
-    ? `${enabledKitPenSpecs(penKit, penSpec.surface).length}-pen kit (${surfaceLabel})`
+    ? `${penKitLabel(penKit)} (${surfaceLabel})`
     : `${formatPenSpec(penSpec)} (${surfaceLabel})`
-  const timeLimitLabel = unlimitedTime
-    ? 'Unlimited'
-    : timeLimitMin >= 60
-      ? `${Math.floor(timeLimitMin / 60)}h${timeLimitMin % 60 ? ` ${timeLimitMin % 60}m` : ''}`
-      : `${timeLimitMin} min`
-  const optimizerSummaryText =
-    lockedIds.size > 0 ? `${timeLimitLabel}, ${lockedIds.size} locked` : timeLimitLabel
-  const lockOptions =
-    supportsOptimize && (showLocks || lockedIds.size > 0)
-      ? { lockedIds, onToggleLock: handleToggleLock }
-      : undefined
+  const paramLabelById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const p of renderer.params) {
+      for (const leaf of leavesOf(p)) {
+        map.set(leaf.id, leaf.label)
+      }
+    }
+    map.set('colorSaturation', 'Color Saturation')
+    return map
+  }, [renderer.params])
+  const optimizerOptions = {
+    timeLimitMin,
+    unlimitedTime,
+    timeLimitMinBound,
+    timeLimitMax,
+    timeLimitStep,
+    onTimeLimitChange: setTimeLimitMin,
+    onUnlimitedChange: setUnlimitedTime,
+    lockedItems: Array.from(lockedIds).map((id) => ({ id, label: paramLabelById.get(id) ?? id })),
+    onUnlockParam: handleToggleLock,
+    onUnlockAll: handleUnlockAll,
+  }
+  const lockOptions = supportsOptimize ? { lockedIds, onToggleLock: handleToggleLock } : undefined
 
   function renderParamGroup(group: RendererParam[]) {
     return group.map((param, idx) => {
       if (param.type === 'row') {
         return (
-          <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+          <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
             {param.items.map((item) => (
               <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
                 {renderLeaf(item, params, handleParamChange, lockOptions)}
@@ -1241,6 +1257,7 @@ export function DrawingPreviewScreen({
           drawSpeed={drawSpeed}
           timeLimitMin={unlimitedTime ? null : timeLimitMin}
           lockedIds={lockedIds}
+          options={optimizerOptions}
           disabled={busy}
           onRunning={setOptimizing}
           onFound={handleOptimized}
@@ -1259,90 +1276,22 @@ export function DrawingPreviewScreen({
           drawSpeed={drawSpeed}
           timeLimitMin={unlimitedTime ? null : timeLimitMin}
           lockedIds={lockedIds}
+          options={optimizerOptions}
           disabled={busy}
           onRunning={setOptimizing}
           onFound={handleOptimized}
-          onEnableUnlimited={() => setUnlimitedTime(true)}
         />
       )}
 
-      {supportsOptimize && imageState && topDist && (
-        <Disclosure
-          title="Optimizer options"
-          summary={optimizerSummaryText}
-          className={optimizing ? 'opacity-40 pointer-events-none' : ''}
-        >
-          <div className="space-y-3">
-            <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <label htmlFor="optimizerTimeLimit" className="text-xs font-medium text-muted">
-                  Time limit
-                </label>
-                <div className="flex items-center gap-3">
-                  <label className="flex items-center gap-1.5 text-xs text-muted hover:text-ink cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={unlimitedTime}
-                      onChange={(e) => setUnlimitedTime(e.target.checked)}
-                      className="w-4 h-4 rounded accent-marker shrink-0"
-                    />
-                    <span>Unlimited</span>
-                  </label>
-                  <span className="text-xs font-semibold text-ink min-w-[4rem] text-right tabular-nums">
-                    {timeLimitLabel}
-                  </span>
-                </div>
-              </div>
-              <input
-                id="optimizerTimeLimit"
-                type="range"
-                min={timeLimitMinBound}
-                max={timeLimitMax}
-                step={timeLimitStep}
-                value={timeLimitMin}
-                disabled={unlimitedTime}
-                onChange={(e) => setTimeLimitMin(Number(e.target.value))}
-                className={`w-full h-[8px] rounded-full accent-marker ${
-                  unlimitedTime ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
-                }`}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1 border-t border-line/70">
-              <label className="flex items-center gap-2 text-xs text-ink cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={showLocks || lockedIds.size > 0}
-                  onChange={(e) => {
-                    if (!e.target.checked) {
-                      setShowLocks(false)
-                      if (lockedIds.size > 0) handleUnlockAll()
-                    } else {
-                      setShowLocks(true)
-                    }
-                  }}
-                  className="w-4 h-4 rounded accent-marker shrink-0"
-                />
-                <span>Show parameter lock icons</span>
-              </label>
-              {lockedIds.size > 0 && (
-                <button
-                  type="button"
-                  onClick={handleUnlockAll}
-                  className="text-xs font-medium text-marker hover:underline"
-                >
-                  Unlock all ({lockedIds.size})
-                </button>
-              )}
-            </div>
-          </div>
-        </Disclosure>
-      )}
-
       {/* Renderer parameter sliders */}
-      <fieldset disabled={optimizing} className={`space-y-4 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
+      <fieldset disabled={optimizing} className={`space-y-3 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
         {primaryParams.length > 0 && (
-          <div className="space-y-4">{renderParamGroup(primaryParams)}</div>
+          <Disclosure
+            title="Style settings"
+            summary={primaryModified > 0 ? `${primaryModified} adjusted` : 'Default'}
+          >
+            <div className="space-y-4">{renderParamGroup(primaryParams)}</div>
+          </Disclosure>
         )}
 
         {toneParams.length > 0 && (

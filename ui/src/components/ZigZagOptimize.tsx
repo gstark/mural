@@ -8,7 +8,12 @@ import type { PenSpec } from '../penWidth'
 import { formatPenSpec } from '../penWidth'
 import type { PaperLayout } from '../paper'
 import { showAlert } from './AlertModal'
-import { OptimizerSummary } from './OptimizerSummary'
+import {
+  OptimizerSummary,
+  estimateOptimizerProgress,
+  type OptimizerOptionsConfig,
+  type OptimizerResultInfo,
+} from './OptimizerSummary'
 
 interface OptimizeProgressPayload {
   stage: string
@@ -58,11 +63,18 @@ interface Props {
   timeLimitMin: number | null
   /** Parameter IDs locked by the user so the optimizer keeps their current values. */
   lockedIds?: ReadonlySet<string>
+  /** Shared dialog configuration for time limit and locked parameter controls. */
+  options: Omit<OptimizerOptionsConfig, 'targetLabel' | 'description'>
   disabled: boolean
   /** The search runs, or it ended. */
   onRunning: (running: boolean) => void
   /** Called with winning params AND the already-rendered result (avoids redundant re-render). */
-  onFound: (params: Record<string, RendererParamValue>, result?: RenderResult) => void
+  onFound: (
+    params: Record<string, RendererParamValue>,
+    result?: RenderResult,
+    penKitUpdates?: undefined,
+    meta?: { coalesceUndo?: boolean },
+  ) => void
 }
 
 const pct = (v: number) => `${(v * 100).toFixed(1)}%`
@@ -104,22 +116,21 @@ export function buildLockedZigZagParams(
 }
 
 /** In-worker full-parameter perceptual optimizer for Raster Zig-Zag. */
-export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, timeLimitMin, lockedIds, disabled, onRunning, onFound }: Props) {
+export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance, paperLayout = null, drawSpeed, timeLimitMin, lockedIds, options, disabled, onRunning, onFound }: Props) {
   const [progress, setProgress] = useState<OptimizeProgressPayload | null>(null)
-  const [note, setNote] = useState<string | null>(null)
-  const [lastScore, setLastScore] = useState<PrintScoreBreakdown | null>(null)
+  const [resultInfo, setResultInfo] = useState<OptimizerResultInfo | null>(null)
   const [alternatives, setAlternatives] = useState<OptimizeAlternative[]>([])
   const workerRef = useRef<Worker | null>(null)
   const runIdRef = useRef(0)
   const cancelRejectRef = useRef<(() => void) | null>(null)
+  const hasPushedSessionUndoRef = useRef(false)
 
   const penSpecKey = `${penSpec.style}|${penSpec.tipWidthMm}|${penSpec.minorWidthMm ?? ''}|${penSpec.nibAngleDeg ?? ''}|${penSpec.surface}`
 
   // Clear stale optimization breakdown & presets whenever the pen or image changes.
   useEffect(() => {
-    setLastScore(null)
+    setResultInfo(null)
     setAlternatives([])
-    setNote(null)
   }, [penSpecKey, imageState])
 
   // Abort any in-flight decode or worker session if the screen unmounts.
@@ -143,7 +154,8 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
     onRunning(false)
   }
 
-  async function optimize() {
+  async function optimize(overrideTimeLimitMin?: number | null) {
+    const effectiveLimit = overrideTimeLimitMin === undefined ? timeLimitMin : overrideTimeLimitMin
     const runId = ++runIdRef.current
     cancelRejectRef.current?.()
     cancelRejectRef.current = null
@@ -151,7 +163,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
     workerRef.current = null
 
     setProgress({ stage: 'Preparing image', evaluations: 0, best: null })
-    setNote(null)
+    setResultInfo(null)
     setAlternatives([])
     onRunning(true)
 
@@ -217,7 +229,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
                   }
                 : {}),
             },
-            timeLimitSec: timeLimitMin === null ? null : timeLimitMin * 60,
+            timeLimitSec: effectiveLimit === null ? null : effectiveLimit * 60,
             maxBytes,
             lockedParams: buildLockedZigZagParams(params, lockedIds),
             imageLeft,
@@ -241,20 +253,32 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
       const kb = Math.round((payload.renderResult.commandBytes ?? 0) / 1024)
       const ssimPct = ((1 - payload.score.ssim) * 100).toFixed(0)
 
-      setLastScore(payload.score)
       setAlternatives(payload.alternatives.length > 1 ? payload.alternatives : [])
-      setNote(
+      const summaryText =
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${formatPenSpec(penSpec)} (${payload.evaluations} tries): spacing ${p.lineSpacing} mm, ${p.modulation}, angle ${p.angle}°, ~${formatDuration(payload.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(payload.score.total)}.` +
               (payload.limitedByBudget
-                ? timeLimitMin === null
+                ? effectiveLimit === null
                   ? ' Device storage limit prevented finer detail.'
                   : ' Longer time limit would allow finer detail.'
                 : '')
-          : `Closest fit for ${formatPenSpec(penSpec)}: ~${formatDuration(payload.seconds)}, ${kb} KB (estimated minimum for this pen & canvas is ~${formatDuration(payload.estimatedMinPossibleSec)}).`,
-      )
+          : `Closest fit for ${formatPenSpec(penSpec)}: ~${formatDuration(payload.seconds)}, ${kb} KB (estimated minimum for this pen & canvas is ~${formatDuration(payload.estimatedMinPossibleSec)}).`
 
-      onFound({ ...params, ...payload.bestParams }, payload.renderResult)
+      const activePreset = payload.alternatives.find(
+        (alt) => Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5,
+      )
+      setResultInfo({
+        score: payload.score,
+        withinTimeLimit: payload.withinTimeLimit,
+        withinByteLimit: payload.withinByteLimit,
+        limitedByBudget: payload.limitedByBudget,
+        summaryText,
+        activePresetLabel: activePreset?.label,
+      })
+
+      const coalesceUndo = hasPushedSessionUndoRef.current
+      hasPushedSessionUndoRef.current = true
+      onFound({ ...params, ...payload.bestParams }, payload.renderResult, undefined, { coalesceUndo })
     } catch (err) {
       // Only terminate the worker belonging to THIS run — never clobber a newer run's worker.
       if (runWorker) {
@@ -280,37 +304,52 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
     const p = alt.params
     const kb = Math.round(alt.commandBytes / 1024)
     const ssimPct = ((1 - alt.score.ssim) * 100).toFixed(0)
-    setLastScore(alt.score)
-    setNote(
-      `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${formatPenSpec(penSpec)}: spacing ${merged.lineSpacing ?? p.lineSpacing} mm, ${merged.modulation ?? p.modulation}, angle ${merged.angle ?? p.angle}°, ~${formatDuration(alt.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(alt.score.total)}.`,
-    )
-    onFound(merged)
+    const summaryText = `${alt.label.charAt(0).toUpperCase() + alt.label.slice(1)} preset for ${formatPenSpec(penSpec)}: spacing ${merged.lineSpacing ?? p.lineSpacing} mm, ${merged.modulation ?? p.modulation}, angle ${merged.angle ?? p.angle}°, ~${formatDuration(alt.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(alt.score.total)}.`
+    setResultInfo({
+      score: alt.score,
+      withinTimeLimit: true,
+      withinByteLimit: true,
+      summaryText,
+      activePresetLabel: alt.label,
+    })
+    const coalesceUndo = hasPushedSessionUndoRef.current
+    hasPushedSessionUndoRef.current = true
+    onFound(merged, undefined, undefined, { coalesceUndo })
   }
 
-  const statusText =
-    progress !== null
-      ? `${progress.stage} (eval ${progress.evaluations + 1})` +
-        (progress.best
-          ? `: best ~${formatDuration(progress.best.seconds)}, spacing ${progress.best.lineSpacing} mm, error ${pct(progress.best.toneError)}.`
-          : '…')
-      : note ??
-        `Automatically tunes spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts for your ${formatPenSpec(penSpec)} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`
+  const progressInfo = progress
+    ? {
+        stage: progress.stage,
+        evaluations: progress.evaluations + 1,
+        percent: estimateOptimizerProgress(progress.stage, progress.evaluations, 'zigzag'),
+        detail: progress.best
+          ? `Best so far: ~${formatDuration(progress.best.seconds)} · spacing ${progress.best.lineSpacing} mm · error ${pct(progress.best.toneError)}`
+          : undefined,
+      }
+    : null
 
   return (
     <OptimizerSummary
       running={progress !== null}
       disabled={disabled}
-      lockedCount={lockedIds?.size ?? 0}
-      statusText={statusText}
-      onRun={() => void optimize()}
-      onCancel={cancel}
-      score={lastScore}
+      options={{
+        ...options,
+        targetLabel: formatPenSpec(penSpec),
+        description: 'Tunes line spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts within your time limit and device storage.',
+      }}
+      progress={progressInfo}
+      result={resultInfo}
       presets={alternatives.map((alt) => ({
         label: alt.label,
         seconds: alt.seconds,
         totalError: alt.score.total,
       }))}
+      onRun={(overrideLimit) => void optimize(overrideLimit)}
+      onCancel={cancel}
       onSelectPreset={(i) => applyAlternative(alternatives[i])}
+      onSessionStart={() => {
+        hasPushedSessionUndoRef.current = false
+      }}
     />
   )
 }

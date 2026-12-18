@@ -1,7 +1,10 @@
+import { useEffect, useRef, useState } from 'react'
 import { Button } from './Button'
+import { Sheet } from './Sheet'
 import { formatDuration } from '../hooks/useDrawingTime'
 
 export interface OptimizerScoreMetrics {
+  total: number
   toneFar: number
   ssim: number
   highlight: number
@@ -15,113 +18,566 @@ export interface OptimizerPresetItem {
   totalError: number
 }
 
-interface OptimizerSummaryProps {
-  running: boolean
-  disabled?: boolean
-  lockedCount?: number
-  statusText: string
-  warnStatus?: boolean
-  onRun: () => void
-  onCancel: () => void
-  onEnableUnlimited?: () => void
-  score: OptimizerScoreMetrics | null
-  presets: OptimizerPresetItem[]
-  onSelectPreset: (index: number) => void
+export interface OptimizerLockedItem {
+  id: string
+  label: string
+}
+
+export interface OptimizerOptionsConfig {
+  /** Short description of the target pen/kit + surface (e.g. "Staedtler 322 · Paper"). */
+  targetLabel: string
+  /** One-sentence explanation of what this optimizer tunes. */
+  description: string
+  timeLimitMin: number
+  unlimitedTime: boolean
+  timeLimitMinBound: number
+  timeLimitMax: number
+  timeLimitStep: number
+  onTimeLimitChange: (min: number) => void
+  onUnlimitedChange: (unlimited: boolean) => void
+  lockedItems: OptimizerLockedItem[]
+  onUnlockParam: (id: string) => void
+  onUnlockAll: () => void
+}
+
+export interface OptimizerProgressInfo {
+  stage: string
+  evaluations: number
+  percent: number
+  detail?: string
+}
+
+export interface OptimizerResultInfo {
+  score: OptimizerScoreMetrics
+  withinTimeLimit: boolean
+  withinByteLimit: boolean
+  limitedByBudget?: boolean
+  summaryText: string
+  activePresetLabel?: string
+}
+
+export interface OptimizerVerdict {
+  tone: 'good' | 'warn'
+  label: string
+  summary: string
+}
+
+const COPPERPLATE_STAGE_PERCENT: ReadonlyArray<[string, number]> = [
+  ['Preparing image', 4],
+  ['Analyzing image', 8],
+  ['Calibrating timing', 13],
+  ['Evaluating current settings', 13],
+  ['Testing tone baselines', 22],
+  ['Tuning line density', 32],
+  ['Checking minimum density', 36],
+  ['Tuning tonal gamma', 43],
+  ['Tuning edge detail', 50],
+  ['Tuning color saturation', 56],
+  ['Tuning contrast', 61],
+  ['Tuning highlights', 65],
+  ['Tuning brightness', 68],
+  ['Tuning shadow depth', 71],
+  ['Checking highlight glints', 73],
+  ['Tuning flow smoothness', 77],
+  ['Tuning sweep angle', 81],
+  ['Polishing density', 84],
+  ['Polishing tone curve', 86],
+  ['Polishing edge detail', 88],
+  ['Verifying at full quality', 91],
+  ['Fitting time & size budget', 93],
+  ['Checking fastest fallback', 94],
+  ['Finalizing render', 96],
+  ['Verifying fast preset', 98],
+]
+
+const ZIGZAG_STAGE_PERCENT: ReadonlyArray<[string, number]> = [
+  ['Preparing image', 4],
+  ['Analyzing image', 8],
+  ['Calibrating timing', 14],
+  ['Searching spacing', 24],
+  ['Refining spacing', 32],
+  ['Testing scan angles', 40],
+  ['Testing background lift', 46],
+  ['Testing modulation', 52],
+  ['Tuning amplitude', 59],
+  ['Tuning pitch density', 65],
+  ['Tuning tonal curve', 71],
+  ['Tuning contrast', 76],
+  ['Tuning edge detail', 81],
+  ['Tuning highlight lift', 85],
+  ['Verifying top candidates', 90],
+  ['Fitting time budget', 93],
+  ['Finalizing render', 96],
+  ['Verifying fast preset', 98],
+]
+
+/** Estimates a 0-98 progress percentage from the worker's current stage and evaluation count. */
+export function estimateOptimizerProgress(
+  stage: string,
+  evaluations: number,
+  kind: 'copperplate' | 'zigzag',
+): number {
+  const table = kind === 'copperplate' ? COPPERPLATE_STAGE_PERCENT : ZIGZAG_STAGE_PERCENT
+  const lower = stage.toLowerCase()
+  for (const [label, pctVal] of table) {
+    if (lower === label.toLowerCase() || lower.startsWith(label.toLowerCase())) {
+      return pctVal
+    }
+  }
+  return Math.min(92, Math.max(8, Math.round(10 + evaluations * 2.5)))
+}
+
+/** Summarizes how well the optimizer performed based on perceptual error and budget fit. */
+export function assessOptimizerResult(result: OptimizerResultInfo): OptimizerVerdict {
+  if (!result.withinTimeLimit) {
+    return {
+      tone: 'warn',
+      label: 'Time limit reached',
+      summary: 'Even at minimum density, this drawing needs more time than your limit. Try Unlimited or a longer time limit.',
+    }
+  }
+  if (!result.withinByteLimit) {
+    return {
+      tone: 'warn',
+      label: 'Storage limit reached',
+      summary: 'Device storage capped the maximum detail. Reduce drawing size or simplify the image for finer lines.',
+    }
+  }
+  if (result.score.total <= 0.14) {
+    return {
+      tone: 'good',
+      label: 'Great match',
+      summary: result.limitedByBudget
+        ? 'Strong tone and structure fidelity within your budget (a longer limit could add slight extra detail).'
+        : 'Strong tone and structure fidelity for your pen and surface.',
+    }
+  }
+  if (result.score.total <= 0.24) {
+    return {
+      tone: 'good',
+      label: 'Good match',
+      summary: result.limitedByBudget
+        ? 'Balanced detail and tone within your budget. Raise the time limit if you want denser shading.'
+        : 'Balanced detail and tone for your pen and surface.',
+    }
+  }
+  return {
+    tone: 'warn',
+    label: 'Fair match',
+    summary: 'Best achievable with the current pen, surface, and budget. Try adjusting tone or using a finer pen for sharper detail.',
+  }
 }
 
 function pct(err: number): string {
   return `${(err * 100).toFixed(1)}%`
 }
 
-/** Shared button bar, live status note, quality scorecard, and preset pills for renderer optimizers. */
+function formatTimeLimit(min: number, unlimited: boolean): string {
+  if (unlimited) return 'Unlimited'
+  if (min >= 60) {
+    const h = Math.floor(min / 60)
+    const m = min % 60
+    return m ? `${h}h ${m}m` : `${h}h`
+  }
+  return `${min} min`
+}
+
+interface OptimizerSummaryProps {
+  running: boolean
+  disabled?: boolean
+  options: OptimizerOptionsConfig
+  progress: OptimizerProgressInfo | null
+  result: OptimizerResultInfo | null
+  presets: OptimizerPresetItem[]
+  onRun: (overrideTimeLimitMin?: number | null) => void
+  onCancel: () => void
+  onSelectPreset: (index: number) => void
+  onSessionStart?: () => void
+}
+
+/** Auto-optimize trigger button plus modal dialog for options, live progress bar, and result verdict. */
 export function OptimizerSummary({
   running,
   disabled = false,
-  lockedCount = 0,
-  statusText,
-  warnStatus = false,
+  options,
+  progress,
+  result,
+  presets,
   onRun,
   onCancel,
-  onEnableUnlimited,
-  score,
-  presets,
   onSelectPreset,
+  onSessionStart,
 }: OptimizerSummaryProps) {
+  const [dialogOpen, setDialogOpen] = useState(false)
+  const [phase, setPhase] = useState<'configure' | 'running' | 'done'>('configure')
+  const [cancelledNotice, setCancelledNotice] = useState(false)
+  const [maxPercent, setMaxPercent] = useState(0)
+  const wasRunningRef = useRef(false)
+  const cancelledRef = useRef(false)
+
+  // Keep progress bar strictly monotonic during a single run.
+  useEffect(() => {
+    if (!running || !progress) {
+      if (!running) setMaxPercent(0)
+      return
+    }
+    setMaxPercent((prev) => Math.max(prev, progress.percent))
+  }, [running, progress])
+
+  // Transition cleanly from running -> done (or back to configure on cancel/error).
+  useEffect(() => {
+    if (running) {
+      setPhase('running')
+      wasRunningRef.current = true
+      return
+    }
+    if (wasRunningRef.current) {
+      wasRunningRef.current = false
+      if (cancelledRef.current) {
+        cancelledRef.current = false
+        setCancelledNotice(true)
+        setPhase('configure')
+      } else if (result) {
+        setPhase('done')
+      } else {
+        setPhase('configure')
+      }
+    }
+  }, [running, result])
+
+  function openConfigure() {
+    onSessionStart?.()
+    setCancelledNotice(false)
+    setPhase('configure')
+    setDialogOpen(true)
+  }
+
+  function openResults() {
+    onSessionStart?.()
+    setCancelledNotice(false)
+    setPhase(result ? 'done' : 'configure')
+    setDialogOpen(true)
+  }
+
+  function handleStartRun(overrideTimeLimitMin?: number | null) {
+    cancelledRef.current = false
+    setCancelledNotice(false)
+    setMaxPercent(4)
+    setPhase('running')
+    onRun(overrideTimeLimitMin)
+  }
+
+  function handleCancelRun() {
+    cancelledRef.current = true
+    onCancel()
+  }
+
+  function handleCloseDialog() {
+    if (running) {
+      cancelledRef.current = true
+      onCancel()
+    }
+    setDialogOpen(false)
+  }
+
+  const verdict = result ? assessOptimizerResult(result) : null
+  const lockedCount = options.lockedItems.length
+  const timeLabel = formatTimeLimit(options.timeLimitMin, options.unlimitedTime)
+  const progressPct = running ? Math.max(4, maxPercent) : 0
+
   return (
-    <div className="space-y-3">
-      <div className="flex items-center gap-2">
-        {!running ? (
-          <Button variant="secondary" onClick={onRun} disabled={disabled}>
-            {lockedCount > 0 ? `Auto-optimize (${lockedCount} locked)` : 'Auto-optimize all settings'}
-          </Button>
-        ) : (
-          <Button variant="secondary" onClick={onCancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
+    <div className="space-y-2">
+      <Button variant="secondary" onClick={openConfigure} disabled={disabled || running}>
+        {lockedCount > 0 ? `Auto-optimize… (${lockedCount} locked)` : 'Auto-optimize…'}
+      </Button>
 
-      <p className={`text-xs leading-relaxed ${warnStatus && !running ? 'text-warn' : 'text-muted'}`} role="status">
-        {statusText}
-        {warnStatus && !running && onEnableUnlimited && (
-          <>
-            {' '}
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onEnableUnlimited}
-              className="underline font-medium text-marker hover:opacity-80"
-            >
-              Switch to Unlimited
-            </button>
-          </>
-        )}
-      </p>
-
-      {score && !running && (
-        <div
-          className={`grid grid-cols-2 ${score.colorError !== undefined ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} gap-x-3 gap-y-1.5 text-xs bg-well rounded-control px-3 py-2 border border-line tabular-nums`}
-        >
-          {score.colorError !== undefined && (
-            <div>
-              <span className="text-muted">Color:</span>{' '}
-              <span className="text-ink font-medium">{((1 - score.colorError) * 100).toFixed(0)}%</span>
-            </div>
-          )}
-          <div>
-            <span className="text-muted">Tone:</span>{' '}
-            <span className="text-ink font-medium">{((1 - score.toneFar) * 100).toFixed(0)}%</span>
+      {result && verdict && !dialogOpen && (
+        <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-well/60 px-3 py-1.5 text-xs">
+          <div className="flex items-center gap-2 min-w-0">
+            <span
+              className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                verdict.tone === 'good' ? 'bg-ok' : 'bg-warn'
+              }`}
+              aria-hidden="true"
+            />
+            <span className="font-medium text-ink truncate">{verdict.label}</span>
+            <span className="text-muted tabular-nums shrink-0">
+              {((1 - result.score.ssim) * 100).toFixed(0)}% structure
+            </span>
           </div>
-          <div>
-            <span className="text-muted">Structure:</span>{' '}
-            <span className="text-ink font-medium">{((1 - score.ssim) * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <span className="text-muted">Highlights:</span>{' '}
-            <span className="text-ink font-medium">{((1 - score.highlight) * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <span className="text-muted">Peak passes:</span>{' '}
-            <span className="text-ink font-medium">{score.maxDose.toFixed(1)}×</span>
-          </div>
+          <button
+            type="button"
+            onClick={openResults}
+            className="text-marker font-medium hover:underline shrink-0"
+          >
+            Results
+          </button>
         </div>
       )}
 
-      {presets.length > 1 && !running && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted">Presets:</span>
-          {presets.map((alt, i) => (
-            <button
-              key={alt.label}
-              type="button"
-              disabled={disabled}
-              onClick={() => onSelectPreset(i)}
-              className="min-h-9 px-3 py-1 rounded-full border border-line bg-well text-ink hover:border-marker capitalize tabular-nums"
-            >
-              {alt.label} ({formatDuration(alt.seconds)}, {pct(alt.totalError)})
-            </button>
-          ))}
-        </div>
+      {dialogOpen && (
+        <Sheet
+          title="Auto-optimize"
+          onClose={handleCloseDialog}
+          dismissOnBackdrop={!running}
+        >
+          <div className="bg-plaster border border-line rounded-panel p-4 sm:p-5 space-y-4">
+            {/* CONFIGURE PHASE */}
+            {phase === 'configure' && (
+              <>
+                <div className="rounded-control border border-line bg-well/50 px-3 py-2 text-xs">
+                  <div className="text-muted">Optimizing for</div>
+                  <div className="font-medium text-ink truncate">{options.targetLabel}</div>
+                </div>
+
+                {/* Time limit */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label htmlFor="optimizerModalTimeLimit" className="text-sm font-medium text-ink">
+                      Time limit
+                    </label>
+                    <div className="flex items-center gap-3">
+                      <label className="flex items-center gap-1.5 text-xs text-muted hover:text-ink cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={options.unlimitedTime}
+                          onChange={(e) => options.onUnlimitedChange(e.target.checked)}
+                          className="w-4 h-4 rounded accent-marker shrink-0"
+                        />
+                        <span>Unlimited</span>
+                      </label>
+                      <span className="text-xs font-semibold text-ink min-w-[4rem] text-right tabular-nums">
+                        {timeLabel}
+                      </span>
+                    </div>
+                  </div>
+                  <input
+                    id="optimizerModalTimeLimit"
+                    type="range"
+                    min={options.timeLimitMinBound}
+                    max={options.timeLimitMax}
+                    step={options.timeLimitStep}
+                    value={options.timeLimitMin}
+                    disabled={options.unlimitedTime}
+                    onChange={(e) => options.onTimeLimitChange(Number(e.target.value))}
+                    className={`w-full h-[8px] rounded-full accent-marker ${
+                      options.unlimitedTime ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
+                    }`}
+                  />
+                </div>
+
+                {/* Locked settings */}
+                <div className="space-y-2 border-t border-line/70 pt-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-medium text-ink">Locked settings</span>
+                    {lockedCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={options.onUnlockAll}
+                        className="text-xs font-medium text-marker hover:underline"
+                      >
+                        Unlock all ({lockedCount})
+                      </button>
+                    )}
+                  </div>
+                  {lockedCount > 0 ? (
+                    <div className="flex flex-wrap gap-1.5">
+                      {options.lockedItems.map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => options.onUnlockParam(item.id)}
+                          aria-label={`Unlock ${item.label}`}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-line bg-well px-2.5 py-1 text-xs text-ink hover:border-marker transition-colors"
+                        >
+                          <span>{item.label}</span>
+                          <span aria-hidden="true" className="text-muted">×</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-xs text-muted">
+                      No settings locked. Click a lock icon on any slider to keep its value during optimization.
+                    </p>
+                  )}
+                </div>
+
+                <p className="text-xs text-muted leading-relaxed">{options.description}</p>
+
+                {cancelledNotice && (
+                  <p className="text-xs text-warn" role="status">
+                    Optimization cancelled. Adjust options or run again.
+                  </p>
+                )}
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <Button type="button" variant="secondary" onClick={handleCloseDialog}>
+                    Cancel
+                  </Button>
+                  <Button type="button" onClick={() => handleStartRun()}>
+                    Run optimizer
+                  </Button>
+                </div>
+              </>
+            )}
+
+            {/* RUNNING PHASE */}
+            {phase === 'running' && (
+              <div className="space-y-4">
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-sm font-medium text-ink truncate">
+                      {progress?.stage ?? 'Starting optimizer'}…
+                    </span>
+                    <span className="text-xs font-semibold text-muted tabular-nums shrink-0">
+                      {progressPct}%
+                    </span>
+                  </div>
+                  <div
+                    role="progressbar"
+                    aria-label="Optimization progress"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={progressPct}
+                    className="w-full h-2.5 bg-well rounded-full overflow-hidden border border-line/60"
+                  >
+                    <div
+                      className="h-full bg-marker rounded-full transition-all duration-300"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-2 text-xs text-muted tabular-nums">
+                    <span>{options.targetLabel}</span>
+                    {progress && progress.evaluations > 0 && (
+                      <span>Try {progress.evaluations}</span>
+                    )}
+                  </div>
+                </div>
+
+                {progress?.detail && (
+                  <div className="rounded-control border border-line bg-well/60 px-3 py-2 text-xs text-muted tabular-nums" role="status">
+                    {progress.detail}
+                  </div>
+                )}
+
+                <Button type="button" variant="secondary" onClick={handleCancelRun}>
+                  Cancel
+                </Button>
+              </div>
+            )}
+
+            {/* DONE PHASE */}
+            {phase === 'done' && result && verdict && (
+              <div className="space-y-4">
+                <div
+                  className={`rounded-control border px-3.5 py-3 space-y-1 ${
+                    verdict.tone === 'good'
+                      ? 'border-ok/40 bg-ok/10'
+                      : 'border-warn/40 bg-warn/10'
+                  }`}
+                  role="status"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-sm font-semibold ${
+                        verdict.tone === 'good' ? 'text-ok' : 'text-warn'
+                      }`}
+                    >
+                      {verdict.label}
+                    </span>
+                    <span className="text-xs text-muted tabular-nums">
+                      Error {pct(result.score.total)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-ink leading-relaxed">{verdict.summary}</p>
+                </div>
+
+                <div
+                  className={`grid grid-cols-2 ${
+                    result.score.colorError !== undefined ? 'sm:grid-cols-3' : 'sm:grid-cols-2'
+                  } gap-x-3 gap-y-1.5 text-xs bg-well rounded-control px-3 py-2.5 border border-line tabular-nums`}
+                >
+                  {result.score.colorError !== undefined && (
+                    <div>
+                      <span className="text-muted">Color:</span>{' '}
+                      <span className="text-ink font-medium">{((1 - result.score.colorError) * 100).toFixed(0)}%</span>
+                    </div>
+                  )}
+                  <div>
+                    <span className="text-muted">Tone:</span>{' '}
+                    <span className="text-ink font-medium">{((1 - result.score.toneFar) * 100).toFixed(0)}%</span>
+                  </div>
+                  <div>
+                    <span className="text-muted">Structure:</span>{' '}
+                    <span className="text-ink font-medium">{((1 - result.score.ssim) * 100).toFixed(0)}%</span>
+                  </div>
+                  <div>
+                    <span className="text-muted">Highlights:</span>{' '}
+                    <span className="text-ink font-medium">{((1 - result.score.highlight) * 100).toFixed(0)}%</span>
+                  </div>
+                  <div>
+                    <span className="text-muted">Peak passes:</span>{' '}
+                    <span className="text-ink font-medium">{result.score.maxDose.toFixed(1)}×</span>
+                  </div>
+                </div>
+
+                <p className="text-xs text-muted leading-relaxed">{result.summaryText}</p>
+
+                {!result.withinTimeLimit && !options.unlimitedTime && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => {
+                      options.onUnlimitedChange(true)
+                      handleStartRun(null)
+                    }}
+                  >
+                    Switch to Unlimited and re-run
+                  </Button>
+                )}
+
+                {presets.length > 1 && (
+                  <div className="space-y-1.5">
+                    <span className="text-xs font-medium text-muted">Tradeoff presets</span>
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      {presets.map((alt, i) => {
+                        const active = result.activePresetLabel === alt.label
+                        return (
+                          <button
+                            key={alt.label}
+                            type="button"
+                            onClick={() => onSelectPreset(i)}
+                            aria-pressed={active}
+                            className={`min-h-9 px-3 py-1 rounded-full border capitalize tabular-nums transition-colors ${
+                              active
+                                ? 'border-marker bg-marker text-marker-ink font-semibold'
+                                : 'border-line bg-well text-ink hover:border-marker'
+                            }`}
+                          >
+                            {alt.label} ({formatDuration(alt.seconds)}, {pct(alt.totalError)})
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                <p className="text-[11px] text-muted">
+                  Applied to preview. Use Undo anytime to revert all optimized changes in one step.
+                </p>
+
+                <div className="grid grid-cols-2 gap-2.5 pt-1">
+                  <Button type="button" variant="secondary" onClick={() => setPhase('configure')}>
+                    Run again
+                  </Button>
+                  <Button type="button" onClick={handleCloseDialog}>
+                    Close
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        </Sheet>
       )}
     </div>
   )

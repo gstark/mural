@@ -12,6 +12,7 @@ import {
 import {
   PEN_KIT_PRESETS,
   QUICK_INK_SWATCHES,
+  matchedPenKitPreset,
   normalizeKitPen,
   type KitPen,
   type PenKitConfig,
@@ -73,6 +74,7 @@ export function PenKitPanel({
   const [draft, setDraft] = useState<PenDraft | null>(null)
 
   const enabledCount = config.pens.filter((p) => p.enabled).length
+  const activePresetId = matchedPenKitPreset(config)?.id ?? null
 
   function applyPreset(presetId: string) {
     const preset = PEN_KIT_PRESETS.find((p) => p.id === presetId)
@@ -80,6 +82,7 @@ export function PenKitPanel({
     setDraft(null)
     onChange({
       ...config,
+      presetId: preset.id,
       selectionMode: preset.selectionMode,
       maxPens: preset.maxPens,
       pens: preset.pens.map((p) => ({ ...p })),
@@ -104,7 +107,7 @@ export function PenKitPanel({
       nextPens[0] = { ...nextPens[0], enabled: true }
     }
     if (draft?.id === id) setDraft(null)
-    onChange({ ...config, pens: nextPens })
+    onChange({ ...config, presetId: undefined, pens: nextPens })
   }
 
   function saveDraft() {
@@ -128,7 +131,7 @@ export function PenKitPanel({
       ? config.pens.map((p) => (p.id === draft.id ? { ...clean, enabled: p.enabled } : p))
       : [...config.pens, clean]
     setDraft(null)
-    onChange({ ...config, pens: nextPens })
+    onChange({ ...config, presetId: exists ? config.presetId : undefined, pens: nextPens })
   }
 
   function handleDraftStyle(style: PenStyle) {
@@ -155,17 +158,25 @@ export function PenKitPanel({
           </span>
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {PEN_KIT_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              title={preset.description}
-              onClick={() => applyPreset(preset.id)}
-              className="px-2 py-1 rounded-control text-[11px] font-medium border border-line bg-well text-ink hover:border-marker transition-colors"
-            >
-              {preset.label}
-            </button>
-          ))}
+          {PEN_KIT_PRESETS.map((preset) => {
+            const active = activePresetId === preset.id
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                title={preset.description}
+                aria-pressed={active}
+                onClick={() => applyPreset(preset.id)}
+                className={`px-2 py-1 rounded-control text-[11px] border transition-colors ${
+                  active
+                    ? 'border-marker bg-marker text-marker-ink font-semibold'
+                    : 'border-line bg-well text-ink font-medium hover:border-marker'
+                }`}
+              >
+                {preset.label}
+              </button>
+            )
+          })}
         </div>
       </div>
 

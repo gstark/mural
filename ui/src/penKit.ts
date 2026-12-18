@@ -30,6 +30,8 @@ export interface PenKitConfig {
   maxPens: number
   /** Color saturation multiplier in OKLab (0.5..1.6). */
   colorSaturation: number
+  /** Optional starter preset ID when the kit matches one of PEN_KIT_PRESETS. */
+  presetId?: string
   /** User's available pen drawer. */
   pens: KitPen[]
 }
@@ -156,6 +158,7 @@ export function defaultPenKitConfig(): PenKitConfig {
     selectionMode: preset.selectionMode,
     maxPens: preset.maxPens,
     colorSaturation: 1.05,
+    presetId: preset.id,
     pens: preset.pens.map((p) => ({ ...p })),
   }
 }
@@ -198,13 +201,43 @@ export function normalizePenKitConfig(input?: Partial<PenKitConfig> | null): Pen
   const colorSaturation = Number.isFinite(rawSat)
     ? Math.round(Math.max(0.5, Math.min(1.6, rawSat)) * 20) / 20
     : fallback.colorSaturation
+  const matched = matchPresetByPens(pens, typeof input.presetId === 'string' ? input.presetId : undefined)
   return {
     multiPenEnabled: Boolean(input.multiPenEnabled),
     selectionMode: input.selectionMode === 'all' ? 'all' : 'auto',
     maxPens,
     colorSaturation,
+    ...(matched ? { presetId: matched.id } : {}),
     pens,
   }
+}
+
+function pensMatchPreset(pens: KitPen[], preset: PenKitPreset): boolean {
+  if (pens.length !== preset.pens.length) return false
+  const ids = new Set(pens.map((p) => p.id))
+  if (ids.size !== preset.pens.length) return false
+  return preset.pens.every((p) => ids.has(p.id))
+}
+
+function matchPresetByPens(pens: KitPen[], preferredId?: string): PenKitPreset | null {
+  if (preferredId) {
+    const preferred = PEN_KIT_PRESETS.find((p) => p.id === preferredId)
+    if (preferred && pensMatchPreset(pens, preferred)) return preferred
+  }
+  return PEN_KIT_PRESETS.find((p) => pensMatchPreset(pens, p)) ?? null
+}
+
+/** Returns the starter kit preset matching this config's pen drawer, or null if customized. */
+export function matchedPenKitPreset(config: PenKitConfig): PenKitPreset | null {
+  return matchPresetByPens(config.pens, config.presetId)
+}
+
+/** Human-readable name for the active pen kit (preset name if matched, otherwise pen count). */
+export function penKitLabel(config: PenKitConfig): string {
+  const preset = matchedPenKitPreset(config)
+  if (preset) return preset.label
+  const count = config.pens.filter((p) => p.enabled).length
+  return `Custom ${count}-pen kit`
 }
 
 export function loadSavedPenKit(): PenKitConfig {
