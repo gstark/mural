@@ -5,6 +5,7 @@ interface SheetProps {
   onClose: () => void
   closeLabel?: string
   dismissOnBackdrop?: boolean
+  size?: 'md' | 'lg'
   children: ReactNode
 }
 
@@ -21,7 +22,7 @@ export function useEscapeToClose(enabled: boolean, onClose: () => void) {
 
 // A modal panel over the page for a task that does not belong to the step on the page, such as
 // homing or setting the pen. It scrolls when its content is taller than the screen.
-export function Sheet({ title, onClose, closeLabel = 'Close', dismissOnBackdrop = true, children }: SheetProps) {
+export function Sheet({ title, onClose, closeLabel = 'Close', dismissOnBackdrop = true, size = 'md', children }: SheetProps) {
   useEscapeToClose(dismissOnBackdrop, onClose)
 
   return (
@@ -33,7 +34,7 @@ export function Sheet({ title, onClose, closeLabel = 'Close', dismissOnBackdrop 
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="mx-auto w-full max-w-lg bg-wall border border-line rounded-panel shadow-2xl p-3 sm:p-5 space-y-3"
+        className={`mx-auto w-full ${size === 'lg' ? 'max-w-2xl' : 'max-w-lg'} bg-wall border border-line rounded-panel shadow-2xl p-3 sm:p-5 space-y-3`}
       >
         <div className="flex items-center justify-between px-1">
           <h2 className="text-lg font-semibold text-ink">{title}</h2>

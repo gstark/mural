@@ -152,32 +152,72 @@ function runOptimizeZigZag(request: RequestTypes.OptimizeRasterZigZagRequest) {
         },
     });
 
-    self.postMessage({
-        type: 'optimizeResult',
-        payload: {
-            bestParams: result.bestParams,
-            renderResult: {
-                commands: result.generated.commands,
-                svgJson: '',
-                distance: result.generated.distance,
-                drawDistance: result.generated.drawDistance,
-                penLiftCount: result.generated.penLiftCount,
-                toneError: result.score.total,
-                scoreBreakdown: result.score,
-                commandBytes: result.generated.commandBytes,
-                byteLimited: result.generated.byteLimited,
-                exceedsByteLimit: result.generated.exceedsByteLimit,
-            },
-            score: result.score,
-            seconds: result.seconds,
-            withinTimeLimit: result.withinTimeLimit,
-            withinByteLimit: result.withinByteLimit,
-            limitedByBudget: result.limitedByBudget,
-            evaluations: result.evaluations,
-            estimatedMinPossibleSec: result.estimatedMinPossibleSec,
-            alternatives: result.alternatives,
-        },
+    const transfers = new Set<ArrayBuffer>();
+    const serializePreview = (p?: { width: number; height: number; rgba: Uint8ClampedArray }) => {
+        if (!p) return undefined;
+        transfers.add(p.rgba.buffer as ArrayBuffer);
+        return { width: p.width, height: p.height, rgba: p.rgba.buffer };
+    };
+
+    const winnerPreview = serializePreview(result.preview);
+    const serializedAlternatives = result.alternatives.map((alt) => {
+        const sameAsWinner = alt.generated === result.generated;
+        return {
+            label: alt.label,
+            params: alt.params,
+            seconds: alt.seconds,
+            commandBytes: alt.commandBytes,
+            score: alt.score,
+            sameAsWinner,
+            preview: alt.preview === result.preview ? undefined : serializePreview(alt.preview),
+            renderResult:
+                !sameAsWinner && alt.generated
+                    ? {
+                          commands: alt.generated.commands,
+                          svgJson: '',
+                          distance: alt.generated.distance,
+                          drawDistance: alt.generated.drawDistance,
+                          penLiftCount: alt.generated.penLiftCount,
+                          toneError: alt.score.total,
+                          scoreBreakdown: alt.score,
+                          commandBytes: alt.generated.commandBytes,
+                          byteLimited: alt.generated.byteLimited,
+                          exceedsByteLimit: alt.generated.exceedsByteLimit,
+                      }
+                    : undefined,
+        };
     });
+
+    (self as unknown as { postMessage(msg: unknown, transfer: Transferable[]): void }).postMessage(
+        {
+            type: 'optimizeResult',
+            payload: {
+                bestParams: result.bestParams,
+                preview: winnerPreview,
+                renderResult: {
+                    commands: result.generated.commands,
+                    svgJson: '',
+                    distance: result.generated.distance,
+                    drawDistance: result.generated.drawDistance,
+                    penLiftCount: result.generated.penLiftCount,
+                    toneError: result.score.total,
+                    scoreBreakdown: result.score,
+                    commandBytes: result.generated.commandBytes,
+                    byteLimited: result.generated.byteLimited,
+                    exceedsByteLimit: result.generated.exceedsByteLimit,
+                },
+                score: result.score,
+                seconds: result.seconds,
+                withinTimeLimit: result.withinTimeLimit,
+                withinByteLimit: result.withinByteLimit,
+                limitedByBudget: result.limitedByBudget,
+                evaluations: result.evaluations,
+                estimatedMinPossibleSec: result.estimatedMinPossibleSec,
+                alternatives: serializedAlternatives,
+            },
+        },
+        Array.from(transfers),
+    );
 }
 
 function runCommandPreview(request: RequestTypes.RenderCommandPreviewRequest) {
@@ -346,33 +386,92 @@ function runOptimizeCopperplate(request: RequestTypes.OptimizeCopperplateFlowReq
         },
     });
 
-    self.postMessage({
-        type: 'optimizeResult',
-        payload: {
-            bestParams: result.bestParams,
-            isMultiPen: result.isMultiPen,
-            renderResult: {
-                commands: result.commands,
-                svgJson: '',
-                distance: result.distance,
-                drawDistance: result.drawDistance,
-                penLiftCount: result.penLiftCount,
-                layers: result.generatedMulti?.layers,
-                toneError: result.score.total,
-                scoreBreakdown: result.score,
-                commandBytes: result.commandBytes,
-                exceedsByteLimit: result.exceedsByteLimit,
-            },
-            score: result.score,
-            seconds: result.seconds,
-            withinTimeLimit: result.withinTimeLimit,
-            withinByteLimit: result.withinByteLimit,
-            limitedByBudget: result.limitedByBudget,
-            evaluations: result.evaluations,
-            estimatedMinPossibleSec: result.estimatedMinPossibleSec,
-            alternatives: result.alternatives,
-        },
+    const transfers = new Set<ArrayBuffer>();
+    const serializePreview = (p?: { width: number; height: number; rgba: Uint8ClampedArray }) => {
+        if (!p) return undefined;
+        transfers.add(p.rgba.buffer as ArrayBuffer);
+        return { width: p.width, height: p.height, rgba: p.rgba.buffer };
+    };
+
+    const winnerPreview = serializePreview(result.preview);
+    const serializedAlternatives = result.alternatives.map((alt) => {
+        const sameAsWinner =
+            (result.isMultiPen && alt.generatedMulti === result.generatedMulti) ||
+            (!result.isMultiPen && alt.generatedMono === result.generatedMono);
+        let renderResult;
+        if (!sameAsWinner) {
+            if (result.isMultiPen && alt.generatedMulti) {
+                const g = alt.generatedMulti;
+                renderResult = {
+                    commands: g.layers[0]?.commands ?? ['d0.0', `h${request.heightMm.toFixed(1)}`, 'p0'],
+                    svgJson: '',
+                    distance: g.distance,
+                    drawDistance: g.drawDistance,
+                    penLiftCount: g.penLiftCount,
+                    layers: g.layers,
+                    toneError: alt.score.total,
+                    scoreBreakdown: alt.score,
+                    commandBytes: g.maxLayerBytes,
+                    exceedsByteLimit: g.exceedsByteLimit,
+                };
+            } else if (!result.isMultiPen && alt.generatedMono) {
+                const g = alt.generatedMono;
+                renderResult = {
+                    commands: g.commands,
+                    svgJson: '',
+                    distance: g.distance,
+                    drawDistance: g.drawDistance,
+                    penLiftCount: g.penLiftCount,
+                    toneError: alt.score.total,
+                    scoreBreakdown: alt.score,
+                    commandBytes: g.commandBytes,
+                    exceedsByteLimit: g.exceedsByteLimit,
+                };
+            }
+        }
+        return {
+            label: alt.label,
+            params: alt.params,
+            seconds: alt.seconds,
+            commandBytes: alt.commandBytes,
+            score: alt.score,
+            sameAsWinner,
+            preview: alt.preview === result.preview ? undefined : serializePreview(alt.preview),
+            renderResult,
+        };
     });
+
+    (self as unknown as { postMessage(msg: unknown, transfer: Transferable[]): void }).postMessage(
+        {
+            type: 'optimizeResult',
+            payload: {
+                bestParams: result.bestParams,
+                isMultiPen: result.isMultiPen,
+                preview: winnerPreview,
+                renderResult: {
+                    commands: result.commands,
+                    svgJson: '',
+                    distance: result.distance,
+                    drawDistance: result.drawDistance,
+                    penLiftCount: result.penLiftCount,
+                    layers: result.generatedMulti?.layers,
+                    toneError: result.score.total,
+                    scoreBreakdown: result.score,
+                    commandBytes: result.commandBytes,
+                    exceedsByteLimit: result.exceedsByteLimit,
+                },
+                score: result.score,
+                seconds: result.seconds,
+                withinTimeLimit: result.withinTimeLimit,
+                withinByteLimit: result.withinByteLimit,
+                limitedByBudget: result.limitedByBudget,
+                evaluations: result.evaluations,
+                estimatedMinPossibleSec: result.estimatedMinPossibleSec,
+                alternatives: serializedAlternatives,
+            },
+        },
+        Array.from(transfers),
+    );
 }
 
 function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {

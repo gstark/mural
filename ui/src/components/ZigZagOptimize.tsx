@@ -11,7 +11,9 @@ import { showAlert } from './AlertModal'
 import {
   OptimizerSummary,
   estimateOptimizerProgress,
+  previewBufferToDataUrl,
   type OptimizerOptionsConfig,
+  type OptimizerPreviewBuffer,
   type OptimizerResultInfo,
 } from './OptimizerSummary'
 
@@ -34,10 +36,15 @@ interface OptimizeAlternative {
   seconds: number
   commandBytes: number
   score: PrintScoreBreakdown
+  sameAsWinner?: boolean
+  preview?: OptimizerPreviewBuffer
+  renderResult?: RenderResult
+  previewUrl?: string
 }
 
 interface OptimizeResultPayload {
   bestParams: Record<string, RendererParamValue>
+  preview?: OptimizerPreviewBuffer
   renderResult: RenderResult
   score: PrintScoreBreakdown
   seconds: number
@@ -253,7 +260,14 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
       const kb = Math.round((payload.renderResult.commandBytes ?? 0) / 1024)
       const ssimPct = ((1 - payload.score.ssim) * 100).toFixed(0)
 
-      setAlternatives(payload.alternatives.length > 1 ? payload.alternatives : [])
+      const winnerPreviewUrl = previewBufferToDataUrl(payload.preview)
+      const hydratedAlternatives = payload.alternatives.map((alt) => ({
+        ...alt,
+        previewUrl: alt.preview ? previewBufferToDataUrl(alt.preview) : alt.sameAsWinner ? winnerPreviewUrl : undefined,
+        renderResult: alt.sameAsWinner ? payload.renderResult : alt.renderResult,
+      }))
+
+      setAlternatives(hydratedAlternatives.length > 1 ? hydratedAlternatives : [])
       const summaryText =
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${formatPenSpec(penSpec)} (${payload.evaluations} tries): spacing ${p.lineSpacing} mm, ${p.modulation}, angle ${p.angle}°, ~${formatDuration(payload.seconds)}, ${kb} KB, structure ${ssimPct}%, error ${pct(payload.score.total)}.` +
@@ -264,8 +278,8 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
                 : '')
           : `Closest fit for ${formatPenSpec(penSpec)}: ~${formatDuration(payload.seconds)}, ${kb} KB (estimated minimum for this pen & canvas is ~${formatDuration(payload.estimatedMinPossibleSec)}).`
 
-      const activePreset = payload.alternatives.find(
-        (alt) => Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5,
+      const activePreset = hydratedAlternatives.find(
+        (alt) => alt.sameAsWinner || (Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5),
       )
       setResultInfo({
         score: payload.score,
@@ -274,6 +288,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
         limitedByBudget: payload.limitedByBudget,
         summaryText,
         activePresetLabel: activePreset?.label,
+        previewUrl: winnerPreviewUrl,
       })
 
       const coalesceUndo = hasPushedSessionUndoRef.current
@@ -311,10 +326,11 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
       withinByteLimit: true,
       summaryText,
       activePresetLabel: alt.label,
+      previewUrl: alt.previewUrl,
     })
     const coalesceUndo = hasPushedSessionUndoRef.current
     hasPushedSessionUndoRef.current = true
-    onFound(merged, undefined, undefined, { coalesceUndo })
+    onFound(merged, alt.renderResult, undefined, { coalesceUndo })
   }
 
   const progressInfo = progress
@@ -343,6 +359,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
         label: alt.label,
         seconds: alt.seconds,
         totalError: alt.score.total,
+        previewUrl: alt.previewUrl,
       }))}
       onRun={(overrideLimit) => void optimize(overrideLimit)}
       onCancel={cancel}

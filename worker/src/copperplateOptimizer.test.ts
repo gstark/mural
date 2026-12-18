@@ -131,6 +131,14 @@ describe('Copperplate Flow optimizer', () => {
     expect(res.score.total).toBeLessThanOrEqual(baselineScore.total + 0.005)
     expect(res.withinTimeLimit).toBe(true)
     expect(res.withinByteLimit).toBe(true)
+    expect(res.preview).toBeDefined()
+    expect(res.preview!.width).toBeGreaterThan(0)
+    expect(res.preview!.height).toBeGreaterThan(0)
+    expect(res.preview!.rgba.length).toBe(res.preview!.width * res.preview!.height * 4)
+    for (const alt of res.alternatives) {
+      expect(alt.preview).toBeDefined()
+      expect(alt.generatedMono).toBeDefined()
+    }
   })
 
   it('strictly respects locked parameters', () => {
@@ -283,5 +291,11 @@ describe('Copperplate Flow optimizer', () => {
     expect(res.score.colorError).toBeDefined()
     expect(Number.isFinite(res.score.colorError!)).toBe(true)
     expect(res.withinByteLimit).toBe(true)
+    expect(res.preview).toBeDefined()
+    expect(res.preview!.rgba.length).toBe(res.preview!.width * res.preview!.height * 4)
+    for (const alt of res.alternatives) {
+      expect(alt.preview).toBeDefined()
+      expect(alt.generatedMulti).toBeDefined()
+    }
   })
 })

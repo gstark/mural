@@ -20,6 +20,7 @@
 import { LinearSourceField, createLinearSourceField } from './rasterField';
 import { PenSpec, resolvePenPhysics } from './penModel';
 import {
+    CapturedPrintPreview,
     PrintScoreBreakdown,
     ScoreBounds,
     evaluateMultiLayerPrintScore,
@@ -111,6 +112,9 @@ export interface OptimizeCopperplateAlternative {
     seconds: number;
     commandBytes: number;
     score: PrintScoreBreakdown;
+    preview?: CapturedPrintPreview;
+    generatedMono?: GeneratedCopperplateFlow;
+    generatedMulti?: GeneratedMultiPenCopperplate;
 }
 
 export interface OptimizeCopperplateResult {
@@ -118,6 +122,7 @@ export interface OptimizeCopperplateResult {
     isMultiPen: boolean;
     generatedMono?: GeneratedCopperplateFlow;
     generatedMulti?: GeneratedMultiPenCopperplate;
+    preview?: CapturedPrintPreview;
     /** Primary commands (single-pen commands or first pass commands in multi-pen). */
     commands: string[];
     distance: number;
@@ -143,6 +148,7 @@ interface CandidateEval {
     scoreGridPx: number;
     commandBytes: number;
     score: PrintScoreBreakdown;
+    preview?: CapturedPrintPreview;
     generatedMono?: GeneratedCopperplateFlow;
     generatedMulti?: GeneratedMultiPenCopperplate;
 }
@@ -473,6 +479,7 @@ export function optimizeCopperplateFlow(
         let fastSec: number;
         let commandBytes: number;
         let score: PrintScoreBreakdown;
+        let preview: CapturedPrintPreview | undefined;
         let generatedMono: GeneratedCopperplateFlow | undefined;
         let generatedMulti: GeneratedMultiPenCopperplate | undefined;
 
@@ -546,6 +553,14 @@ export function optimizeCopperplateFlow(
                     viewingDistanceM,
                     maxGridPx: scoreGridPx,
                     maxPxPerMm: fullVerify ? 1.8 : 1.5,
+                    ...(fullVerify
+                        ? {
+                              previewMaxPx: 360,
+                              onPreview: (p) => {
+                                  preview = p;
+                              },
+                          }
+                        : {}),
                 },
             );
             if (fullVerify) generatedMulti = gen;
@@ -608,6 +623,14 @@ export function optimizeCopperplateFlow(
                 viewingDistanceM,
                 maxGridPx: scoreGridPx,
                 maxPxPerMm: fullVerify ? 2.0 : 1.75,
+                ...(fullVerify
+                    ? {
+                          previewMaxPx: 360,
+                          onPreview: (p) => {
+                              preview = p;
+                          },
+                      }
+                    : {}),
             });
             if (fullVerify) generatedMono = gen;
         }
@@ -620,6 +643,7 @@ export function optimizeCopperplateFlow(
             scoreGridPx,
             commandBytes,
             score,
+            preview,
             generatedMono,
             generatedMulti,
         };
@@ -964,6 +988,9 @@ export function optimizeCopperplateFlow(
                 seconds: fastest.seconds,
                 commandBytes: fastest.commandBytes,
                 score: fastest.score,
+                preview: fastest.preview,
+                generatedMono: fastest.generatedMono,
+                generatedMulti: fastest.generatedMulti,
             });
         }
 
@@ -992,6 +1019,9 @@ export function optimizeCopperplateFlow(
                 seconds: balanced.seconds,
                 commandBytes: balanced.commandBytes,
                 score: balanced.score,
+                preview: balanced.preview,
+                generatedMono: balanced.generatedMono,
+                generatedMulti: balanced.generatedMulti,
             });
         }
 
@@ -1001,6 +1031,9 @@ export function optimizeCopperplateFlow(
             seconds: highestQ.seconds,
             commandBytes: highestQ.commandBytes,
             score: highestQ.score,
+            preview: highestQ.preview,
+            generatedMono: highestQ.generatedMono,
+            generatedMulti: highestQ.generatedMulti,
         });
     }
 
@@ -1011,6 +1044,7 @@ export function optimizeCopperplateFlow(
             bestParams: winner.params,
             isMultiPen: true,
             generatedMulti: gen,
+            preview: winner.preview,
             commands: primaryCommands,
             distance: gen.distance,
             drawDistance: gen.drawDistance,
@@ -1033,6 +1067,7 @@ export function optimizeCopperplateFlow(
         bestParams: winner.params,
         isMultiPen: false,
         generatedMono: gen,
+        preview: winner.preview,
         commands: gen.commands,
         distance: gen.distance,
         drawDistance: gen.drawDistance,

@@ -16,7 +16,7 @@
 import { LinearSourceField, createLinearSourceField } from './rasterField';
 import { PenPhysics, PenSpec, resolvePenPhysics } from './penModel';
 import { ZigZagModulation } from './inkCoverage';
-import { PrintScoreBreakdown, ScoreBounds, evaluatePrintScore } from './printScore';
+import { CapturedPrintPreview, PrintScoreBreakdown, ScoreBounds, evaluatePrintScore } from './printScore';
 import { GeneratedZigZag, generateZigZagCommands } from './zigzagCore';
 import { MachineTimingConfig, estimateDrawingSecondsFast, measureDrawingSecondsExact } from './timing';
 
@@ -46,6 +46,7 @@ export interface OptimizeCandidateEval {
     scoreGridPx: number;
     commandBytes: number;
     score: PrintScoreBreakdown;
+    preview?: CapturedPrintPreview;
     generated?: GeneratedZigZag;
 }
 
@@ -86,6 +87,7 @@ export interface OptimizeZigZagOptions {
 export interface OptimizeZigZagResult {
     bestParams: OptimizedZigZagParams;
     generated: GeneratedZigZag;
+    preview?: CapturedPrintPreview;
     score: PrintScoreBreakdown;
     seconds: number;
     withinTimeLimit: boolean;
@@ -102,6 +104,8 @@ export interface OptimizeZigZagResult {
         seconds: number;
         commandBytes: number;
         score: PrintScoreBreakdown;
+        preview?: CapturedPrintPreview;
+        generated?: GeneratedZigZag;
     }>;
 }
 
@@ -316,11 +320,20 @@ export function optimizeRasterZigZag(
             seconds = fastSec * timeScaleCalibration;
         }
 
+        let preview: CapturedPrintPreview | undefined;
         const score = evaluatePrintScore(generated.commands, source, physics, {
             bounds,
             viewingDistanceM,
             maxGridPx: scoreGridPx,
             maxPxPerMm: exact ? 2.0 : 1.5,
+            ...(exact
+                ? {
+                      previewMaxPx: 360,
+                      onPreview: (p) => {
+                          preview = p;
+                      },
+                  }
+                : {}),
         });
 
         const ev: OptimizeCandidateEval = {
@@ -330,6 +343,7 @@ export function optimizeRasterZigZag(
             scoreGridPx,
             commandBytes: generated.commandBytes,
             score,
+            preview,
             generated: exact ? generated : undefined,
         };
 
@@ -591,6 +605,8 @@ export function optimizeRasterZigZag(
                 seconds: fastest.seconds,
                 commandBytes: fastest.commandBytes,
                 score: fastest.score,
+                preview: fastest.preview,
+                generated: fastest.generated,
             });
         }
         const midTime = (fastest.seconds + highestQ.seconds) * 0.5;
@@ -615,6 +631,8 @@ export function optimizeRasterZigZag(
                 seconds: balanced.seconds,
                 commandBytes: balanced.commandBytes,
                 score: balanced.score,
+                preview: balanced.preview,
+                generated: balanced.generated,
             });
         }
         alternatives.push({
@@ -623,12 +641,15 @@ export function optimizeRasterZigZag(
             seconds: highestQ.seconds,
             commandBytes: highestQ.commandBytes,
             score: highestQ.score,
+            preview: highestQ.preview,
+            generated: highestQ.generated,
         });
     }
 
     return {
         bestParams: winner.params,
         generated: winner.generated!,
+        preview: winner.preview,
         score: winner.score,
         seconds: winner.seconds,
         withinTimeLimit: !hasTimeLimit || winner.seconds <= effectiveTimeLimitSec,

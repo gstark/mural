@@ -12,10 +12,37 @@ export interface OptimizerScoreMetrics {
   colorError?: number
 }
 
+export interface OptimizerPreviewBuffer {
+  width: number
+  height: number
+  rgba: ArrayBuffer
+}
+
+/** Converts an RGBA preview buffer captured during worker scoring into a PNG data URL. */
+export function previewBufferToDataUrl(preview?: OptimizerPreviewBuffer): string | undefined {
+  if (!preview || preview.width <= 0 || preview.height <= 0 || typeof document === 'undefined') {
+    return undefined
+  }
+  try {
+    const canvas = document.createElement('canvas')
+    canvas.width = preview.width
+    canvas.height = preview.height
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return undefined
+    const pixels = new Uint8ClampedArray(preview.rgba)
+    if (pixels.length !== preview.width * preview.height * 4) return undefined
+    ctx.putImageData(new ImageData(pixels, preview.width, preview.height), 0, 0)
+    return canvas.toDataURL('image/png')
+  } catch {
+    return undefined
+  }
+}
+
 export interface OptimizerPresetItem {
   label: string
   seconds: number
   totalError: number
+  previewUrl?: string
 }
 
 export interface OptimizerLockedItem {
@@ -54,6 +81,7 @@ export interface OptimizerResultInfo {
   limitedByBudget?: boolean
   summaryText: string
   activePresetLabel?: string
+  previewUrl?: string
 }
 
 export interface OptimizerVerdict {
@@ -322,6 +350,7 @@ export function OptimizerSummary({
           title="Auto-optimize"
           onClose={handleCloseDialog}
           dismissOnBackdrop={!running}
+          size={phase === 'done' && presets.length > 1 ? 'lg' : 'md'}
         >
           <div className="bg-plaster border border-line rounded-panel p-4 sm:p-5 space-y-4">
             {/* CONFIGURE PHASE */}
@@ -471,28 +500,93 @@ export function OptimizerSummary({
             {/* DONE PHASE */}
             {phase === 'done' && result && verdict && (
               <div className="space-y-4">
-                <div
-                  className={`rounded-control border px-3.5 py-3 space-y-1 ${
-                    verdict.tone === 'good'
-                      ? 'border-ok/40 bg-ok/10'
-                      : 'border-warn/40 bg-warn/10'
-                  }`}
-                  role="status"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span
-                      className={`text-sm font-semibold ${
-                        verdict.tone === 'good' ? 'text-ok' : 'text-warn'
+                <div className={presets.length <= 1 && result.previewUrl ? 'flex flex-col sm:flex-row gap-3 items-start' : ''}>
+                  {presets.length <= 1 && result.previewUrl && (
+                    <div className="shrink-0 w-full sm:w-36 rounded-control border border-line bg-paper p-1.5 flex items-center justify-center">
+                      <img
+                        src={result.previewUrl}
+                        alt="Optimized preview"
+                        className="max-h-36 w-full object-contain rounded-[3px]"
+                      />
+                    </div>
+                  )}
+                  <div
+                    className={`flex-1 min-w-0 rounded-control border px-3.5 py-3 space-y-1 ${
+                      verdict.tone === 'good'
+                        ? 'border-ok/40 bg-ok/10'
+                        : 'border-warn/40 bg-warn/10'
+                    }`}
+                    role="status"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span
+                        className={`text-sm font-semibold ${
+                          verdict.tone === 'good' ? 'text-ok' : 'text-warn'
+                        }`}
+                      >
+                        {verdict.label}
+                      </span>
+                      <span className="text-xs text-muted tabular-nums">
+                        Error {pct(result.score.total)}
+                      </span>
+                    </div>
+                    <p className="text-xs text-ink leading-relaxed">{verdict.summary}</p>
+                  </div>
+                </div>
+
+                {presets.length > 1 && (
+                  <div className="space-y-2">
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-xs font-medium text-muted">Choose an option</span>
+                      <span className="text-[11px] text-muted">Click to switch immediately</span>
+                    </div>
+                    <div
+                      className={`grid grid-cols-1 gap-2.5 ${
+                        presets.length === 2 ? 'sm:grid-cols-2' : 'sm:grid-cols-3'
                       }`}
                     >
-                      {verdict.label}
-                    </span>
-                    <span className="text-xs text-muted tabular-nums">
-                      Error {pct(result.score.total)}
-                    </span>
+                      {presets.map((alt, i) => {
+                        const active = result.activePresetLabel === alt.label
+                        return (
+                          <button
+                            key={alt.label}
+                            type="button"
+                            onClick={() => onSelectPreset(i)}
+                            aria-pressed={active}
+                            className={`text-left rounded-control border p-2 space-y-2 transition-colors ${
+                              active
+                                ? 'border-marker bg-marker/10 ring-1 ring-marker'
+                                : 'border-line bg-well/50 hover:border-marker'
+                            }`}
+                          >
+                            {alt.previewUrl && (
+                              <div className="rounded-[4px] border border-line/70 bg-paper p-1 flex items-center justify-center aspect-[4/3] overflow-hidden">
+                                <img
+                                  src={alt.previewUrl}
+                                  alt={`${alt.label} option preview`}
+                                  className="max-h-full max-w-full object-contain"
+                                />
+                              </div>
+                            )}
+                            <div className="space-y-0.5 px-0.5">
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="text-xs font-semibold text-ink capitalize">{alt.label}</span>
+                                {active && (
+                                  <span className="rounded bg-marker px-1.5 py-0.5 text-[10px] font-semibold text-marker-ink">
+                                    Selected
+                                  </span>
+                                )}
+                              </div>
+                              <div className="text-[11px] text-muted tabular-nums">
+                                ~{formatDuration(alt.seconds)} · {pct(alt.totalError)} err
+                              </div>
+                            </div>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
-                  <p className="text-xs text-ink leading-relaxed">{verdict.summary}</p>
-                </div>
+                )}
 
                 <div
                   className={`grid grid-cols-2 ${
@@ -536,32 +630,6 @@ export function OptimizerSummary({
                   >
                     Switch to Unlimited and re-run
                   </Button>
-                )}
-
-                {presets.length > 1 && (
-                  <div className="space-y-1.5">
-                    <span className="text-xs font-medium text-muted">Tradeoff presets</span>
-                    <div className="flex flex-wrap gap-1.5 text-xs">
-                      {presets.map((alt, i) => {
-                        const active = result.activePresetLabel === alt.label
-                        return (
-                          <button
-                            key={alt.label}
-                            type="button"
-                            onClick={() => onSelectPreset(i)}
-                            aria-pressed={active}
-                            className={`min-h-9 px-3 py-1 rounded-full border capitalize tabular-nums transition-colors ${
-                              active
-                                ? 'border-marker bg-marker text-marker-ink font-semibold'
-                                : 'border-line bg-well text-ink hover:border-marker'
-                            }`}
-                          >
-                            {alt.label} ({formatDuration(alt.seconds)}, {pct(alt.totalError)})
-                          </button>
-                        )
-                      })}
-                    </div>
-                  </div>
                 )}
 
                 <p className="text-[11px] text-muted">

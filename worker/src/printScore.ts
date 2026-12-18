@@ -41,6 +41,12 @@ export interface PrintScoreBreakdown {
     colorError?: number;
 }
 
+export interface CapturedPrintPreview {
+    width: number;
+    height: number;
+    rgba: Uint8ClampedArray;
+}
+
 export interface EvaluatePrintScoreOptions {
     bounds: ScoreBounds;
     /** Viewing distance in meters (defaults to canvas-diagonal-scaled distance). */
@@ -49,6 +55,105 @@ export interface EvaluatePrintScoreOptions {
     maxGridPx?: number;
     /** Maximum px/mm resolution for scoring grid. */
     maxPxPerMm?: number;
+    /** Maximum preview thumbnail dimension in pixels when onPreview is provided (default 320). */
+    previewMaxPx?: number;
+    /** Optional callback receiving an RGBA thumbnail captured from the unblurred physical ink grid. */
+    onPreview?: (preview: CapturedPrintPreview) => void;
+}
+
+function cropChannel(src: Float32Array, w: number, x0: number, y0: number, cw: number, ch: number): Float32Array {
+    if (x0 === 0 && y0 === 0 && cw === w && ch * w === src.length) return src;
+    const out = new Float32Array(cw * ch);
+    for (let y = 0; y < ch; y++) {
+        const srcOff = (y0 + y) * w + x0;
+        out.set(src.subarray(srcOff, srcOff + cw), y * cw);
+    }
+    return out;
+}
+
+function resolvePreviewCrop(
+    w: number,
+    h: number,
+    pxPerMm: number,
+    bounds: ScoreBounds,
+    maxPx: number,
+): { x0: number; y0: number; cw: number; ch: number; pw: number; ph: number } {
+    const padPx = Math.max(2, Math.round(Math.min(w, h) * 0.015));
+    let x0 = Math.max(0, Math.floor(bounds.left * pxPerMm) - padPx);
+    let y0 = Math.max(0, Math.floor(bounds.top * pxPerMm) - padPx);
+    let x1 = Math.min(w, Math.ceil(bounds.right * pxPerMm) + padPx);
+    let y1 = Math.min(h, Math.ceil(bounds.bottom * pxPerMm) + padPx);
+    if (x1 - x0 < 8 || y1 - y0 < 8) {
+        x0 = 0;
+        y0 = 0;
+        x1 = w;
+        y1 = h;
+    }
+    const cw = Math.max(1, x1 - x0);
+    const ch = Math.max(1, y1 - y0);
+    const scale = Math.min(1, maxPx / Math.max(cw, ch, 1));
+    const pw = Math.max(1, Math.round(cw * scale));
+    const ph = Math.max(1, Math.round(ch * scale));
+    return { x0, y0, cw, ch, pw, ph };
+}
+
+function captureMonoPreview(
+    printRefl: Float32Array,
+    w: number,
+    h: number,
+    pxPerMm: number,
+    physics: PenPhysics,
+    bounds: ScoreBounds,
+    maxPx: number,
+): CapturedPrintPreview {
+    const { x0, y0, cw, ch, pw, ph } = resolvePreviewCrop(w, h, pxPerMm, bounds, maxPx);
+    const cropped = cropChannel(printRefl, w, x0, y0, cw, ch);
+    const sampled = cw === pw && ch === ph ? cropped : areaResampleChannel(cropped, cw, ch, pw, ph);
+    const rgba = new Uint8ClampedArray(pw * ph * 4);
+    const inkRefl = physics.inkReflectance;
+    const denom = Math.max(1e-6, 1 - inkRefl);
+    const [inkR, inkG, inkB] = physics.inkRgb;
+    const inkType = physics.inkType;
+    for (let i = 0; i < sampled.length; i++) {
+        const trans = Math.max(0, Math.min(1, (sampled[i] - inkRefl) / denom));
+        const lr = applyInkTransmittance(1, inkR, trans, inkType);
+        const lg = applyInkTransmittance(1, inkG, trans, inkType);
+        const lb = applyInkTransmittance(1, inkB, trans, inkType);
+        const o = i * 4;
+        rgba[o] = Math.round(linearToSrgb(lr) * 255);
+        rgba[o + 1] = Math.round(linearToSrgb(lg) * 255);
+        rgba[o + 2] = Math.round(linearToSrgb(lb) * 255);
+        rgba[o + 3] = 255;
+    }
+    return { width: pw, height: ph, rgba };
+}
+
+function captureRgbPreview(
+    rChan: Float32Array,
+    gChan: Float32Array,
+    bChan: Float32Array,
+    w: number,
+    h: number,
+    pxPerMm: number,
+    bounds: ScoreBounds,
+    maxPx: number,
+): CapturedPrintPreview {
+    const { x0, y0, cw, ch, pw, ph } = resolvePreviewCrop(w, h, pxPerMm, bounds, maxPx);
+    const cr = cropChannel(rChan, w, x0, y0, cw, ch);
+    const cg = cropChannel(gChan, w, x0, y0, cw, ch);
+    const cb = cropChannel(bChan, w, x0, y0, cw, ch);
+    const sr = cw === pw && ch === ph ? cr : areaResampleChannel(cr, cw, ch, pw, ph);
+    const sg = cw === pw && ch === ph ? cg : areaResampleChannel(cg, cw, ch, pw, ph);
+    const sb = cw === pw && ch === ph ? cb : areaResampleChannel(cb, cw, ch, pw, ph);
+    const rgba = new Uint8ClampedArray(pw * ph * 4);
+    for (let i = 0; i < sr.length; i++) {
+        const o = i * 4;
+        rgba[o] = Math.round(linearToSrgb(sr[i]) * 255);
+        rgba[o + 1] = Math.round(linearToSrgb(sg[i]) * 255);
+        rgba[o + 2] = Math.round(linearToSrgb(sb[i]) * 255);
+        rgba[o + 3] = 255;
+    }
+    return { width: pw, height: ph, rgba };
 }
 
 /**
@@ -90,6 +195,12 @@ export function evaluatePrintScore(
     }
     const printNear = areaResampleChannel(rawPrintRefl, rw, rh, w, h);
     const physicalPasses = maxResampleChannel(rPasses, rw, rh, w, h);
+
+    if (options.onPreview) {
+        options.onPreview(
+            captureMonoPreview(printNear, w, h, pxPerMm, physics, options.bounds, options.previewMaxPx ?? 320),
+        );
+    }
 
     // 2. Unmodified source linear reflectance sampled on the exact same grid.
     const srcNear = new Float32Array(w * h);
@@ -372,6 +483,21 @@ export function evaluateMultiLayerPrintScore(
     const printGNear = areaResampleChannel(gBuf!, rw, rh, w, h);
     const printBNear = areaResampleChannel(bBuf!, rw, rh, w, h);
     const physicalPasses = maxResampleChannel(pBuf!, rw, rh, w, h);
+
+    if (options.onPreview) {
+        options.onPreview(
+            captureRgbPreview(
+                printRNear,
+                printGNear,
+                printBNear,
+                w,
+                h,
+                pxPerMm,
+                options.bounds,
+                options.previewMaxPx ?? 320,
+            ),
+        );
+    }
 
     const srcRNear = new Float32Array(w * h);
     const srcGNear = new Float32Array(w * h);

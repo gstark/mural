@@ -11,7 +11,9 @@ import { showAlert } from './AlertModal'
 import {
   OptimizerSummary,
   estimateOptimizerProgress,
+  previewBufferToDataUrl,
   type OptimizerOptionsConfig,
+  type OptimizerPreviewBuffer,
   type OptimizerResultInfo,
 } from './OptimizerSummary'
 
@@ -37,11 +39,16 @@ interface CopperplateOptimizeAlternative {
   seconds: number
   commandBytes: number
   score: PrintScoreBreakdown
+  sameAsWinner?: boolean
+  preview?: OptimizerPreviewBuffer
+  renderResult?: RenderResult
+  previewUrl?: string
 }
 
 interface CopperplateOptimizeResultPayload {
   bestParams: Record<string, RendererParamValue>
   isMultiPen: boolean
+  preview?: OptimizerPreviewBuffer
   renderResult: RenderResult
   score: PrintScoreBreakdown
   seconds: number
@@ -328,7 +335,14 @@ export function CopperplateOptimize({
           ? `, sat ${p.colorSaturation.toFixed(2)}`
           : ''
 
-      setAlternatives(payload.alternatives.length > 1 ? payload.alternatives : [])
+      const winnerPreviewUrl = previewBufferToDataUrl(payload.preview)
+      const hydratedAlternatives = payload.alternatives.map((alt) => ({
+        ...alt,
+        previewUrl: alt.preview ? previewBufferToDataUrl(alt.preview) : alt.sameAsWinner ? winnerPreviewUrl : undefined,
+        renderResult: alt.sameAsWinner ? payload.renderResult : alt.renderResult,
+      }))
+
+      setAlternatives(hydratedAlternatives.length > 1 ? hydratedAlternatives : [])
       const summaryText =
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${penLabel} (${payload.evaluations} tries): density ${p.densityScale}, flow ${p.flowSmoothness}, sweep ${p.backgroundAngleDeg}°, γ ${p.gamma}${satPart}, ~${formatDuration(payload.seconds)}, ${kb} KB${payload.isMultiPen ? '/pass' : ''}, structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.` +
@@ -339,8 +353,8 @@ export function CopperplateOptimize({
                 : '')
           : `Best quality at minimum density (${p.densityScale}) for ${penLabel}: ~${formatDuration(payload.seconds)} exceeds your ${effectiveLimit !== null ? formatDuration(effectiveLimit * 60) : 'time'} limit. Structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.`
 
-      const activePreset = payload.alternatives.find(
-        (alt) => Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5,
+      const activePreset = hydratedAlternatives.find(
+        (alt) => alt.sameAsWinner || (Math.abs(alt.score.total - payload.score.total) < 1e-6 && Math.abs(alt.seconds - payload.seconds) < 0.5),
       )
       setResultInfo({
         score: payload.score,
@@ -349,6 +363,7 @@ export function CopperplateOptimize({
         limitedByBudget: payload.limitedByBudget,
         summaryText,
         activePresetLabel: activePreset?.label,
+        previewUrl: winnerPreviewUrl,
       })
 
       const { rendererParams, penKitUpdates } = splitCopperplateParams(payload.bestParams, payload.isMultiPen)
@@ -387,12 +402,13 @@ export function CopperplateOptimize({
       withinByteLimit: true,
       summaryText,
       activePresetLabel: alt.label,
+      previewUrl: alt.previewUrl,
     })
     const safeKitUpdates =
       penKitUpdates && !(lockedIds?.has('colorSaturation')) ? penKitUpdates : undefined
     const coalesceUndo = hasPushedSessionUndoRef.current
     hasPushedSessionUndoRef.current = true
-    onFound(merged, undefined, safeKitUpdates, { coalesceUndo })
+    onFound(merged, alt.renderResult, safeKitUpdates, { coalesceUndo })
   }
 
   const progressInfo = progress
@@ -421,6 +437,7 @@ export function CopperplateOptimize({
         label: alt.label,
         seconds: alt.seconds,
         totalError: alt.score.total,
+        previewUrl: alt.previewUrl,
       }))}
       onRun={(overrideLimit) => void optimize(overrideLimit)}
       onCancel={cancel}
