@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Slider } from './Slider'
 import {
   MAX_PEN_WIDTH_MM,
@@ -438,61 +438,81 @@ export function PenKitPanel({
           </div>
         </div>
       )}
+    </div>
+  )
+}
 
-      {/* Layer planner settings */}
-      <div className="space-y-2.5 pt-1 border-t border-line/70">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-muted">Pen selection</span>
-          <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-[11px]" role="group" aria-label="Pen selection mode">
-            {([
-              { id: 'auto', label: 'Auto-pick best' },
-              { id: 'all', label: 'Use all checked' },
-            ] as const).map((m) => {
-              const active = config.selectionMode === m.id
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => onChange({ ...config, selectionMode: m.id })}
-                  className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
-                    active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  {m.label}
-                </button>
-              )
-            })}
-          </div>
-        </div>
+/** Distinct controls for how many pens/passes Copperplate Flow uses from the active kit. */
+export function PenPassesPanel({
+  config,
+  disabled = false,
+  onChange,
+  colorSaturationAdornment,
+}: {
+  config: PenKitConfig
+  disabled?: boolean
+  onChange: (next: PenKitConfig) => void
+  colorSaturationAdornment?: ReactNode
+}) {
+  const enabledCount = config.pens.filter((p) => p.enabled).length
 
-        <div className={`grid gap-3 ${config.selectionMode === 'auto' ? 'grid-cols-2' : 'grid-cols-1'}`}>
-          {config.selectionMode === 'auto' && (
-            <Slider
-              id="maxPenPasses"
-              label="Max passes"
-              min={1}
-              max={Math.max(2, Math.min(8, enabledCount))}
-              step={1}
-              value={Math.min(config.maxPens, Math.max(1, enabledCount))}
-              onChange={(v) => onChange({ ...config, maxPens: v })}
-              commitOnRelease
-              disabled={disabled}
-            />
-          )}
-          <Slider
-            id="colorSaturation"
-            label="Color saturation"
-            min={0.5}
-            max={1.6}
-            step={0.05}
-            value={config.colorSaturation}
-            onChange={(v) => onChange({ ...config, colorSaturation: v })}
-            commitOnRelease
-            disabled={disabled}
-          />
+  return (
+    <div className={`space-y-3 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-muted">Pen selection</span>
+        <div
+          className="inline-flex rounded-control border border-line bg-well p-0.5 text-[11px]"
+          role="group"
+          aria-label="Pen selection mode"
+        >
+          {([
+            { id: 'auto', label: 'Auto-pick best' },
+            { id: 'all', label: 'Use all checked' },
+          ] as const).map((m) => {
+            const active = config.selectionMode === m.id
+            return (
+              <button
+                key={m.id}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onChange({ ...config, selectionMode: m.id })}
+                className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
+                  active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
+                }`}
+              >
+                {m.label}
+              </button>
+            )
+          })}
         </div>
       </div>
+
+      {config.selectionMode === 'auto' && (
+        <Slider
+          id="maxPenPasses"
+          label="Max pens to use"
+          min={1}
+          max={Math.max(2, Math.min(8, enabledCount))}
+          step={1}
+          value={Math.min(config.maxPens, Math.max(1, enabledCount))}
+          onChange={(v) => onChange({ ...config, maxPens: v })}
+          commitOnRelease
+          disabled={disabled}
+        />
+      )}
+
+      <Slider
+        id="colorSaturation"
+        label="Color saturation"
+        min={0.5}
+        max={1.6}
+        step={0.05}
+        value={config.colorSaturation}
+        onChange={(v) => onChange({ ...config, colorSaturation: v })}
+        commitOnRelease
+        disabled={disabled}
+        labelAdornment={colorSaturationAdornment}
+      />
     </div>
   )
 }

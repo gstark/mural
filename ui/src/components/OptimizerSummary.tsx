@@ -286,34 +286,36 @@ export function OptimizerSummary({
   const progressPct = running ? Math.max(4, maxPercent) : 0
 
   return (
-    <div className="space-y-2">
-      <Button variant="secondary" onClick={openConfigure} disabled={disabled || running}>
-        {lockedCount > 0 ? `Auto-optimize… (${lockedCount} locked)` : 'Auto-optimize…'}
-      </Button>
+    <>
+      <div className="space-y-2">
+        <Button variant="secondary" onClick={openConfigure} disabled={disabled || running}>
+          {lockedCount > 0 ? `Auto-optimize… (${lockedCount} locked)` : 'Auto-optimize…'}
+        </Button>
 
-      {result && verdict && !dialogOpen && (
-        <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-well/60 px-3 py-1.5 text-xs">
-          <div className="flex items-center gap-2 min-w-0">
-            <span
-              className={`inline-block w-2 h-2 rounded-full shrink-0 ${
-                verdict.tone === 'good' ? 'bg-ok' : 'bg-warn'
-              }`}
-              aria-hidden="true"
-            />
-            <span className="font-medium text-ink truncate">{verdict.label}</span>
-            <span className="text-muted tabular-nums shrink-0">
-              {((1 - result.score.ssim) * 100).toFixed(0)}% structure
-            </span>
+        {result && verdict && !dialogOpen && (
+          <div className="flex items-center justify-between gap-2 rounded-control border border-line bg-well/60 px-3 py-1.5 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span
+                className={`inline-block w-2 h-2 rounded-full shrink-0 ${
+                  verdict.tone === 'good' ? 'bg-ok' : 'bg-warn'
+                }`}
+                aria-hidden="true"
+              />
+              <span className="font-medium text-ink truncate">{verdict.label}</span>
+              <span className="text-muted tabular-nums shrink-0">
+                {((1 - result.score.ssim) * 100).toFixed(0)}% structure
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={openResults}
+              className="text-marker font-medium hover:underline shrink-0"
+            >
+              Results
+            </button>
           </div>
-          <button
-            type="button"
-            onClick={openResults}
-            className="text-marker font-medium hover:underline shrink-0"
-          >
-            Results
-          </button>
-        </div>
-      )}
+        )}
+      </div>
 
       {dialogOpen && (
         <Sheet
@@ -579,6 +581,6 @@ export function OptimizerSummary({
           </div>
         </Sheet>
       )}
-    </div>
+    </>
   )
 }

@@ -21,7 +21,7 @@ import { CopperplateOptimize } from '../components/CopperplateOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
 import { Disclosure } from '../components/Disclosure'
-import { PenKitPanel } from '../components/PenKitPanel'
+import { PenKitPanel, PenPassesPanel } from '../components/PenKitPanel'
 import { SegmentedControl } from '../components/SegmentedControl'
 import { Spinner } from '../components/Spinner'
 import { useWallColor } from '../hooks/useWallColor'
@@ -807,6 +807,12 @@ export function DrawingPreviewScreen({
   const penSummary = isMultiPenActive
     ? `${penKitLabel(penKit)} (${surfaceLabel})`
     : `${formatPenSpec(penSpec)} (${surfaceLabel})`
+  const enabledPenCount = penKit.pens.filter((p) => p.enabled).length
+  const effectiveMaxPens = Math.min(penKit.maxPens, Math.max(1, enabledPenCount))
+  const penPassesSummary =
+    penKit.selectionMode === 'auto'
+      ? `Up to ${effectiveMaxPens} of ${enabledPenCount} pens`
+      : `All ${enabledPenCount} pens`
   const paramLabelById = useMemo(() => {
     const map = new Map<string, string>()
     for (const p of renderer.params) {
@@ -1245,6 +1251,25 @@ export function DrawingPreviewScreen({
               </p>
             </div>
           </Disclosure>
+
+      {isMultiPenActive && (
+        <Disclosure title="Pen passes" summary={penPassesSummary} defaultOpen>
+          <PenPassesPanel
+            config={penKit}
+            disabled={optimizing}
+            onChange={handlePenKitChange}
+            colorSaturationAdornment={
+              supportsOptimize ? (
+                <LockToggle
+                  label="Color saturation"
+                  locked={lockedIds.has('colorSaturation')}
+                  onToggle={() => handleToggleLock('colorSaturation')}
+                />
+              ) : undefined
+            }
+          />
+        </Disclosure>
+      )}
 
       {renderer.id === 'rasterZigZag' && imageState && topDist && (
         <ZigZagOptimize
