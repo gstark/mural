@@ -310,7 +310,7 @@ export function PenKitPanel({
                 onClick={() => handleDraftStyle(opt.value)}
                 className={`px-2 py-1 rounded-control text-[11px] font-medium border transition-colors ${
                   draft.style === opt.value
-                    ? 'bg-marker border-marker text-white'
+                    ? 'bg-marker border-marker text-marker-ink'
                     : 'bg-plaster border-line text-ink hover:border-marker'
                 }`}
               >
@@ -352,7 +352,7 @@ export function PenKitPanel({
                     aria-pressed={draft.inkType === it.id}
                     onClick={() => setDraft({ ...draft, inkType: it.id })}
                     className={`py-0.5 rounded-[4px] text-[11px] font-medium ${
-                      draft.inkType === it.id ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      draft.inkType === it.id ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {it.label}
@@ -370,7 +370,7 @@ export function PenKitPanel({
                 onClick={() => setDraft({ ...draft, tipWidthMm: mm })}
                 className={`px-2 py-0.5 rounded-full text-[11px] border ${
                   Math.abs(draft.tipWidthMm - mm) < 0.01
-                    ? 'bg-marker border-marker text-white'
+                    ? 'bg-marker border-marker text-marker-ink'
                     : 'bg-plaster border-line text-ink hover:border-marker'
                 }`}
               >
@@ -420,7 +420,7 @@ export function PenKitPanel({
             <button
               type="button"
               onClick={saveDraft}
-              className="px-3 py-1.5 rounded-control bg-marker text-white font-medium hover:opacity-90"
+              className="px-3 py-1.5 rounded-control bg-marker text-marker-ink font-medium hover:opacity-90"
             >
               {draft.id ? 'Update pen' : 'Add to kit'}
             </button>
@@ -445,7 +445,7 @@ export function PenKitPanel({
                   aria-pressed={active}
                   onClick={() => onChange({ ...config, selectionMode: m.id })}
                   className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
-                    active ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {m.label}

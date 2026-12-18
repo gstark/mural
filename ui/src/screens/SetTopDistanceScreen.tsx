@@ -158,7 +158,6 @@ export function SetTopDistanceScreen({
     if (distance === null) return
     setBusy(true)
     let chosen: Place
-    const paperToSave = surfaceMode === 'paper' ? resolvedPaper : null
 
     if (surfaceMode === 'paper' && paperDistanceMode === 'optimal' && resolvedPaper) {
       const existing = list.find((p) => p.distance === distance && samePaper(p.paper, resolvedPaper))
@@ -174,16 +173,14 @@ export function SetTopDistanceScreen({
         await store([chosen, ...list])
       }
     } else if (selected === NEW) {
-      const fallbackName = paperToSave
-        ? `${formatPaperSize(paperToSave, unit)} ${paperToSave.widthMm >= paperToSave.heightMm ? 'landscape' : 'portrait'}`
+      const fallbackName = resolvedPaper
+        ? `${formatPaperSize(resolvedPaper, unit)} ${resolvedPaper.widthMm >= resolvedPaper.heightMm ? 'landscape' : 'portrait'}`
         : `Wall ${list.length + 1}`
-      chosen = newPlace(newName.trim() || fallbackName, distance, newColor, paperToSave)
+      chosen = newPlace(newName.trim() || fallbackName, distance, newColor, resolvedPaper)
       await store([chosen, ...list])
     } else {
-      const updated = markUsed(list, selected).map((p) =>
-        p.id === selected ? { ...p, paper: paperToSave } : p,
-      )
-      chosen = updated.find((p) => p.id === selected) ?? { ...place!, paper: paperToSave }
+      const updated = markUsed(list, selected, resolvedPaper)
+      chosen = updated.find((p) => p.id === selected)!
       await store(updated)
     }
 
@@ -351,8 +348,8 @@ export function SetTopDistanceScreen({
         )}
 
         {selected === NEW && places !== null && (
-          <div className="grid grid-cols-[1fr_8rem_4rem] gap-3">
-            <label className="space-y-1.5">
+          <div className="grid grid-cols-[minmax(0,1fr)_4rem] gap-3 sm:grid-cols-[1fr_8rem_4rem]">
+            <label className="col-span-2 min-w-0 space-y-1.5 sm:col-span-1">
               <span className="text-sm text-muted">Name</span>
               <input
                 value={newName}

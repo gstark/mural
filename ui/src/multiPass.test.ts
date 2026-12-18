@@ -10,6 +10,7 @@ import {
   multiPassLayersFromRenderLayers,
   nextRemainingPassIndex,
   oledSwapPromptLines,
+  passEndTitle,
   selectPassIndex,
 } from './multiPass'
 import type { RenderLayer } from './types'
@@ -59,6 +60,15 @@ function sampleRenderLayers(): RenderLayer[] {
 }
 
 describe('multiPass orchestration helpers', () => {
+  it('distinguishes a stopped or failed pass from a successful pen swap', () => {
+    const job = createMultiPassJob('Test', multiPassLayersFromRenderLayers(sampleRenderLayers()))
+    const end = { id: 1, atHome: true, stopped: false }
+    expect(passEndTitle(job, { ...end, stopped: true, atHome: false })).toBe('Pass 1 of 3 stopped')
+    expect(passEndTitle(job, { ...end, stopped: true })).toBe('Pass 1 of 3 stopped at home')
+    expect(passEndTitle(job, { ...end, error: 'Move failed' })).toBe('Pass 1 of 3 failed')
+    expect(passEndTitle(markPassCompleted(job), end)).toBe('Pass 1 of 3 finished — swap pen')
+  })
+
   it('progresses through passes, handles skips and re-runs, and reports completion', () => {
     const layers = multiPassLayersFromRenderLayers(sampleRenderLayers())
     let job = createMultiPassJob('Botanical study', layers)
@@ -80,12 +90,15 @@ describe('multiPass orchestration helpers', () => {
     job = markPassCompleted(job, 2)
     expect(nextRemainingPassIndex(job)).toBeNull()
     expect(isJobComplete(job)).toBe(true)
+    const end = { id: 1, atHome: true, stopped: false }
+    expect(passEndTitle(job, end)).toBe('2 passes finished, 1 skipped')
 
     // Re-running a previously skipped pass (Pass 1) and completing it moves it from skipped -> completed
     job = selectPassIndex(job, 1)
     job = markPassCompleted(job, 1)
     expect(job.completedIndices).toEqual([0, 1, 2])
     expect(job.skippedIndices).toEqual([])
+    expect(passEndTitle(job, end)).toBe('All 3 passes complete!')
   })
 
   it('applies optional Paper-mode command transforms to every pass', () => {

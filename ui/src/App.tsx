@@ -80,7 +80,6 @@ import {
   saveMultiPassJob,
 } from './drawingCache'
 import { loadSavedPenSpec, loadSavedPenWidth, normalizePenSpec, savePenSpec, type PenSpec } from './penWidth'
-import { savePenKit } from './penKit'
 import {
   createMultiPassJob,
   currentPassLayer,
@@ -128,13 +127,11 @@ export default function App() {
   // Surface choice from Step 1 (DrawingSurface) passed into Step 2 (SetTopDistance).
   const [surfaceMode, setSurfaceMode] = useState<'wall' | 'paper' | null>(null)
   const [surfaceInitialPhase, setSurfaceInitialPhase] = useState<'choose' | 'paper'>('choose')
-  // Active paper sheet on this wall (null = Full wall mode). Persisted on the matching Place.
+  // Active paper can be null for Full wall even when the wall has a saved sheet.
   const [paper, setPaper] = useState<PaperConfig | null>(null)
+  const selectedSurface = surfaceMode ?? (paper ? 'paper' : 'wall')
   // Live draft paper on Step 1 (DrawingSurface) so the virtual bot displays paper & draw borders while editing.
   const [draftPaper, setDraftPaper] = useState<PaperConfig | null>(null)
-  // Tracks the last topDistance whose saved paper we already applied, so the hydration effect
-  // does not clobber a freshly chosen surface/paper.
-  const hydratedDistanceRef = useRef<number | null>(null)
   // True when the uploaded commands are standalone paper registration marks (not a saved drawing).
   const [isRegistrationMarks, setIsRegistrationMarks] = useState(false)
   // Drawing pen tip size / spec the current uploaded/selected job was rendered for.
@@ -240,11 +237,10 @@ export default function App() {
     boardPhase.current = backendState ? flowPhase(backendState) : null
   }, [backendState])
 
-  // Load the saved paper configuration for the current wall whenever topDistance changes.
+  // Restore saved paper only until the user chooses a surface for this session.
   const activeTopDistance = backendState?.topDistance && backendState.topDistance > 0 ? backendState.topDistance : null
   useEffect(() => {
-    if (activeTopDistance === null || hydratedDistanceRef.current === activeTopDistance) return
-    hydratedDistanceRef.current = activeTopDistance
+    if (surfaceMode !== null || activeTopDistance === null) return
     let cancelled = false
     loadPlaces()
       .then((places) => {
@@ -256,7 +252,7 @@ export default function App() {
     return () => {
       cancelled = true
     }
-  }, [activeTopDistance])
+  }, [activeTopDistance, surfaceMode])
 
   const paperLayout = useMemo(() => {
     if (!paper || !activeTopDistance || !backendState?.safeWidth || backendState.safeWidth <= 0) return null
@@ -635,7 +631,6 @@ export default function App() {
 
     const nextState = await setTopDistance(manifest.topDistance)
     stateVersion.current++
-    hydratedDistanceRef.current = manifest.topDistance
     setSurfaceMode(manifest.paper ? 'paper' : 'wall')
     setPaper(manifest.paper)
     setIsRegistrationMarks(false)
@@ -661,13 +656,8 @@ export default function App() {
   }
 
   // The distance is set, and the board moves to Belts (or Drawing in local mock mode).
-  function handleDistanceSet(s: BackendState, chosenPlace?: Place) {
-    if (chosenPlace) {
-      setPaper(chosenPlace.paper ?? null)
-    }
-    if (s.topDistance && s.topDistance > 0) {
-      hydratedDistanceRef.current = s.topDistance
-    }
+  function handleDistanceSet(s: BackendState, chosenPlace: Place) {
+    setPaper(selectedSurface === 'wall' ? null : chosenPlace.paper ?? null)
     if (isMockMode()) {
       void doneWithPhase().then(handleStateUpdate)
     } else {
@@ -691,7 +681,7 @@ export default function App() {
           : target === 'distance'
             ? 'Go back to Distance?'
             : 'Go back to Belts?'
-      if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "Mural is already at home" if it has not moved.`)) return
+      if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "At its home position" if it has not moved.`)) return
     }
     try {
       startNew()
@@ -799,13 +789,11 @@ export default function App() {
       localStorage.setItem(`muralParams_${renderer.id}`, JSON.stringify(meta.params))
       if (meta.penSpec) savePenSpec(meta.penSpec)
       else if (meta.penWidthMm !== undefined) savePenSpec(normalizePenSpec({ tipWidthMm: meta.penWidthMm }))
-      if (meta.penKit) savePenKit(meta.penKit)
       setSelectedRenderer(renderer)
       setUiPhase('DrawingPreview')
     } else {
       // The saved style no longer exists: pick one, then edit as usual.
       setQuickDraw(false)
-      setQuickDrawEntry(null)
       setUiPhase('ChooseRenderer')
     }
   }
@@ -930,6 +918,7 @@ export default function App() {
           params: quickDrawEntry.params,
           penWidthMm: quickDrawEntry.penWidthMm ?? activePenWidthMm ?? loadSavedPenWidth(),
           penSpec: quickDrawEntry.penSpec ?? activePenSpec ?? loadSavedPenSpec(),
+          penKit: quickDrawEntry.penKit,
         },
         quickDrawEntry,
         {
@@ -1034,7 +1023,7 @@ export default function App() {
     case 'SetTopDistance':
       currentScreen = (
         <SetTopDistanceScreen
-          surfaceMode={surfaceMode ?? (paper ? 'paper' : 'wall')}
+          surfaceMode={selectedSurface}
           paper={paper}
           savedTopDistance={backendState?.savedTopDistance}
           safeXFraction={backendState?.safeXFraction}
@@ -1150,6 +1139,7 @@ export default function App() {
           renderer={selectedRenderer!}
           onAccept={handleCommandsAccepted}
           editingName={editingEntry?.name ?? null}
+          libraryEntry={editingEntry ?? quickDrawEntry}
           autoAccept={quickDraw}
           paperLayout={paperLayout}
           onBack={quickDraw ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
@@ -1252,6 +1242,8 @@ export default function App() {
         )}
         <a
           href="https://github.com/nikivanov/mural"
+          target="_blank"
+          rel="noopener noreferrer"
           className="block pb-6 text-center text-sm text-muted hover:text-ink transition-colors"
         >
           Mural

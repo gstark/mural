@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   PEN_KIT_PRESETS,
   defaultPenKitConfig,
@@ -6,7 +6,21 @@ import {
   kitPenToPenSpec,
   normalizeKitPen,
   normalizePenKitConfig,
+  previewPenKit,
 } from './penKit'
+
+describe('previewPenKit', () => {
+  afterEach(() => vi.unstubAllGlobals())
+
+  it('keeps the local kit but disables it for saved single-pen drawings', () => {
+    const saved = { ...defaultPenKitConfig(), multiPenEnabled: true, maxPens: 3 }
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify(saved) })
+    const local = previewPenKit(null)
+    expect(local.multiPenEnabled).toBe(true)
+    expect(previewPenKit({})).toEqual({ ...local, multiPenEnabled: false })
+    expect(previewPenKit({ penKit: { ...saved, maxPens: 2 } })).toMatchObject({ multiPenEnabled: true, maxPens: 2 })
+  })
+})
 
 describe('penKit', () => {
   it('provides fine-pen presets including CMYK, 8-color, duotone, and mixed tips', () => {

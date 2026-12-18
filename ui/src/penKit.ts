@@ -217,6 +217,13 @@ export function loadSavedPenKit(): PenKitConfig {
   return defaultPenKitConfig()
 }
 
+/** A library entry without a kit is single-pen, even if the last new drawing used several pens. */
+export function previewPenKit(entry: { penKit?: PenKitConfig } | null): PenKitConfig {
+  if (entry?.penKit) return normalizePenKitConfig(entry.penKit)
+  const saved = loadSavedPenKit()
+  return entry ? { ...saved, multiPenEnabled: false } : saved
+}
+
 export function savePenKit(config: PenKitConfig): void {
   try {
     localStorage.setItem(PEN_KIT_STORAGE_KEY, JSON.stringify(normalizePenKitConfig(config)))

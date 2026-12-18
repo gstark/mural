@@ -124,7 +124,7 @@ export function PenCalibrationScreen({ savedPenDistance, multiPassJob = null, on
           title="Set the pen"
           subtitle="Put the pen in its holder, close to the wall but not touching it, and tighten the bolt. Then move the slider until the pen touches the wall."
         >
-          <Slider label="Pen position" min={0} max={70} value={sliderVal} onChange={handleSliderChange} />
+          <Slider id="pen-position" label="Pen position" min={0} max={70} value={sliderVal} onChange={handleSliderChange} />
 
           <div className="grid grid-cols-2 gap-2">
             <Button variant="secondary" onClick={() => handleSliderChange(Math.max(0, sliderVal - STEP))} aria-label="Pen out">

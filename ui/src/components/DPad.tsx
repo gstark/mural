@@ -19,11 +19,12 @@ export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, 
       <div className="flex gap-3 items-center justify-center">
 
         {/* Circle d-pad */}
-        <div className="relative w-28 h-28 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-full overflow-hidden bg-well shadow-lg shadow-black/40">
+        <div className="relative w-28 h-28 sm:w-36 sm:h-36 lg:w-44 lg:h-44 rounded-full overflow-hidden bg-well border border-line shadow-sm">
 
           {/* UP */}
           <button
             type="button"
+            aria-label="Move up"
             onClick={() => onNudge('up')}
             style={{ clipPath: 'polygon(50% 50%, 0% 0%, 100% 0%)' }}
             className="absolute inset-0 bg-well hover:bg-line active:bg-line transition-colors select-none"
@@ -37,6 +38,7 @@ export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, 
           {/* RIGHT */}
           <button
             type="button"
+            aria-label="Move right"
             onClick={() => onNudge('right')}
             style={{ clipPath: 'polygon(50% 50%, 100% 0%, 100% 100%)' }}
             className="absolute inset-0 bg-well hover:bg-line active:bg-line transition-colors select-none"
@@ -50,6 +52,7 @@ export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, 
           {/* DOWN */}
           <button
             type="button"
+            aria-label="Move down"
             onClick={() => onNudge('down')}
             style={{ clipPath: 'polygon(50% 50%, 100% 100%, 0% 100%)' }}
             className="absolute inset-0 bg-well hover:bg-line active:bg-line transition-colors select-none"
@@ -63,6 +66,7 @@ export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, 
           {/* LEFT */}
           <button
             type="button"
+            aria-label="Move left"
             onClick={() => onNudge('left')}
             style={{ clipPath: 'polygon(50% 50%, 0% 100%, 0% 0%)' }}
             className="absolute inset-0 bg-well hover:bg-line active:bg-line transition-colors select-none"
@@ -88,21 +92,24 @@ export function DPad({ onNudge, onZoom, transformText, canUndo = false, onUndo, 
         </div>
 
         {/* Zoom pill */}
-        <div className="flex flex-col w-10 sm:w-12 lg:w-14 rounded-panel overflow-hidden bg-well shadow-lg shadow-black/40">
+        <div className="flex flex-col w-10 sm:w-12 lg:w-14 rounded-panel overflow-hidden bg-well border border-line shadow-sm">
           <button
             type="button"
+            aria-label="Zoom in"
             onClick={() => onZoom('in')}
             className="flex-1 aspect-square flex items-center justify-center text-lg text-ink hover:bg-line active:bg-line transition-colors select-none"
           >+</button>
           <div className="h-px bg-well shrink-0" />
           <button
             type="button"
+            aria-label="Zoom out"
             onClick={() => onZoom('out')}
             className="flex-1 aspect-square flex items-center justify-center text-lg text-ink hover:bg-line active:bg-line transition-colors select-none"
           >−</button>
           <div className="h-px bg-well shrink-0" />
           <button
             type="button"
+            aria-label="Reset position"
             onClick={() => onZoom('reset')}
             className="flex-1 aspect-square flex items-center justify-center text-xs text-muted hover:bg-line active:bg-line transition-colors select-none"
           >↺</button>

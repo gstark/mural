@@ -49,9 +49,9 @@ export function SvgPillBadge({
   const approxCharW = fontSize * 0.62
   const w = Math.max(fontSize * 4, text.length * approxCharW + padX * 2)
   const rx = h * 0.28
-  const fill = variant === 'draw' ? '#ffffff' : '#eceae4'
-  const stroke = variant === 'draw' ? '#6366f1' : '#cbd5e1'
-  const color = variant === 'draw' ? '#6366f1' : '#1f2328'
+  const fill = variant === 'draw' ? 'rgb(var(--paper))' : 'rgb(var(--plaster))'
+  const stroke = variant === 'draw' ? 'rgb(var(--marker))' : 'rgb(var(--line))'
+  const color = variant === 'draw' ? 'rgb(var(--marker))' : 'rgb(var(--ink))'
 
   return (
     <g>

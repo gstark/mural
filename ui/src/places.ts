@@ -16,7 +16,7 @@ export interface Place {
   lastUsed: string
   /** Color of the wall as #rrggbb. The drawing preview shows the ink on it. */
   wallColor?: string
-  /** Optional physical paper sheet mounted on this wall; absent/null means Full wall mode. */
+  /** Saved paper settings for this wall. A full-wall session can leave them unused. */
   paper?: PaperConfig | null
 }
 
@@ -92,6 +92,7 @@ export function currentPlace(places: Place[], topDistance: number): Place | null
   return sortPlaces(places).find((p) => p.distance === topDistance) ?? null
 }
 
-export function markUsed(places: Place[], id: string): Place[] {
-  return places.map((p) => (p.id === id ? { ...p, lastUsed: new Date().toISOString() } : p))
+/** Full wall supplies no paper and keeps the saved sheet for the next paper session. */
+export function markUsed(places: Place[], id: string, paper?: PaperConfig | null): Place[] {
+  return places.map((p) => (p.id === id ? { ...p, ...(paper && { paper }), lastUsed: new Date().toISOString() } : p))
 }

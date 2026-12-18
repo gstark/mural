@@ -23,7 +23,7 @@ export function HomingModal({ state, onState }: Props) {
   }
 
   return (
-    <Sheet title="Home Mural" onClose={cancel} closeLabel="Cancel homing">
+    <Sheet title="Home Mural" onClose={cancel} closeLabel="Cancel homing" dismissOnBackdrop={false}>
       {state.phase === 'ExtendToHome' ? (
         <ExtendToHomeScreen state={state} onDone={onState} />
       ) : (

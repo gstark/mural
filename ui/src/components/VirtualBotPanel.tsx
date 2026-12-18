@@ -40,34 +40,21 @@ interface Palette {
 }
 
 function readPalette(wallColor?: string | null): Palette {
-  if (typeof document === 'undefined') {
-    return {
-      wall: wallColor || '#f5f4f0',
-      paper: '#ffffff',
-      plaster: '#eceae4',
-      ink: '#1f2328',
-      muted: '#64748b',
-      line: '#cbd5e1',
-      nail: '#94a3b8',
-      marker: '#6366f1',
-      caution: '#d97706',
-    }
-  }
-  const styles = getComputedStyle(document.documentElement)
+  const styles = typeof document === 'undefined' ? null : getComputedStyle(document.documentElement)
   const rgb = (name: string, fallback: string) => {
-    const raw = styles.getPropertyValue(`--color-${name}`).trim()
+    const raw = styles?.getPropertyValue(`--${name}`).trim()
     return raw ? `rgb(${raw})` : fallback
   }
   return {
-    wall: wallColor || rgb('wall', '#f5f4f0'),
+    wall: wallColor || rgb('wall', '#E9EDEF'),
     paper: rgb('paper', '#ffffff'),
-    plaster: rgb('plaster', '#eceae4'),
-    ink: rgb('ink', '#1f2328'),
-    muted: rgb('muted', '#64748b'),
-    line: rgb('line', '#cbd5e1'),
-    nail: rgb('nail', '#94a3b8'),
-    marker: rgb('marker', '#6366f1'),
-    caution: rgb('caution', '#d97706'),
+    plaster: rgb('plaster', '#F7F8F8'),
+    ink: rgb('ink', '#2A2F33'),
+    muted: rgb('muted', '#5B656C'),
+    line: rgb('line', '#C9D0D5'),
+    nail: rgb('nail', '#8A949B'),
+    marker: rgb('marker', '#2348D8'),
+    caution: rgb('caution', '#C8361D'),
   }
 }
 
@@ -419,11 +406,15 @@ export function VirtualBotViewport({
   useEffect(() => {
     if (!canvasRef.current || typeof ResizeObserver === 'undefined') return
     const el = canvasRef.current
-    const ro = new ResizeObserver(() => {
-      renderVirtualWall(el, virtualBot.getSnapshot(), paperLayout, wallColor)
-    })
+    const redraw = () => renderVirtualWall(el, virtualBot.getSnapshot(), paperLayout, wallColor)
+    const ro = new ResizeObserver(redraw)
     ro.observe(el)
-    return () => ro.disconnect()
+    const theme = window.matchMedia('(prefers-color-scheme: dark)')
+    theme.addEventListener('change', redraw)
+    return () => {
+      ro.disconnect()
+      theme.removeEventListener('change', redraw)
+    }
   }, [paperLayout, wallColor])
 
   const tiltDeg = (snap.gamma * 180) / Math.PI
@@ -471,7 +462,7 @@ export function VirtualBotViewport({
               className="w-2 h-2 rounded-full border border-ink/40"
               style={{
                 backgroundColor:
-                  snap.penDown ? snap.penColor : snap.penPosition === 'insert' ? '#d97706' : 'transparent',
+                  snap.penDown ? snap.penColor : snap.penPosition === 'insert' ? 'rgb(var(--caution))' : 'transparent',
               }}
             />
             <strong className="text-ink">Pen {snap.penPosition}</strong>
@@ -488,7 +479,7 @@ export function VirtualBotViewport({
                   type="button"
                   onClick={() => virtualBot.setSpeedMultiplier(spd)}
                   className={`px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums transition-colors ${
-                    snap.speedMultiplier === spd ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    snap.speedMultiplier === spd ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
                   {formatSimSpeed(spd)}
@@ -545,7 +536,7 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
   return (
     <aside
       aria-label="Virtual Mural bot simulator"
-      className={`fixed bottom-3 left-3 z-30 flex flex-col rounded-card border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
+      className={`fixed bottom-3 left-3 z-30 flex flex-col rounded-panel border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
         expanded ? 'w-[min(46rem,calc(100vw-1.5rem))]' : 'w-[min(23rem,calc(100vw-1.5rem))]'
       }`}
     >

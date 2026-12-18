@@ -1,5 +1,5 @@
 import { DEFAULT_INK_COLOR, formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
-import type { RenderLayer, RenderLayerRole } from './types'
+import type { DrawingEnd, RenderLayer, RenderLayerRole } from './types'
 import { parseCurveCommand } from './simulation/cubicCurve'
 
 export interface PassSimSegment {
@@ -141,6 +141,19 @@ export function passColorHex(layer: MultiPassLayer): string {
 
 export function isJobComplete(job: MultiPassJob): boolean {
   return nextRemainingPassIndex(job, -1) === null
+}
+
+/** The job includes the current pass if it finished successfully. */
+export function passEndTitle(job: MultiPassJob, end: DrawingEnd): string {
+  const total = job.layers.length
+  const pass = `Pass ${job.activePassIndex + 1} of ${total}`
+  if (end.stopped) return end.atHome ? `${pass} stopped at home` : `${pass} stopped`
+  if (end.error || !end.atHome) return `${pass} failed`
+  if (!isJobComplete(job)) return `${pass} finished — swap pen`
+  const skipped = job.skippedIndices.length
+  if (!skipped) return `All ${total} passes complete!`
+  const finished = job.completedIndices.length
+  return `${finished} ${finished === 1 ? 'pass' : 'passes'} finished, ${skipped} skipped`
 }
 
 const OLED_LINE_CHARS = 21

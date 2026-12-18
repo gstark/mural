@@ -51,7 +51,7 @@ function DimBadge({
   fontSize,
   width,
   height,
-  borderColor = '#818cf8',
+  borderColor = 'rgb(var(--marker))',
 }: {
   cx: number
   cy: number
@@ -70,7 +70,7 @@ function DimBadge({
         width={width}
         height={height}
         rx={height * 0.22}
-        fill="#1e222a"
+        fill="rgb(var(--plaster))"
         stroke={borderColor}
         strokeWidth={fontSize * 0.06}
       />
@@ -79,7 +79,7 @@ function DimBadge({
         y={cy - fontSize * 0.45}
         textAnchor="middle"
         dominantBaseline="central"
-        fill="#f8fafc"
+        fill="rgb(var(--ink))"
         fontSize={fontSize}
         fontWeight="700"
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -91,7 +91,7 @@ function DimBadge({
         y={cy + fontSize * 0.55}
         textAnchor="middle"
         dominantBaseline="central"
-        fill="#cbd5e1"
+        fill="rgb(var(--muted))"
         fontSize={fontSize * 0.78}
         fontWeight="500"
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
@@ -167,7 +167,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
     const aLen = arrow
     const aWid = arrow * 0.65
     return (
-      <g stroke="#34d399" strokeWidth={stroke * 1.4} fill="none">
+      <g stroke="rgb(var(--ok))" strokeWidth={stroke * 1.4} fill="none">
         <line x1={sx} y1={sy} x2={ex} y2={ey} />
         <polyline
           points={`${sx + ux * aLen + px * aWid},${sy + uy * aLen + py * aWid} ${sx},${sy} ${sx + ux * aLen - px * aWid},${sy + uy * aLen - py * aWid}`}
@@ -182,7 +182,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
   return (
     <svg
       viewBox={`0 0 ${totalW} ${totalH}`}
-      className="w-full max-h-72 rounded-control border border-line bg-well/60"
+      className="w-full max-h-72 rounded-control border border-line bg-wall"
       role="img"
       aria-label="Paper placement diagram with measurements from the two wall nails"
     >
@@ -192,7 +192,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         y1={padTop}
         x2={nailR}
         y2={padTop}
-        stroke="#94a3b8"
+        stroke="rgb(var(--nail))"
         strokeOpacity="0.55"
         strokeWidth={stroke}
         strokeDasharray={`${stroke * 3} ${stroke * 3}`}
@@ -203,7 +203,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         y1={padTop}
         x2={nailL}
         y2={paperY + paperHeight}
-        stroke="#94a3b8"
+        stroke="rgb(var(--nail))"
         strokeOpacity="0.32"
         strokeWidth={stroke * 0.8}
         strokeDasharray={`${stroke * 2.5} ${stroke * 2.5}`}
@@ -213,20 +213,20 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         y1={padTop}
         x2={nailR}
         y2={paperY + paperHeight}
-        stroke="#94a3b8"
+        stroke="rgb(var(--nail))"
         strokeOpacity="0.32"
         strokeWidth={stroke * 0.8}
         strokeDasharray={`${stroke * 2.5} ${stroke * 2.5}`}
       />
 
       {/* Nails + labels */}
-      <circle cx={nailL} cy={padTop} r={stroke * 3.2} fill="#e2e8f0" />
-      <circle cx={nailR} cy={padTop} r={stroke * 3.2} fill="#e2e8f0" />
+      <circle cx={nailL} cy={padTop} r={stroke * 3.2} fill="rgb(var(--nail))" />
+      <circle cx={nailR} cy={padTop} r={stroke * 3.2} fill="rgb(var(--nail))" />
       <text
         x={nailL}
         y={padTop - fs * 0.85}
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill="rgb(var(--muted))"
         fontSize={fs * 0.78}
         fontWeight="600"
       >
@@ -236,7 +236,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         x={nailR}
         y={padTop - fs * 0.85}
         textAnchor="middle"
-        fill="#cbd5e1"
+        fill="rgb(var(--muted))"
         fontSize={fs * 0.78}
         fontWeight="600"
       >
@@ -246,22 +246,22 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         x={centerX}
         y={padTop - fs * 0.85}
         textAnchor="middle"
-        fill="#94a3b8"
+        fill="rgb(var(--muted))"
         fontSize={fs * 0.76}
         fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
       >
         {formatDual(topDistance, unit)}
       </text>
 
-      {/* Paper sheet (crisp dark solid border) */}
+      {/* Paper sheet */}
       <rect
         x={paperX}
         y={paperY}
         width={paperWidth}
         height={paperHeight}
-        fill="#ffffff"
+        fill="rgb(var(--paper))"
         fillOpacity="0.96"
-        stroke="#334155"
+        stroke="rgb(var(--ink))"
         strokeWidth={stroke * 1.6}
       />
       {/* Drawing area (dashed marker border) */}
@@ -270,9 +270,9 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
         y={canvasY}
         width={layout.canvasWidth}
         height={layout.canvasHeight}
-        fill={layout.hasInsetCanvas ? '#6366f1' : 'none'}
+        fill={layout.hasInsetCanvas ? 'rgb(var(--marker))' : 'none'}
         fillOpacity={layout.hasInsetCanvas ? '0.07' : undefined}
-        stroke="#6366f1"
+        stroke="rgb(var(--marker))"
         strokeOpacity="0.9"
         strokeWidth={stroke * 1.4}
         strokeDasharray={`${stroke * 3.5} ${stroke * 2.5}`}
@@ -299,7 +299,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
       />
 
       {/* Top vertical drop dimension (nail line -> top edge of paper) */}
-      <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">
+      <g stroke="rgb(var(--marker))" strokeWidth={stroke * 1.3} fill="none">
         <line x1={centerX} y1={padTop + stroke * 2} x2={centerX} y2={paperY - stroke * 2} />
         <polyline points={`${centerX - arrow * 0.7},${padTop + arrow} ${centerX},${padTop + stroke * 2} ${centerX + arrow * 0.7},${padTop + arrow}`} />
         <polyline points={`${centerX - arrow * 0.7},${paperY - arrow} ${centerX},${paperY - stroke * 2} ${centerX + arrow * 0.7},${paperY - arrow}`} />
@@ -327,7 +327,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
             fontSize={fs}
             width={badgeW}
             height={badgeH}
-            borderColor="#34d399"
+            borderColor="rgb(var(--ok))"
           />
           <DimBadge
             cx={rightDiagMidX}
@@ -337,7 +337,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
             fontSize={fs}
             width={badgeW}
             height={badgeH}
-            borderColor="#34d399"
+            borderColor="rgb(var(--ok))"
           />
         </>
       )}
@@ -345,7 +345,7 @@ export function PaperPlacementDiagram({ layout, unit = 'in' }: { layout: PaperLa
       {/* Left & right horizontal distance dimensions (nail plumb lines -> paper edges) */}
       {showSideDims && (
         <>
-          <g stroke="#818cf8" strokeWidth={stroke * 1.3} fill="none">
+          <g stroke="rgb(var(--marker))" strokeWidth={stroke * 1.3} fill="none">
             {/* Left arrow */}
             <line x1={nailL + stroke * 2} y1={sideDimY} x2={paperX - stroke * 2} y2={sideDimY} />
             <polyline points={`${nailL + arrow},${sideDimY - arrow * 0.7} ${nailL + stroke * 2},${sideDimY} ${nailL + arrow},${sideDimY + arrow * 0.7}`} />
@@ -604,7 +604,7 @@ export function PaperDrawAreaControls({
             aria-pressed={!isCustomArea}
             onClick={enableBorderMargin}
             className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-              !isCustomArea ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+              !isCustomArea ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
             }`}
           >
             Border margin
@@ -614,7 +614,7 @@ export function PaperDrawAreaControls({
             aria-pressed={isCustomArea}
             onClick={enableCustomArea}
             className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-              isCustomArea ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+              isCustomArea ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
             }`}
           >
             Custom size
@@ -669,7 +669,7 @@ export function PaperDrawAreaControls({
                 aria-pressed={!isCustomOffset}
                 onClick={() => setCentered(true)}
                 className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                  !isCustomOffset ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  !isCustomOffset ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                 }`}
               >
                 Centered
@@ -679,7 +679,7 @@ export function PaperDrawAreaControls({
                 aria-pressed={isCustomOffset}
                 onClick={() => setCentered(false)}
                 className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                  isCustomOffset ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  isCustomOffset ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                 }`}
               >
                 Custom offset
@@ -865,7 +865,7 @@ export function PaperSetupPanel({
               type="button"
               onClick={() => applyChange(null)}
               className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
-                paper === null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                paper === null ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
               }`}
             >
               Full wall
@@ -877,7 +877,7 @@ export function PaperSetupPanel({
                 applyChange(paper ?? withAutoDrop({ ...DEFAULT_PAPER }, true))
               }}
               className={`px-3 py-1.5 rounded-control font-medium transition-colors ${
-                paper !== null ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                paper !== null ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
               }`}
             >
               Paper
@@ -903,7 +903,7 @@ export function PaperSetupPanel({
                     aria-pressed={unit === u}
                     onClick={() => handleUnitChange(u)}
                     className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      unit === u ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      unit === u ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {u}
@@ -941,7 +941,7 @@ export function PaperSetupPanel({
                   type="button"
                   onClick={() => setOrientation(false)}
                   className={`px-2.5 py-1.5 rounded-control font-medium ${
-                    !isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    !isLandscape ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
                   Portrait
@@ -950,7 +950,7 @@ export function PaperSetupPanel({
                   type="button"
                   onClick={() => setOrientation(true)}
                   className={`px-2.5 py-1.5 rounded-control font-medium ${
-                    isLandscape ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                    isLandscape ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                   }`}
                 >
                   Landscape

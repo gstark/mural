@@ -30,6 +30,7 @@ import {
   oledSwapPromptLines,
   passColorHex,
   passDisplayName,
+  passEndTitle,
   type MultiPassJob,
 } from '../multiPass'
 
@@ -179,9 +180,8 @@ export function DrawingBeganScreen({
 
   const swapPrompt = useMemo<[string, string] | null>(() => {
     if (!end || !isMultiPass || !multiPassJob || !activePass) return null
-    if ('restarted' in end || 'ended' in end || !end.atHome) return null
-    const passSucceeded = !end.stopped && !end.error
-    const projectedJob = passSucceeded ? markPassCompleted(multiPassJob) : multiPassJob
+    if ('restarted' in end || 'ended' in end || !end.atHome || end.stopped || end.error) return null
+    const projectedJob = markPassCompleted(multiPassJob)
     const nextIdx = nextRemainingPassIndex(projectedJob)
     if (nextIdx === null) return null
     return oledSwapPromptLines(projectedJob, nextIdx, { swap: true })
@@ -211,17 +211,8 @@ export function DrawingBeganScreen({
       const total = projectedJob.layers.length
       const passNum = activePass.passIndex + 1
 
-      const title =
-        nextLayer !== null
-          ? end.stopped
-            ? `Pass ${passNum} of ${total} stopped at home`
-            : `Pass ${passNum} of ${total} finished — swap pen`
-          : passSucceeded
-            ? `All ${total} passes complete!`
-            : endTitle(end)
-
       return (
-        <Card title={title}>
+        <Card title={passEndTitle(projectedJob, end)}>
           {isMockMode() && (
             <VirtualBotViewport
               paperLayout={paperLayout}
@@ -235,7 +226,7 @@ export function DrawingBeganScreen({
             {end.atHome
               ? nextLayer
                 ? 'Mural is back at home and holding its position — no new homing is needed. Upload the next pass to park the pen holder at loading depth for the swap.'
-                : 'Mural is back at home and keeps its position. Every planned pen pass is complete.'
+                : 'Mural is back at home and keeps its position.'
               : 'Mural did not get back to its home position. Check the pen and belts before starting the next pass.'}
           </p>
 
@@ -451,7 +442,7 @@ export function DrawingBeganScreen({
                     type="button"
                     onClick={() => setDevViewMode('bot')}
                     className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      devViewMode === 'bot' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      devViewMode === 'bot' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     Virtual Bot
@@ -460,7 +451,7 @@ export function DrawingBeganScreen({
                     type="button"
                     onClick={() => setDevViewMode('map')}
                     className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      devViewMode === 'map' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      devViewMode === 'map' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     Path map

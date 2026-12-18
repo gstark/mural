@@ -123,7 +123,7 @@ export function Slider({
           }
           if (next !== value) onChange(next)
         }}
-        className="w-full h-2 sm:h-3 2xl:h-4 rounded-full cursor-pointer accent-marker"
+        className="w-full h-2 sm:h-2.5 rounded-full cursor-pointer accent-marker"
       />
     </div>
   )

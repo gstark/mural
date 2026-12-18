@@ -5,7 +5,7 @@ import type { BackendState } from '../types'
 import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSummary, loadSavedPaperUnit, type PaperLayout } from '../paper'
 import { createJobArchive } from '../jobArchive'
 import { Card } from '../components/Card'
-import { showErrorAlert } from '../components/AlertModal'
+import { showAlert, showErrorAlert } from '../components/AlertModal'
 import { Button } from '../components/Button'
 import { Slider } from '../components/Slider'
 import { DrawingSimulation } from '../components/DrawingSimulation'
@@ -338,9 +338,15 @@ export function BeginDrawingScreen({
   }
 
   async function handleReset() {
+    if (!window.confirm('Start over? This will discard the current drawing setup.')) return
     setBusy(true)
-    await doneWithPhase()
-    location.reload()
+    try {
+      await doneWithPhase()
+      location.reload()
+    } catch (err) {
+      setBusy(false)
+      await showAlert(`Could not start over: ${err instanceof Error ? err.message : String(err)}`)
+    }
   }
 
   const unit = useMemo(loadSavedPaperUnit, [])
@@ -394,6 +400,7 @@ export function BeginDrawingScreen({
           />
         </div>
         <Slider
+          id="drawing-speed"
           label="Speed (steps/s)"
           min={300}
           max={MAX_SPEED}
@@ -423,7 +430,7 @@ export function BeginDrawingScreen({
         </p>
       )}
       {tracing && (
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
           <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
           <span>
             {stoppingTrace
@@ -442,12 +449,12 @@ export function BeginDrawingScreen({
         </Button>
       )}
       {!isRegistrationMarks && !isMultiPass && (penSpec !== null || penWidthMm !== null) && (
-        <div className="rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted">
+        <div className="rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted">
           Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the print matches the preview.
         </div>
       )}
       {librarySaving && (
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-surface px-3 py-2 text-sm text-muted" role="status">
+        <div className="flex items-center gap-3 rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
           <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
           <span>Saving the drawing to the library…</span>
         </div>

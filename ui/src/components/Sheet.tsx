@@ -1,20 +1,33 @@
-import type { ReactNode } from 'react'
+import { useEffect, type ReactNode } from 'react'
 
 interface SheetProps {
   title: string
-  /** The ✕ button and a tap outside the panel call it. */
   onClose: () => void
   closeLabel?: string
+  dismissOnBackdrop?: boolean
   children: ReactNode
+}
+
+export function useEscapeToClose(enabled: boolean, onClose: () => void) {
+  useEffect(() => {
+    if (!enabled) return
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !event.defaultPrevented) onClose()
+    }
+    window.addEventListener('keydown', handleKey)
+    return () => window.removeEventListener('keydown', handleKey)
+  }, [enabled, onClose])
 }
 
 // A modal panel over the page for a task that does not belong to the step on the page, such as
 // homing or setting the pen. It scrolls when its content is taller than the screen.
-export function Sheet({ title, onClose, closeLabel = 'Close', children }: SheetProps) {
+export function Sheet({ title, onClose, closeLabel = 'Close', dismissOnBackdrop = true, children }: SheetProps) {
+  useEscapeToClose(dismissOnBackdrop, onClose)
+
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-ink/40 p-3 sm:p-6"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onClick={(e) => dismissOnBackdrop && e.target === e.currentTarget && onClose()}
     >
       <div
         role="dialog"

@@ -91,7 +91,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
                     onClick={() => setTargetMode('paper')}
                     disabled={busy}
                     className={`px-2.5 py-1 rounded-control font-medium ${
-                      targetMode === 'paper' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      targetMode === 'paper' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     Paper edge
@@ -101,7 +101,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
                     onClick={() => setTargetMode('canvas')}
                     disabled={busy}
                     className={`px-2.5 py-1 rounded-control font-medium ${
-                      targetMode === 'canvas' ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      targetMode === 'canvas' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     Drawing area

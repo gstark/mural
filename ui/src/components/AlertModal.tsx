@@ -14,7 +14,10 @@ function AlertModal({ message, onDismiss }: AlertModalProps) {
   useEffect(() => {
     btnRef.current?.focus()
     function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape' || e.key === 'Enter') onDismiss()
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault()
+        onDismiss()
+      }
     }
     document.addEventListener('keydown', handleKey)
     return () => document.removeEventListener('keydown', handleKey)

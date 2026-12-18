@@ -97,10 +97,9 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
   const disabled = busy || moving
   const wallMoveBlocked = disabled || position === 'down'
 
-  let diagramStage: PusherDiagramStage = 'prepare'
-  if (step === 1) diagramStage = 'insert'
-  else if (step === 2) diagramStage = 'tighten'
-  else if (step === 3) diagramStage = position === 'down' ? 'down' : 'up'
+  let diagramStage: PusherDiagramStage = position ?? 'prepare'
+  if (position === 'insert' && step === 0) diagramStage = 'prepare'
+  if (position === 'insert' && step === 2) diagramStage = 'tighten'
 
   function positionButtonClass(target: PenPosition) {
     return position === target ? 'ring-2 ring-marker bg-marker/15 text-ink' : ''
@@ -260,7 +259,7 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
               </span>
               <span>{Math.round(((step + 1) / WIZARD_LABELS.length) * 100)}%</span>
             </div>
-            <div className="grid grid-cols-4 gap-1.5" role="list" aria-label="Wizard steps">
+            <div className="grid grid-cols-4 gap-1.5" role="group" aria-label="Wizard steps">
               {WIZARD_LABELS.map((label, i) => {
                 const idx = i as WizardStep
                 const active = idx === step
@@ -269,14 +268,18 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
                   <button
                     key={label}
                     type="button"
-                    disabled={disabled}
+                    disabled={disabled || !done}
                     onClick={() => setStep(idx)}
                     aria-label={`Step ${i + 1}: ${label}`}
                     aria-current={active ? 'step' : undefined}
-                    className={`h-1.5 rounded-full transition-colors ${
-                      active ? 'bg-marker' : done ? 'bg-marker/45' : 'bg-line'
-                    }`}
-                  />
+                    className="py-2"
+                  >
+                    <span
+                      className={`block h-1.5 rounded-full transition-colors ${
+                        active ? 'bg-marker' : done ? 'bg-marker/45' : 'bg-line'
+                      }`}
+                    />
+                  </button>
                 )
               })}
             </div>
@@ -337,7 +340,7 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
                 <Button variant="secondary" onClick={() => setStep(0)} disabled={disabled}>
                   Back
                 </Button>
-                <Button onClick={() => setStep(2)} disabled={disabled}>
+                <Button onClick={() => setStep(2)} disabled={disabled || position !== 'insert'}>
                   Next: Tighten screw
                 </Button>
               </div>
@@ -362,7 +365,7 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
                 <Button variant="secondary" onClick={() => setStep(1)} disabled={disabled}>
                   Back
                 </Button>
-                <Button onClick={handleStep2Next} disabled={disabled}>
+                <Button onClick={handleStep2Next} disabled={disabled || position !== 'insert'}>
                   {busy ? 'Lifting…' : 'Lift pen & test'}
                 </Button>
               </div>

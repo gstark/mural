@@ -684,7 +684,7 @@ export function CommandPreviewCanvas({
                   setMode(tab.id)
                 }}
                 className={`px-2 py-1 rounded-[5px] font-medium transition-colors ${
-                  active ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                  active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                 }`}
               >
                 {tab.label}
@@ -701,7 +701,7 @@ export function CommandPreviewCanvas({
               onClick={() => setShowOriginal((v) => !v)}
               className={`px-2 py-1 rounded-control border text-xs font-medium transition-colors ${
                 showOriginal
-                  ? 'bg-marker border-marker text-white'
+                  ? 'bg-marker border-marker text-marker-ink'
                   : 'bg-well border-line text-ink hover:border-marker'
               }`}
             >
@@ -857,7 +857,7 @@ export function CommandPreviewCanvas({
                       }}
                       className={`px-1.5 py-0.5 rounded text-[11px] font-medium border transition-colors shrink-0 ${
                         isSolo
-                          ? 'bg-marker border-marker text-white'
+                          ? 'bg-marker border-marker text-marker-ink'
                           : 'bg-well border-line text-muted hover:text-ink hover:border-marker'
                       }`}
                     >
@@ -894,7 +894,7 @@ export function CommandPreviewCanvas({
           onClick={() => setEnlarged(false)}
         >
           <div
-            className="flex flex-wrap items-center justify-between gap-2 w-full max-w-5xl rounded-lg bg-surface border border-line px-3 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 w-full max-w-5xl rounded-lg bg-plaster border border-line px-3 py-2 text-xs"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-1.5">
@@ -909,7 +909,7 @@ export function CommandPreviewCanvas({
                     if (z === 1) setPanCenter({ x: 0.5, y: 0.5 })
                   }}
                   className={`px-2 py-1 rounded-control border font-medium ${
-                    zoom === z ? 'bg-marker border-marker text-white' : 'bg-well border-line text-ink'
+                    zoom === z ? 'bg-marker border-marker text-marker-ink' : 'bg-well border-line text-ink'
                   }`}
                 >
                   {z}×
@@ -934,7 +934,7 @@ export function CommandPreviewCanvas({
                     onClick={() => setMode(m)}
                     className={`px-2 py-1 rounded-control border font-medium capitalize ${
                       active
-                        ? 'bg-marker border-marker text-white'
+                        ? 'bg-marker border-marker text-marker-ink'
                         : 'bg-well border-line text-ink'
                     } disabled:opacity-40`}
                   >

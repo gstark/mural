@@ -117,7 +117,7 @@ export function PaperRangeEditor({
                 onUnitChange(u)
               }}
               className={`px-2 py-0.5 rounded-control font-medium transition-colors ${
-                unit === u ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                unit === u ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
               }`}
             >
               {u}

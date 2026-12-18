@@ -8,6 +8,7 @@ import {
 } from '../api'
 import { showAlert } from './AlertModal'
 import type { PenPosition } from '../types'
+import { useEscapeToClose } from './Sheet'
 import { Button } from './Button'
 import { SpeedSelector } from './SpeedSelector'
 import { useBeltJog, type JogDir } from '../hooks/useBeltJog'
@@ -24,6 +25,7 @@ function toJogDir(value: number): JogDir {
 }
 
 export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
+  useEscapeToClose(isOpen, onClose)
   const {
     leftDir: leftMotor,
     rightDir: rightMotor,
@@ -84,10 +86,16 @@ export function ToolsModal({ isOpen, onClose }: ToolsModalProps) {
       className="fixed inset-0 bg-ink/40 flex items-center justify-center z-50 p-4 sm:p-6"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >
-      <div className="bg-plaster border border-line rounded-panel shadow-2xl w-full max-w-sm sm:max-w-md lg:max-w-lg p-6 sm:p-8 space-y-5 sm:space-y-6">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Tools"
+        className="max-h-[90dvh] overflow-y-auto bg-plaster border border-line rounded-panel shadow-2xl w-full max-w-sm sm:max-w-md lg:max-w-lg p-6 sm:p-8 space-y-5 sm:space-y-6"
+      >
         <div className="flex items-center justify-between">
           <h2 className="text-base sm:text-lg font-semibold text-ink">Tools</h2>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="text-muted hover:text-ink transition-colors text-xl leading-none"
           >

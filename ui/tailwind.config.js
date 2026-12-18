@@ -8,6 +8,7 @@ export default {
       // Painted wall and marker ink. Values live in src/index.css, per color scheme.
       colors: {
         wall: token('wall'),
+        paper: token('paper'),
         plaster: token('plaster'),
         well: token('well'),
         line: token('line'),
