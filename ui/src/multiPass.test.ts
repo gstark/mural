@@ -10,6 +10,7 @@ import {
   multiPassLayersFromRenderLayers,
   nextRemainingPassIndex,
   oledSwapPromptLines,
+  passDisplayName,
   passEndTitle,
   selectPassIndex,
 } from './multiPass'
@@ -193,5 +194,40 @@ describe('multiPass orchestration helpers', () => {
     expect(l2.length).toBeLessThanOrEqual(21)
     expect(l2.endsWith(' 0.8mm')).toBe(true)
     expect(/^[\x20-\x7e]+$/.test(l2)).toBe(true)
+
+    // Cross-kit pens include their kit name in both UI display names and OLED prompts
+    const crossKitJob = createMultiPassJob('Cross kit', [
+      {
+        ...layers[0],
+        pen: {
+          id: 'sc2212829-orange',
+          name: 'Orange',
+          kitName: 'Sharpie Creative',
+          color: '#ff9252',
+          style: 'marker',
+          tipWidthMm: 1.0,
+          inkType: 'opaque',
+          surface: 'paper',
+        },
+      },
+      {
+        ...layers[1],
+        passIndex: 1,
+        pen: {
+          id: 's322-black',
+          name: 'Black #9',
+          kitName: 'Staedtler 322',
+          color: '#181818',
+          style: 'fine',
+          tipWidthMm: 0.5,
+          inkType: 'translucent',
+          surface: 'paper',
+        },
+      },
+    ])
+    expect(passDisplayName(crossKitJob.layers[0])).toBe('Sharpie Creative · Orange')
+    expect(passDisplayName(crossKitJob.layers[1])).toBe('Staedtler 322 · Black #9')
+    expect(oledSwapPromptLines(crossKitJob, 0)).toEqual(['LOAD PEN 1/2', 'Sharpie Orange 1mm'])
+    expect(oledSwapPromptLines(crossKitJob, 1)).toEqual(['SWAP PEN 2/2', 'S322 Black #9 0.5mm'])
   })
 })

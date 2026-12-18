@@ -7,6 +7,8 @@ export const DEFAULT_INK_COLOR = '#181818'
 export interface PenSpec {
   id?: string
   name?: string
+  /** Optional source pen kit label (e.g. "Staedtler 322", "Sharpie Creative"). */
+  kitName?: string
   style: PenStyle
   /** Nominal tip width [mm]. For chisel tips, this is the broad (major) nib width. */
   tipWidthMm: number
@@ -82,9 +84,11 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
   const color = input?.color ? normalizeHexColor(input.color, DEFAULT_INK_COLOR) : undefined
   const inkType: InkType | undefined =
     input?.inkType === 'translucent' || input?.inkType === 'opaque' ? input.inkType : undefined
+  const kitName = typeof input?.kitName === 'string' && input.kitName.trim() ? input.kitName.trim() : undefined
   const base: PenSpec = {
     ...(input?.id ? { id: input.id } : {}),
     ...(input?.name ? { name: input.name } : {}),
+    ...(kitName ? { kitName } : {}),
     style,
     tipWidthMm,
     surface,

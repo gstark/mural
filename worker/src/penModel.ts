@@ -24,6 +24,8 @@ export interface PenSpec {
     id?: string;
     /** Optional display name (e.g. "Micron 05 Cyan"). */
     name?: string;
+    /** Optional source pen kit label (e.g. "Staedtler 322", "Sharpie Creative"). */
+    kitName?: string;
     style: PenStyle;
     /** Nominal tip width [mm]. For chisel tips, this is the broad (major) nib width. */
     tipWidthMm: number;
@@ -121,9 +123,11 @@ export function normalizePenSpec(input?: Partial<PenSpec> | null, fallbackWidthM
         input?.inkType === 'translucent' || input?.inkType === 'opaque'
             ? input.inkType
             : undefined;
+    const kitName = typeof input?.kitName === 'string' && input.kitName.trim() ? input.kitName.trim() : undefined;
     const base: PenSpec = {
         ...(input?.id ? { id: input.id } : {}),
         ...(input?.name ? { name: input.name } : {}),
+        ...(kitName ? { kitName } : {}),
         style,
         tipWidthMm,
         surface,

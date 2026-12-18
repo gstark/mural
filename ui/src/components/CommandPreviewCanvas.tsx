@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { loadSavedPaperUnit, type PaperLayout } from '../paper'
 import type { PenSpec } from '../penWidth'
 import { DEFAULT_INK_COLOR, formatPenSpec } from '../penWidth'
+import { formatPenLabel } from '../penKit'
 import type { RenderLayer, RenderLayerRole } from '../types'
 import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from './PaperSizeBadges'
 import { SegmentedControl } from './SegmentedControl'
@@ -842,7 +843,7 @@ export function CommandPreviewCanvas({
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="font-medium text-ink truncate">
-                        {layer.pen.name ?? formatPenSpec(layer.pen)}
+                        {formatPenLabel(layer.pen)}
                       </span>
                       <span className="text-[10px] px-1.5 py-0.5 rounded bg-well border border-line/80 text-muted shrink-0">
                         {ROLE_LABELS[layer.role]}

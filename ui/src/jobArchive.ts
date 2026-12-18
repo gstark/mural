@@ -5,6 +5,7 @@
 
 import { clonePaperConfig, computePaperLayout, formatDimensions, formatDual, formatPaperSummary, isPaperConfig, type PaperConfig } from './paper'
 import { formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
+import { formatPenLabel } from './penKit'
 import type { MultiPassLayer } from './multiPass'
 import type { RenderLayerRole } from './types'
 
@@ -400,7 +401,7 @@ function buildReadmeText(manifest: MuralJobManifest): string {
   if (manifest.layers && manifest.layers.length > 1) {
     lines.push(`Multi-pen passes (${manifest.layers.length}, lightest/broadest -> darkest/finest):`)
     for (const layer of manifest.layers) {
-      const label = layer.pen.name ?? formatPenSpec(layer.pen)
+      const label = formatPenLabel(layer.pen)
       lines.push(
         `  Pass ${layer.passIndex + 1}: ${label} (${formatPenSpec(layer.pen)}, ${layer.pen.color ?? '#181818'}) — ${layer.role}, ${layer.strokeCount} strokes (${Math.max(1, Math.round(layer.commandBytes / 1024))} KB)`,
       )
@@ -420,7 +421,7 @@ function buildReadmeText(manifest: MuralJobManifest): string {
 }
 
 function passArchiveFilename(layer: MultiPassLayer, index: number): string {
-  const slug = (layer.pen.name ?? layer.pen.style)
+  const slug = formatPenLabel(layer.pen)
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

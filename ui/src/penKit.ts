@@ -1,6 +1,7 @@
 import {
   DEFAULT_INK_COLOR,
   clampPenWidth,
+  formatPenSpec,
   normalizeHexColor,
   normalizePenSpec,
   type InkType,
@@ -12,6 +13,8 @@ import {
 export interface KitPen {
   id: string
   name: string
+  /** Optional source pen kit label (e.g. "Staedtler 322", "Sharpie Creative"). */
+  kitName?: string
   color: string
   style: PenStyle
   tipWidthMm: number
@@ -67,7 +70,7 @@ export const QUICK_INK_SWATCHES: ReadonlyArray<{ name: string; color: string }> 
   { name: 'White Paint', color: '#f5f5f5' },
 ]
 
-export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
+const RAW_PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'staedtler-322-10',
     label: 'Staedtler 322 (10-Color 0.5mm)',
@@ -96,18 +99,18 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
     maxPens: 4,
     selectionMode: 'auto',
     pens: [
-      { id: 'sc2212829-red', name: 'Sharpie Red', color: '#d23b41', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-orange', name: 'Sharpie Orange', color: '#ff9252', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-yellow', name: 'Sharpie Yellow', color: '#eecb00', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-green', name: 'Sharpie Green', color: '#42df77', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-light-teal', name: 'Sharpie Light Teal', color: '#5ed9d4', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-dark-teal', name: 'Sharpie Dark Teal', color: '#00a4ae', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-blue', name: 'Sharpie Blue', color: '#1c7eea', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-purple', name: 'Sharpie Purple', color: '#7d5cbf', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-pink', name: 'Sharpie Pink', color: '#ef91e0', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-white', name: 'Sharpie White', color: '#f5f5f5', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-gray', name: 'Sharpie Gray', color: '#a8bcc7', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-black', name: 'Sharpie Black', color: '#191919', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-red', name: 'Red', color: '#d23b41', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-orange', name: 'Orange', color: '#ff9252', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-yellow', name: 'Yellow', color: '#eecb00', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-green', name: 'Green', color: '#42df77', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-light-teal', name: 'Light Teal', color: '#5ed9d4', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-dark-teal', name: 'Dark Teal', color: '#00a4ae', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-blue', name: 'Blue', color: '#1c7eea', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-purple', name: 'Purple', color: '#7d5cbf', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-pink', name: 'Pink', color: '#ef91e0', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-white', name: 'White', color: '#f5f5f5', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-gray', name: 'Gray', color: '#a8bcc7', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-black', name: 'Black', color: '#191919', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
     ],
   },
   {
@@ -182,6 +185,48 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   },
 ]
 
+export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = RAW_PEN_KIT_PRESETS.map((preset) => ({
+  ...preset,
+  pens: preset.pens.map((pen) => ({ ...pen, kitName: pen.kitName ?? preset.shortLabel })),
+}))
+
+const PEN_ID_TO_KIT_LABEL = new Map<string, string>(
+  PEN_KIT_PRESETS.flatMap((preset) => preset.pens.map((pen) => [pen.id, preset.shortLabel] as const)),
+)
+
+/** Returns the kit name a pen comes from (explicit `kitName`, or looked up from its preset pen ID). */
+export function penKitOriginLabel(pen?: Pick<PenSpec, 'id' | 'kitName'> | null): string | undefined {
+  if (!pen) return undefined
+  if (typeof pen.kitName === 'string' && pen.kitName.trim()) return pen.kitName.trim()
+  if (typeof pen.id === 'string' && pen.id.trim()) {
+    return PEN_ID_TO_KIT_LABEL.get(pen.id.trim())
+  }
+  return undefined
+}
+
+/**
+ * Formats a pen's display label with its source pen kit when known (e.g. "Staedtler 322 · Yellow #1",
+ * "Sharpie Creative · Orange"). Pass `fallbackCustom: true` to label user-added pens as "Custom".
+ */
+export function formatPenLabel(
+  pen?: Partial<PenSpec> | null,
+  options?: { fallbackCustom?: boolean },
+): string {
+  const rawName = pen?.name?.trim() || formatPenSpec(pen)
+  const kit = penKitOriginLabel(pen) ?? (options?.fallbackCustom ? 'Custom' : undefined)
+  if (!kit) return rawName
+
+  // Avoid repeating the kit name (or legacy "Sharpie " prefix) when already present
+  let cleanName = rawName
+  if (cleanName.toLowerCase().startsWith(kit.toLowerCase())) {
+    return cleanName
+  }
+  if (kit === 'Sharpie Creative' && /^sharpie\s+/i.test(cleanName)) {
+    cleanName = cleanName.replace(/^sharpie\s+/i, '')
+  }
+  return `${kit} · ${cleanName}`
+}
+
 export function defaultPenKitConfig(): PenKitConfig {
   const preset = PEN_KIT_PRESETS[0]
   return {
@@ -196,9 +241,12 @@ export function defaultPenKitConfig(): PenKitConfig {
 }
 
 export function normalizeKitPen(input: Partial<KitPen>, fallbackId = 'pen-1'): KitPen {
+  const id = typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId
+  const kitName = penKitOriginLabel({ id, kitName: input.kitName })
   const spec = normalizePenSpec({
-    id: input.id,
+    id,
     name: input.name,
+    kitName,
     style: input.style,
     tipWidthMm: input.tipWidthMm,
     minorWidthMm: input.minorWidthMm,
@@ -208,8 +256,9 @@ export function normalizeKitPen(input: Partial<KitPen>, fallbackId = 'pen-1'): K
     surface: 'paper',
   }, 0.4)
   return {
-    id: typeof input.id === 'string' && input.id.trim() ? input.id.trim() : fallbackId,
+    id,
     name: typeof input.name === 'string' && input.name.trim() ? input.name.trim() : `Pen ${spec.tipWidthMm.toFixed(1)}mm`,
+    ...(kitName ? { kitName } : {}),
     color: normalizeHexColor(input.color, DEFAULT_INK_COLOR),
     style: spec.style,
     tipWidthMm: clampPenWidth(spec.tipWidthMm),
@@ -378,9 +427,11 @@ export function savePenKit(config: PenKitConfig): void {
 }
 
 export function kitPenToPenSpec(pen: KitPen, surface: SurfaceAbsorbency): PenSpec {
+  const kitName = penKitOriginLabel(pen)
   return normalizePenSpec({
     id: pen.id,
     name: pen.name,
+    ...(kitName ? { kitName } : {}),
     style: pen.style,
     tipWidthMm: pen.tipWidthMm,
     minorWidthMm: pen.minorWidthMm,

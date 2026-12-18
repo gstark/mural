@@ -1,4 +1,5 @@
 import { DEFAULT_INK_COLOR, formatPenSpec, normalizePenSpec, type PenSpec } from './penWidth'
+import { formatPenLabel, penKitOriginLabel } from './penKit'
 import type { DrawingEnd, RenderLayer, RenderLayerRole } from './types'
 import { parseCurveCommand } from './simulation/cubicCurve'
 
@@ -132,7 +133,7 @@ export function selectPassIndex(job: MultiPassJob, nextIndex: number): MultiPass
 }
 
 export function passDisplayName(layer: MultiPassLayer): string {
-  return layer.pen.name?.trim() || formatPenSpec(layer.pen)
+  return formatPenLabel(layer.pen)
 }
 
 export function passColorHex(layer: MultiPassLayer): string {
@@ -172,6 +173,14 @@ function fitOledLine(text: string, maxChars = OLED_LINE_CHARS): string {
   return clean.slice(0, maxChars).trimEnd()
 }
 
+function shortOledKitTag(kitName: string): string {
+  const clean = toOledAscii(kitName)
+  if (/^staedtler\s+322/i.test(clean)) return 'S322'
+  if (/^sharpie/i.test(clean)) return 'Sharpie'
+  if (clean.length <= 8) return clean
+  return clean.split(' ')[0].slice(0, 8)
+}
+
 /**
  * Formats a concise two-line ASCII prompt (<= 21 chars per line) for the 128x32 OLED
  * so the pen swap or load instruction reads cleanly without clipping.
@@ -191,8 +200,21 @@ export function oledSwapPromptLines(
   if (!layer) return [line1, '']
 
   const tip = `${Number(layer.pen.tipWidthMm.toFixed(2))}mm`
-  const name = toOledAscii(passDisplayName(layer))
+  const kit = penKitOriginLabel(layer.pen)
+  const rawName = toOledAscii(layer.pen.name?.trim() || formatPenSpec(layer.pen))
+  const name = kit === 'Sharpie Creative' ? rawName.replace(/^sharpie\s+/i, '') : rawName
   if (!name) return [line1, fitOledLine(tip)]
+
+  if (kit) {
+    const tag = shortOledKitTag(kit)
+    const withTip = `${tag} ${name} ${tip}`
+    if (withTip.length <= OLED_LINE_CHARS) return [line1, withTip]
+    const withTag = `${tag} ${name}`
+    if (withTag.length <= OLED_LINE_CHARS) return [line1, withTag]
+    const budget = Math.max(1, OLED_LINE_CHARS - tag.length - tip.length - 2)
+    return [line1, `${tag} ${name.slice(0, budget).trimEnd()} ${tip}`]
+  }
+
   if (name.toLowerCase().includes(tip.toLowerCase())) {
     return [line1, fitOledLine(name)]
   }
@@ -254,7 +276,7 @@ export function buildStitchedMultiPassSimulation(
       endEvent: eventCursor,
       color: pass.pen.color ?? DEFAULT_INK_COLOR,
       widthMm: pass.pen.tipWidthMm,
-      label: `Pass ${i + 1} of ${passes.length} · ${pass.pen.name ?? formatPenSpec(pass.pen)}`,
+      label: `Pass ${i + 1} of ${passes.length} · ${formatPenLabel(pass.pen)}`,
     })
   }
 

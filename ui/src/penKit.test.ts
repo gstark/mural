@@ -3,12 +3,14 @@ import {
   PEN_KIT_PRESETS,
   defaultPenKitConfig,
   enabledKitPenSpecs,
+  formatPenLabel,
   kitPenToPenSpec,
   matchedPenKitPreset,
   matchedPenKitPresets,
   normalizeKitPen,
   normalizePenKitConfig,
   penKitLabel,
+  penKitOriginLabel,
   previewPenKit,
   togglePenKitPreset,
 } from './penKit'
@@ -169,5 +171,24 @@ describe('penKit', () => {
       'sharpie-creative-2212829',
       'fine-duotone',
     ])
+  })
+
+  it('resolves and formats the source pen kit name for preset, legacy, and custom pens', () => {
+    const staedtlerYellow = PEN_KIT_PRESETS[0].pens[0]
+    expect(staedtlerYellow.kitName).toBe('Staedtler 322')
+    expect(kitPenToPenSpec(staedtlerYellow, 'paper').kitName).toBe('Staedtler 322')
+    expect(formatPenLabel(staedtlerYellow)).toBe('Staedtler 322 · Yellow #1')
+
+    // Legacy saved pen without kitName still resolves its kit from preset pen ID
+    expect(penKitOriginLabel({ id: 'sc2212829-orange' })).toBe('Sharpie Creative')
+    expect(
+      formatPenLabel({ id: 'sc2212829-orange', name: 'Sharpie Orange', style: 'marker', tipWidthMm: 1.0 }),
+    ).toBe('Sharpie Creative · Orange')
+
+    // Custom pen without kitName uses plain name or Custom when requested
+    const customPen = normalizeKitPen({ id: 'pen-custom-1', name: 'Micron 04 Blue', color: '#1e56c5' })
+    expect(penKitOriginLabel(customPen)).toBeUndefined()
+    expect(formatPenLabel(customPen)).toBe('Micron 04 Blue')
+    expect(formatPenLabel(customPen, { fallbackCustom: true })).toBe('Custom · Micron 04 Blue')
   })
 })

@@ -47,6 +47,7 @@ import {
   QUICK_INK_SWATCHES,
   clonePenKitConfig,
   enabledKitPenSpecs,
+  formatPenLabel,
   normalizePenKitConfig,
   penKitLabel,
   previewPenKit,
@@ -709,7 +710,10 @@ export function DrawingPreviewScreen({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     const base = editingName ? editingName.replace(/[^a-z0-9_-]+/gi, '-') : renderer.id
-    const penSlug = (layer.pen.name ?? layer.pen.style).replace(/[^a-z0-9_-]+/gi, '-').toLowerCase()
+    const penSlug = formatPenLabel(layer.pen)
+      .replace(/[^a-z0-9_-]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase()
     a.href = url
     a.download = `${base}-pass${layer.passIndex + 1}-${penSlug}.txt`
     a.click()

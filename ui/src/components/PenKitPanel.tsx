@@ -14,6 +14,7 @@ import {
   QUICK_INK_SWATCHES,
   matchedPenKitPresets,
   normalizeKitPen,
+  penKitOriginLabel,
   togglePenKitPreset,
   type KitPen,
   type PenKitConfig,
@@ -29,6 +30,7 @@ const STYLE_SHORT_LABEL: Record<PenStyle, string> = {
 interface PenDraft {
   id: string | null
   name: string
+  kitName?: string
   color: string
   style: PenStyle
   tipWidthMm: number
@@ -54,6 +56,7 @@ function draftFromPen(pen: KitPen): PenDraft {
   return {
     id: pen.id,
     name: pen.name,
+    kitName: penKitOriginLabel(pen),
     color: pen.color,
     style: pen.style,
     tipWidthMm: pen.tipWidthMm,
@@ -110,6 +113,7 @@ export function PenKitPanel({
       {
         id: draft.id ?? `pen-${Date.now().toString(36)}`,
         name: draft.name,
+        kitName: draft.kitName,
         color: draft.color,
         style: draft.style,
         tipWidthMm: draft.tipWidthMm,
@@ -206,6 +210,7 @@ export function PenKitPanel({
         <div className="space-y-1 max-h-52 lg:max-h-64 overflow-y-auto pr-0.5">
           {config.pens.map((pen) => {
             const isEditing = draft?.id === pen.id
+            const kitOrigin = penKitOriginLabel(pen) ?? 'Custom'
             const tipLabel =
               pen.style === 'chisel' && pen.minorWidthMm !== undefined
                 ? `${pen.tipWidthMm.toFixed(1)}×${pen.minorWidthMm.toFixed(1)}mm ${STYLE_SHORT_LABEL[pen.style]}`
@@ -225,7 +230,7 @@ export function PenKitPanel({
                   type="checkbox"
                   checked={pen.enabled}
                   disabled={pen.enabled && enabledCount <= 1}
-                  aria-label={`Enable ${pen.name}`}
+                  aria-label={`Enable ${kitOrigin} ${pen.name}`}
                   onChange={() => togglePen(pen.id)}
                   className="w-3.5 h-3.5 rounded accent-marker shrink-0 cursor-pointer"
                 />
@@ -234,7 +239,10 @@ export function PenKitPanel({
                   style={{ backgroundColor: pen.color }}
                   title={pen.color}
                 />
-                <span className="font-medium text-ink truncate min-w-0 flex-1">{pen.name}</span>
+                <div className="min-w-0 flex-1 leading-tight">
+                  <span className="font-medium text-ink truncate block">{pen.name}</span>
+                  <span className="text-[11px] text-muted truncate block">{kitOrigin}</span>
+                </div>
                 <span className="text-xs text-muted tabular-nums whitespace-nowrap">{tipLabel}</span>
                 {pen.inkType === 'opaque' && (
                   <span className="text-xs px-1.5 py-0.5 rounded bg-plaster border border-line text-muted">
@@ -245,7 +253,7 @@ export function PenKitPanel({
                   type="button"
                   onClick={() => setDraft(isEditing ? null : draftFromPen(pen))}
                   className="min-h-9 px-2 text-xs font-medium text-muted hover:text-ink"
-                  aria-label={`Edit ${pen.name}`}
+                  aria-label={`Edit ${kitOrigin} ${pen.name}`}
                 >
                   {isEditing ? 'Close' : 'Edit'}
                 </button>
@@ -254,7 +262,7 @@ export function PenKitPanel({
                   disabled={config.pens.length <= 1}
                   onClick={() => deletePen(pen.id)}
                   className="min-h-9 min-w-9 flex items-center justify-center text-sm text-muted hover:text-caution disabled:opacity-30"
-                  aria-label={`Remove ${pen.name}`}
+                  aria-label={`Remove ${kitOrigin} ${pen.name}`}
                 >
                   ×
                 </button>
