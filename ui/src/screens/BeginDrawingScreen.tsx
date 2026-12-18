@@ -1,23 +1,23 @@
-import { useState, useEffect, useMemo, useRef } from 'react'
-import { UndoControls } from '../components/UndoControls'
+import { useState, useEffect, useMemo } from 'react'
 import { run, doneWithPhase, traceFrame, drawRegistrationMarks, stopTrace, getState, isMockMode } from '../api'
 import type { BackendState } from '../types'
 import { DEFAULT_REGISTRATION_MARK_MM, formatDual, formatPaperSummary, loadSavedPaperUnit, type PaperLayout } from '../paper'
 import { createJobArchive } from '../jobArchive'
 import { Card } from '../components/Card'
-import { showAlert, showErrorAlert } from '../components/AlertModal'
+import { showAlert, showConfirm } from '../components/AlertModal'
 import { Button } from '../components/Button'
+import { Disclosure } from '../components/Disclosure'
+import { PassBadgeList } from '../components/PassBadgeList'
 import { Slider } from '../components/Slider'
+import { Spinner } from '../components/Spinner'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { formatDuration, useDrawingWork, useMultiPassWork } from '../hooks/useDrawingTime'
 import { formatPenSpec, loadSavedPenWidth, type PenSpec } from '../penWidth'
 import { drawingBounds, drawingSeconds } from '../simulation/timeline'
 import { PassPenBanner } from '../components/PassPenBanner'
 import {
-  LAYER_ROLE_LABELS,
   buildStitchedMultiPassSimulation,
   currentPassLayer,
-  passColorHex,
   passDisplayName,
   type MultiPassJob,
 } from '../multiPass'
@@ -83,54 +83,6 @@ export function BeginDrawingScreen({
   const [speed, setSpeed] = useState<number>(() =>
     parseInt(localStorage.getItem('muralSpeed') ?? '650', 10)
   )
-  const [speedUndoStack, setSpeedUndoStack] = useState<number[]>([])
-  const [speedRedoStack, setSpeedRedoStack] = useState<number[]>([])
-
-  function handleSpeedChange(next: number) {
-    if (next === speed) return
-    setSpeedUndoStack((prev) => [...prev.slice(-49), speed])
-    setSpeedRedoStack([])
-    setSpeed(next)
-  }
-
-  function handleUndoSpeed() {
-    if (speedUndoStack.length === 0) return
-    const previous = speedUndoStack[speedUndoStack.length - 1]
-    setSpeedUndoStack((prev) => prev.slice(0, -1))
-    setSpeedRedoStack((prev) => [...prev.slice(-49), speed])
-    setSpeed(previous)
-  }
-
-  function handleRedoSpeed() {
-    if (speedRedoStack.length === 0) return
-    const next = speedRedoStack[speedRedoStack.length - 1]
-    setSpeedRedoStack((prev) => prev.slice(0, -1))
-    setSpeedUndoStack((prev) => [...prev.slice(-49), speed])
-    setSpeed(next)
-  }
-
-  const undoSpeedRef = useRef(handleUndoSpeed)
-  undoSpeedRef.current = handleUndoSpeed
-  const redoSpeedRef = useRef(handleRedoSpeed)
-  redoSpeedRef.current = handleRedoSpeed
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-      const target = e.target as HTMLElement | null
-      if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return
-      const key = e.key.toLowerCase()
-      if (key === 'z' && !e.shiftKey) {
-        e.preventDefault()
-        undoSpeedRef.current()
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault()
-        redoSpeedRef.current()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
   useEffect(() => {
     localStorage.setItem('muralSpeed', String(speed))
@@ -243,7 +195,7 @@ export function BeginDrawingScreen({
       URL.revokeObjectURL(url)
       setExportedFile(filename)
     } catch (e) {
-      void showErrorAlert(`Failed to create job archive: ${e instanceof Error ? e.message : String(e)}`)
+      await showAlert(`Failed to create job archive: ${e instanceof Error ? e.message : String(e)}`)
     } finally {
       setExporting(false)
     }
@@ -257,8 +209,7 @@ export function BeginDrawingScreen({
       if (typeof answer?.id === 'number') drawingId = answer.id
     } catch (e) {
       setBusy(false)
-      // showErrorAlert never resolves, so do not await it.
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start the drawing')
+      await showAlert(e instanceof Error ? e.message : 'Failed to start the drawing')
       return
     }
     onBegin(drawingId, speed)
@@ -276,7 +227,7 @@ export function BeginDrawingScreen({
     } catch (e) {
       setTracing(false)
       setTraceMode(null)
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the drawing frame')
+      await showAlert(e instanceof Error ? e.message : 'Failed to trace the drawing frame')
     }
   }
 
@@ -298,7 +249,7 @@ export function BeginDrawingScreen({
     } catch (e) {
       setTracing(false)
       setTraceMode(null)
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to trace the paper outline')
+      await showAlert(e instanceof Error ? e.message : 'Failed to trace the paper outline')
     }
   }
 
@@ -323,7 +274,7 @@ export function BeginDrawingScreen({
     } catch (e) {
       setTracing(false)
       setTraceMode(null)
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to print registration marks')
+      await showAlert(e instanceof Error ? e.message : 'Failed to draw registration marks')
     }
   }
 
@@ -333,12 +284,19 @@ export function BeginDrawingScreen({
       await stopTrace()
     } catch (e) {
       setStoppingTrace(false)
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to stop the frame trace')
+      await showAlert(e instanceof Error ? e.message : 'Failed to stop the frame trace')
     }
   }
 
   async function handleReset() {
-    if (!window.confirm('Start over? This will discard the current drawing setup.')) return
+    if (
+      !(await showConfirm('Start over? This will discard the current drawing setup.', {
+        confirmLabel: 'Start over',
+        danger: true,
+      }))
+    ) {
+      return
+    }
     setBusy(true)
     try {
       await doneWithPhase()
@@ -414,27 +372,16 @@ export function BeginDrawingScreen({
           speedSteps={speed}
         />
       )}
-      <div className="space-y-2">
-        <div className="flex justify-end">
-          <UndoControls
-            canUndo={speedUndoStack.length > 0}
-            onUndo={handleUndoSpeed}
-            canRedo={speedRedoStack.length > 0}
-            onRedo={handleRedoSpeed}
-            disabled={controlsDisabled}
-          />
-        </div>
-        <Slider
-          id="drawing-speed"
-          label="Speed (steps/s)"
-          min={300}
-          max={MAX_SPEED}
-          step={50}
-          value={speed}
-          onChange={handleSpeedChange}
-          commitOnRelease
-        />
-      </div>
+      <Slider
+        id="drawing-speed"
+        label="Speed (steps/s)"
+        min={300}
+        max={MAX_SPEED}
+        step={50}
+        value={speed}
+        onChange={setSpeed}
+        commitOnRelease
+      />
       {simCommands && topDistance && (
         <p className="text-sm text-muted" role="status">
           {isMultiPass ? 'This pass drawing time: ' : 'Drawing time: '}
@@ -455,13 +402,13 @@ export function BeginDrawingScreen({
         </p>
       )}
       {tracing && (
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
-          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+        <div className="flex items-center gap-3 rounded-control border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
+          <Spinner size="sm" />
           <span>
             {stoppingTrace
               ? 'Stopping and going home…'
               : traceMode === 'marks'
-                ? 'Printing paper registration marks (pen down)…'
+                ? 'Drawing paper registration marks (pen down)…'
                 : traceMode === 'paper'
                   ? 'Tracing the paper outline with the pen up…'
                   : 'Tracing the drawing frame with the pen up…'}
@@ -474,13 +421,13 @@ export function BeginDrawingScreen({
         </Button>
       )}
       {!isRegistrationMarks && !isMultiPass && (penSpec !== null || penWidthMm !== null) && (
-        <div className="rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted">
-          Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the print matches the preview.
+        <div className="rounded-control border border-line bg-well/60 px-3 py-2 text-sm text-muted">
+          Prepared for a <span className="text-ink font-medium">{formatPenSpec(penSpec, penWidthMm ?? undefined)}</span> pen. Load a matching pen before starting so the drawing matches the preview.
         </div>
       )}
       {librarySaving && (
-        <div className="flex items-center gap-3 rounded-lg border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
-          <div className="w-4 h-4 shrink-0 border-2 border-line border-t-marker rounded-full animate-spin" />
+        <div className="flex items-center gap-3 rounded-control border border-line bg-well/60 px-3 py-2 text-sm text-muted" role="status">
+          <Spinner size="sm" />
           <span>Saving the drawing to the library…</span>
         </div>
       )}
@@ -490,48 +437,58 @@ export function BeginDrawingScreen({
           : librarySaving
             ? 'Saving to the library…'
             : isRegistrationMarks
-              ? 'Start printing registration marks'
+              ? 'Start drawing registration marks'
               : isMultiPass && activeLayer
                 ? `Start Pass ${activeLayer.passIndex + 1} of ${multiPassJob!.layers.length} (${passDisplayName(activeLayer)})`
                 : 'Start drawing'}
       </Button>
-      {paperLayout && !isRegistrationMarks && !isLaterPass && (
-        <div className="space-y-1.5">
-          <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
-            {tracing && traceMode === 'marks' ? 'Printing registration marks…' : 'Print registration marks (pen down)'}
-          </Button>
-          <p className="text-xs text-muted">
-            Paper mode ({formatPaperSummary(paperLayout.paper, unit)}): draws 4 corner L-marks and 4 side center marks on the wall before the print so you know where to place the paper.
-          </p>
-        </div>
-      )}
-      {paperLayout && !isRegistrationMarks ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Button variant="secondary" onClick={handleTracePaper} disabled={controlsDisabled}>
-            {tracing && traceMode === 'paper' ? 'Tracing paper…' : 'Trace paper (pen up)'}
-          </Button>
+
+      <Disclosure
+        title="Check placement & path"
+        summary={
+          paperLayout && !isRegistrationMarks && !isLaterPass
+            ? 'Marks, trace, path preview'
+            : commands && topDistance
+              ? 'Trace, path preview'
+              : 'Trace frame'
+        }
+      >
+        {paperLayout && !isRegistrationMarks && !isLaterPass && (
+          <div className="space-y-1.5">
+            <Button variant="secondary" onClick={handlePrintRegistrationMarks} disabled={controlsDisabled}>
+              {tracing && traceMode === 'marks' ? 'Drawing registration marks…' : 'Draw registration marks now (pen down)'}
+            </Button>
+            <p className="text-xs text-muted">
+              Paper mode ({formatPaperSummary(paperLayout.paper, unit)}): draws 4 corner L-marks and 4 side center marks on the wall so you know where to place the paper.
+            </p>
+          </div>
+        )}
+        {paperLayout && !isRegistrationMarks ? (
+          <div className="grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={handleTracePaper} disabled={controlsDisabled}>
+              {tracing && traceMode === 'paper' ? 'Tracing paper…' : 'Trace paper (pen up)'}
+            </Button>
+            <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
+              {tracing && traceMode === 'frame' ? 'Tracing drawing…' : 'Trace drawing (pen up)'}
+            </Button>
+          </div>
+        ) : (
           <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-            {tracing && traceMode === 'frame' ? 'Tracing drawing…' : 'Trace drawing (pen up)'}
+            {tracing && traceMode === 'frame' ? 'Tracing frame…' : 'Trace frame (pen up)'}
           </Button>
-        </div>
-      ) : (
-        <Button variant="secondary" onClick={handleTraceFrame} disabled={controlsDisabled}>
-          {tracing && traceMode === 'frame' ? 'Tracing frame…' : 'Trace frame (pen up)'}
-        </Button>
-      )}
-      {commands && topDistance && (
-        <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
-          Preview drawing path
-        </Button>
-      )}
+        )}
+        {commands && topDistance && (
+          <Button variant="secondary" onClick={() => setSimulating(true)} disabled={controlsDisabled}>
+            Preview drawing path
+          </Button>
+        )}
+      </Disclosure>
+
       {showOfflineExport && (
-        <details className="rounded-control border border-line bg-well/40 p-3 space-y-3">
-          <summary className="cursor-pointer text-sm font-medium text-ink select-none">
-            Export offline job (.zip / .txt)
-          </summary>
-          <div className="space-y-3 pt-2">
+        <Disclosure title="Export offline job (.zip / .txt)">
+          <div className="space-y-3">
             {topDistance && (
-              <div className="rounded-control border border-line bg-well/50 p-3 space-y-2 text-sm">
+              <div className="rounded-control border border-line bg-plaster p-3 space-y-2 text-sm">
                 <p className="font-medium text-ink">Included in archive</p>
                 <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-xs">
                   <dt className="text-muted">Pin distance</dt>
@@ -539,29 +496,15 @@ export function BeginDrawingScreen({
                   <dt className="text-muted">Surface</dt>
                   <dd className="text-ink">
                     {paperLayout
-                      ? `Paper · ${formatPaperSummary(paperLayout.paper, unit)} (${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
+                      ? `Paper (${formatPaperSummary(paperLayout.paper, unit)}, ${formatDual(paperLayout.wallTopBelowNailsMm, unit)} drop)`
                       : 'Full wall'}
                   </dd>
                   {isMultiPass && multiPassJob ? (
                     <>
                       <dt className="text-muted">Pen passes</dt>
-                      <dd className="text-ink space-y-1">
+                      <dd className="text-ink space-y-1.5">
                         <span className="font-medium">{multiPassJob.layers.length} ordered passes ({Math.max(1, Math.round(totalMultiPassBytes / 1024))} KB total)</span>
-                        <div className="flex flex-wrap gap-1.5 pt-0.5">
-                          {multiPassJob.layers.map((layer) => (
-                            <span
-                              key={layer.id}
-                              className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
-                            >
-                              <span
-                                className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
-                                style={{ backgroundColor: passColorHex(layer) }}
-                              />
-                              <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
-                              <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
-                            </span>
-                          ))}
-                        </div>
+                        <PassBadgeList layers={multiPassJob.layers} />
                       </dd>
                     </>
                   ) : (
@@ -614,7 +557,7 @@ export function BeginDrawingScreen({
               </Button>
             )}
           </div>
-        </details>
+        </Disclosure>
       )}
       {simulating && simCommands && topDistance && (
         <DrawingSimulation

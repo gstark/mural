@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import type { BackendState } from '../types'
+import { useUndoHistory } from '../hooks/useUndoHistory'
 import { parseRasterImage, getRasterPreviewDataUrl, type RasterImageState } from '../rasterControl'
 import { nudge, zoom, transformText, DEFAULT_TRANSFORM, type AffineTransform } from '../svgControl'
 import { fitTransformToCanvas, formatDimensions, type PaperConfig, type PaperLayout } from '../paper'
@@ -33,10 +34,20 @@ export function RasterUploadScreen({
   const [imageState, setImageState] = useState<RasterImageState | null>(initialState ?? null)
   const [previewDataUrl, setPreviewDataUrl] = useState<string | null>(null)
   const [txText, setTxText] = useState(initialState ? transformText(initialState.transform) : '')
-  const [undoStack, setUndoStack] = useState<AffineTransform[]>([])
-  const [redoStack, setRedoStack] = useState<AffineTransform[]>([])
   const [unit, setUnit] = usePaperUnitState()
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const restoreTransform = useCallback((t: AffineTransform) => {
+    setImageState((cur) => (cur ? { ...cur, transform: t } : cur))
+    setTxText(transformText(t))
+  }, [])
+
+  const history = useUndoHistory<AffineTransform>({
+    current: imageState ? ([...imageState.transform] as AffineTransform) : null,
+    onRestore: restoreTransform,
+    enabled: Boolean(imageState),
+    maxHistory: 50,
+  })
 
   const effectiveCanvasWidth = state.safeWidth ?? 1000
   const effectiveCanvasHeight = paperLayout?.canvasHeight ?? canvasHeight
@@ -64,9 +75,8 @@ export function RasterUploadScreen({
       : ([...DEFAULT_TRANSFORM] as AffineTransform)
     setImageState((cur) => (cur ? { ...cur, width: effectiveCanvasWidth, height: nextHeight, transform: nextTransform } : cur))
     setTxText(transformText(nextTransform))
-    setUndoStack([])
-    setRedoStack([])
-  }, [effectiveCanvasWidth, effectiveCanvasHeight, imageState])
+    history.clear()
+  }, [effectiveCanvasWidth, effectiveCanvasHeight, imageState, history.clear])
 
   // Revoke raw file object URL when imageState changes or component unmounts
   useEffect(() => {
@@ -108,8 +118,7 @@ export function RasterUploadScreen({
     if (!file) {
       setImageState(null)
       setTxText('')
-      setUndoStack([])
-      setRedoStack([])
+      history.clear()
       return
     }
     try {
@@ -122,58 +131,18 @@ export function RasterUploadScreen({
       sizedForRef.current = { width: canvasWidth, height: effectiveCanvasHeight }
       setImageState(parsed)
       setTxText(transformText(parsed.transform))
-      setUndoStack([])
-      setRedoStack([])
+      history.clear()
     } catch (err) {
       await showAlert(`Failed to load image: ${err}`)
     }
   }
 
-  function applyTransform(t: AffineTransform, recordUndo = true) {
+  function applyTransform(t: AffineTransform) {
     if (!imageState) return
-    if (recordUndo) {
-      setUndoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
-      setRedoStack([])
-    }
+    history.push([...imageState.transform] as AffineTransform)
     setImageState({ ...imageState, transform: t })
     setTxText(transformText(t))
   }
-
-  function handleUndo() {
-    if (!imageState || undoStack.length === 0) return
-    const previous = undoStack[undoStack.length - 1]
-    setUndoStack((prev) => prev.slice(0, -1))
-    setRedoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
-    applyTransform(previous, false)
-  }
-
-  function handleRedo() {
-    if (!imageState || redoStack.length === 0) return
-    const next = redoStack[redoStack.length - 1]
-    setRedoStack((prev) => prev.slice(0, -1))
-    setUndoStack((prev) => [...prev.slice(-49), [...imageState.transform] as AffineTransform])
-    applyTransform(next, false)
-  }
-
-  const undoRef = useRef(handleUndo)
-  undoRef.current = handleUndo
-  const redoRef = useRef(handleRedo)
-  redoRef.current = handleRedo
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-      const key = e.key.toLowerCase()
-      if (key === 'z' && !e.shiftKey) {
-        e.preventDefault()
-        undoRef.current()
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault()
-        redoRef.current()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
 
   function handleNudge(dir: Parameters<typeof nudge>[0]) {
     if (!imageState) return
@@ -195,7 +164,7 @@ export function RasterUploadScreen({
   const drawnHeightMm = imageState ? imageState.height * imageState.transform[3] : 0
 
   return (
-    <Card title="Select Raster Image" subtitle="Use high-contrast images for best results">
+    <Card title="Position image" subtitle="Move or scale the image inside the drawing area.">
       {previewDataUrl && imageState ? (
         <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
           <div className="min-w-0 space-y-2 lg:sticky lg:top-16">
@@ -235,10 +204,10 @@ export function RasterUploadScreen({
                 onNudge={handleNudge}
                 onZoom={handleZoom}
                 transformText={txText}
-                canUndo={undoStack.length > 0}
-                onUndo={handleUndo}
-                canRedo={redoStack.length > 0}
-                onRedo={handleRedo}
+                canUndo={history.canUndo}
+                onUndo={history.undo}
+                canRedo={history.canRedo}
+                onRedo={history.redo}
               />
             </div>
 
@@ -251,7 +220,7 @@ export function RasterUploadScreen({
             />
 
             <Button onClick={() => onPreview(imageState)}>
-              Preview drawing
+              Choose drawing style
             </Button>
             <Button variant="secondary" onClick={onBack}>
               Back
@@ -276,7 +245,7 @@ export function RasterUploadScreen({
           />
 
           <Button onClick={() => imageState && onPreview(imageState)} disabled={!imageState}>
-            Preview drawing
+            Choose drawing style
           </Button>
           <Button variant="secondary" onClick={onBack}>
             Back

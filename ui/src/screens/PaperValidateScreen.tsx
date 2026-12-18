@@ -2,7 +2,8 @@ import { useState } from 'react'
 import { botToHome, botToPoint, penTo } from '../api'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
-import { showErrorAlert } from '../components/AlertModal'
+import { showAlert } from '../components/AlertModal'
+import { SegmentedControl } from '../components/SegmentedControl'
 import { PaperSetupPanel } from '../components/PaperSetupPanel'
 import { computePaperLayout, formatPaperSummary, type PaperConfig, type PaperLayout } from '../paper'
 import type { BackendState, DrawingCorner } from '../types'
@@ -49,7 +50,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
         await new Promise((resolve) => setTimeout(resolve, Math.min(seconds * 1000, 15000)))
       }
     } catch (e) {
-      void showErrorAlert(e instanceof Error ? e.message : `Could not move to ${label}`)
+      await showAlert(e instanceof Error ? e.message : `Could not move to ${label}`)
     } finally {
       setMovingTo(null)
     }
@@ -85,28 +86,17 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium text-ink">Move pen to corner</span>
               {layout.hasInsetCanvas && (
-                <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setTargetMode('paper')}
-                    disabled={busy}
-                    className={`px-2.5 py-1 rounded-control font-medium ${
-                      targetMode === 'paper' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    Paper edge
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setTargetMode('canvas')}
-                    disabled={busy}
-                    className={`px-2.5 py-1 rounded-control font-medium ${
-                      targetMode === 'canvas' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    Drawing area
-                  </button>
-                </div>
+                <SegmentedControl
+                  ariaLabel="Corner target"
+                  size="sm"
+                  value={targetMode}
+                  disabled={busy}
+                  options={[
+                    { value: 'paper', label: 'Paper edge' },
+                    { value: 'canvas', label: 'Drawing area' },
+                  ]}
+                  onChange={setTargetMode}
+                />
               )}
             </div>
 
@@ -164,15 +154,15 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
                 onClick={() => onPrintRegistrationMarks(layout)}
                 disabled={busy || !state.homed}
               >
-                Print registration marks (pen down)
+                Prepare registration marks
               </Button>
               <p className="text-xs text-muted">
-                Draws 4 corner L-marks and 4 side center marks on the wall (or painter&apos;s tape) at the paper edges so you can align and hang the sheet before printing.
+                Uploads 4 corner L-marks and 4 side center marks to Mural so you can draw them at the paper edges and align your sheet.
               </p>
             </div>
 
             <Button onClick={onDone} disabled={busy}>
-              Done — choose a drawing
+              Back to drawings
             </Button>
           </div>
         )}
@@ -187,7 +177,7 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
           />
           {!layout && (
             <Button onClick={onDone} disabled={busy}>
-              Done — choose a drawing
+              Back to drawings
             </Button>
           )}
         </div>

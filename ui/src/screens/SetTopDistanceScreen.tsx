@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { setTopDistance } from '../api'
 import type { BackendState } from '../types'
-import { showErrorAlert } from '../components/AlertModal'
+import { showAlert, showConfirm, showPrompt } from '../components/AlertModal'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ChoiceOption } from '../components/ChoiceOption'
@@ -38,7 +38,7 @@ interface Props {
 
 const NEW = 'new'
 
-type PaperDistanceMode = 'choose' | 'optimal' | 'custom'
+type PaperDistanceMode = 'optimal' | 'custom'
 
 function parseDistance(text: string): number | null {
   const mm = Number(text)
@@ -82,7 +82,7 @@ export function SetTopDistanceScreen({
   const [places, setPlaces] = useState<Place[] | null>(null)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [selected, setSelected] = useState<string>(NEW)
-  const [paperDistanceMode, setPaperDistanceMode] = useState<PaperDistanceMode>('choose')
+  const [paperDistanceMode, setPaperDistanceMode] = useState<PaperDistanceMode>('optimal')
   const [newName, setNewName] = useState('')
   const [newDistance, setNewDistance] = useState('')
   const [newColor, setNewColor] = useState(DEFAULT_WALL_COLOR)
@@ -113,9 +113,8 @@ export function SetTopDistanceScreen({
   const place = list.find((p) => p.id === selected) ?? null
 
   const distance = useMemo(() => {
-    if (surfaceMode === 'paper') {
-      if (paperDistanceMode === 'choose') return null
-      if (paperDistanceMode === 'optimal') return optimalDistance
+    if (surfaceMode === 'paper' && paperDistanceMode === 'optimal') {
+      return optimalDistance
     }
     return selected === NEW ? parseDistance(newDistance) : (place?.distance ?? null)
   }, [surfaceMode, paperDistanceMode, optimalDistance, selected, newDistance, place])
@@ -188,12 +187,13 @@ export function SetTopDistanceScreen({
       onDone(await setTopDistance(distance), chosen)
     } catch (err) {
       setBusy(false)
-      await showErrorAlert(`Could not set the distance: ${err}`)
+      await showAlert(`Could not set the distance: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
   async function handleRename(p: Place) {
-    const name = window.prompt('Name of this wall', p.name)?.trim()
+    const raw = await showPrompt('Name of this wall', p.name, { confirmLabel: 'Rename' })
+    const name = raw?.trim()
     if (!name || name === p.name) return
     await store(list.map((q) => (q.id === p.id ? { ...q, name } : q)))
   }
@@ -204,62 +204,14 @@ export function SetTopDistanceScreen({
   }
 
   async function handleDelete(p: Place) {
-    if (!window.confirm(`Delete "${p.name}" from the saved walls?`)) return
+    if (!(await showConfirm(`Delete "${p.name}" from the saved walls?`, { confirmLabel: 'Delete', danger: true }))) return
     const next = list.filter((q) => q.id !== p.id)
     setSelected(next[0]?.id ?? NEW)
     await store(next)
   }
 
   // -------------------------------------------------------------------------
-  // Paper mode: Phase 1 — choose between computed optimal or custom distance
-  // -------------------------------------------------------------------------
-  if (surfaceMode === 'paper' && activePaper && optimalDistance !== null && paperDistanceMode === 'choose') {
-    const sheetLabel = formatPaperSize(activePaper, unit)
-    return (
-      <>
-        <Card
-          title="Pin distance"
-          subtitle={`How should Mural set the nail spacing for your ${sheetLabel} sheet?`}
-        >
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setPaperDistanceMode('optimal')}
-              className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
-            >
-              <p className="text-base font-semibold text-ink">
-                Compute optimal pin distance ·{' '}
-                <span className="tabular-nums">{optimalDistance} mm</span>
-              </p>
-              <p className="text-sm text-muted mt-1">
-                {formatDual(optimalDistance, unit)} between nails for best belt angles and no speed throttling
-              </p>
-            </button>
-            <button
-              type="button"
-              onClick={() => setPaperDistanceMode('custom')}
-              className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
-            >
-              <p className="text-base font-semibold text-ink">Specify my own pin distance</p>
-              <p className="text-sm text-muted mt-1">
-                Use nails already on your wall or enter a custom distance
-              </p>
-            </button>
-          </div>
-          <Button variant="secondary" onClick={onBack}>
-            Back
-          </Button>
-          <Button variant="quiet" onClick={() => setToolsOpen(true)}>
-            Motor tools
-          </Button>
-        </Card>
-        <ToolsModal isOpen={toolsOpen} onClose={() => setToolsOpen(false)} />
-      </>
-    )
-  }
-
-  // -------------------------------------------------------------------------
-  // Paper mode: Phase 2a — confirm computed optimal pin distance & placement
+  // Paper mode: default to computed optimal nail distance with a one-tap escape to custom/saved walls
   // -------------------------------------------------------------------------
   if (surfaceMode === 'paper' && activePaper && optimalDistance !== null && paperDistanceMode === 'optimal') {
     const sheetLabel = formatPaperSize(activePaper, unit)
@@ -267,8 +219,8 @@ export function SetTopDistanceScreen({
     return (
       <>
         <Card
-          title={`Optimal pin distance: ${optimalDistance} mm`}
-          subtitle={`Place the nails ${formatDual(optimalDistance, unit)} apart, then hang your ${sheetLabel} sheet using the measurements below.`}
+          title={`Recommended nail distance: ${optimalDistance} mm`}
+          subtitle={`Place the nails ${formatDual(optimalDistance, unit)} apart for the best belt angles, then hang your ${sheetLabel} sheet using the measurements below.`}
         >
           {previewInfo && (
             <PaperPlacementInstructions
@@ -281,14 +233,13 @@ export function SetTopDistanceScreen({
           <Button onClick={handleUse} disabled={busy}>
             {busy ? 'Setting…' : `Use ${optimalDistance} mm`}
           </Button>
-          <Button variant="secondary" onClick={() => setPaperDistanceMode('choose')} disabled={busy}>
-            Back
+          <Button variant="secondary" onClick={() => setPaperDistanceMode('custom')} disabled={busy}>
+            Use existing nails or custom distance
           </Button>
-          <Button variant="quiet" onClick={() => setToolsOpen(true)}>
-            Motor tools
+          <Button variant="quiet" onClick={onBack} disabled={busy}>
+            Back to paper size
           </Button>
         </Card>
-        <ToolsModal isOpen={toolsOpen} onClose={() => setToolsOpen(false)} />
       </>
     )
   }
@@ -425,10 +376,10 @@ export function SetTopDistanceScreen({
         </Button>
         <Button
           variant="secondary"
-          onClick={() => (isPaperCustom ? setPaperDistanceMode('choose') : onBack())}
+          onClick={() => (isPaperCustom && optimalDistance !== null ? setPaperDistanceMode('optimal') : onBack())}
           disabled={busy}
         >
-          Back
+          {isPaperCustom && optimalDistance !== null ? `Back to ${optimalDistance} mm recommendation` : 'Back'}
         </Button>
         <Button variant="quiet" onClick={() => setToolsOpen(true)}>
           Motor tools

@@ -10,7 +10,7 @@ interface Props {
 
 export function ChooseRendererScreen({ renderers, onChoose, onBack }: Props) {
   return (
-    <Card title="Choose Render Type">
+    <Card title="Choose a drawing style" subtitle="You can switch styles again on the preview screen.">
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
         {renderers.map((r) => (
           <button

@@ -1,5 +1,6 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import type { BackendState } from '../types'
+import { useUndoHistory } from '../hooks/useUndoHistory'
 import {
   parseSvg,
   rescaleSvgState,
@@ -44,10 +45,28 @@ export function SvgUploadScreen({
     initialState ? getPreviewDataUrl(initialState).dataUrl : null,
   )
   const [txText, setTxText] = useState(initialState ? transformText(initialState.transform) : '')
-  const [undoStack, setUndoStack] = useState<AffineTransform[]>([])
-  const [redoStack, setRedoStack] = useState<AffineTransform[]>([])
   const [unit, setUnit] = usePaperUnitState()
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const restoreTransform = useCallback(
+    (t: AffineTransform) => {
+      setSvgState((cur) => {
+        if (!cur) return cur
+        const next: SvgState = { ...cur, transform: t }
+        setPreviewUrl(getPreviewDataUrl(next).dataUrl)
+        setTxText(transformText(t))
+        return next
+      })
+    },
+    [],
+  )
+
+  const history = useUndoHistory<AffineTransform>({
+    current: svgState ? ([...svgState.transform] as AffineTransform) : null,
+    onRestore: restoreTransform,
+    enabled: Boolean(svgState),
+    maxHistory: 50,
+  })
 
   const effectiveCanvasWidth = state.safeWidth ?? 1000
   const effectiveCanvasHeight = paperLayout?.canvasHeight ?? canvasHeight
@@ -78,14 +97,12 @@ export function SvgUploadScreen({
     setSvgState(nextState)
     setPreviewUrl(dataUrl)
     setTxText(transformText(nextTransform))
-    setUndoStack([])
-    setRedoStack([])
-  }, [effectiveCanvasWidth, effectiveCanvasHeight, svgState])
+    history.clear()
+  }, [effectiveCanvasWidth, effectiveCanvasHeight, svgState, history.clear])
 
-  function applyTransform(doc: SvgState['originalDoc'], width: number, baseHeight: number, t: AffineTransform, recordUndo = true) {
-    if (recordUndo && svgState) {
-      setUndoStack((prev) => [...prev.slice(-49), [...svgState.transform] as AffineTransform])
-      setRedoStack([])
+  function applyTransform(doc: SvgState['originalDoc'], width: number, baseHeight: number, t: AffineTransform) {
+    if (svgState) {
+      history.push([...svgState.transform] as AffineTransform)
     }
     const newState: SvgState = { originalDoc: doc, width, baseHeight, transform: t, sourceFile: svgState?.sourceFile }
     const { dataUrl } = getPreviewDataUrl(newState)
@@ -94,49 +111,12 @@ export function SvgUploadScreen({
     setTxText(transformText(t))
   }
 
-  function handleUndo() {
-    if (!svgState || undoStack.length === 0) return
-    const previous = undoStack[undoStack.length - 1]
-    setUndoStack((prev) => prev.slice(0, -1))
-    setRedoStack((prev) => [...prev.slice(-49), [...svgState.transform] as AffineTransform])
-    applyTransform(svgState.originalDoc, svgState.width, svgState.baseHeight, previous, false)
-  }
-
-  function handleRedo() {
-    if (!svgState || redoStack.length === 0) return
-    const next = redoStack[redoStack.length - 1]
-    setRedoStack((prev) => prev.slice(0, -1))
-    setUndoStack((prev) => [...prev.slice(-49), [...svgState.transform] as AffineTransform])
-    applyTransform(svgState.originalDoc, svgState.width, svgState.baseHeight, next, false)
-  }
-
-  const undoRef = useRef(handleUndo)
-  undoRef.current = handleUndo
-  const redoRef = useRef(handleRedo)
-  redoRef.current = handleRedo
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey) return
-      const key = e.key.toLowerCase()
-      if (key === 'z' && !e.shiftKey) {
-        e.preventDefault()
-        undoRef.current()
-      } else if ((key === 'z' && e.shiftKey) || key === 'y') {
-        e.preventDefault()
-        redoRef.current()
-      }
-    }
-    window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
-  }, [])
-
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0]
     if (!file) {
       setSvgState(null)
       setPreviewUrl(null)
-      setUndoStack([])
-      setRedoStack([])
+      history.clear()
       return
     }
     try {
@@ -152,8 +132,7 @@ export function SvgUploadScreen({
       setSvgState(parsed)
       setPreviewUrl(dataUrl)
       setTxText(transformText(initialTransform))
-      setUndoStack([])
-      setRedoStack([])
+      history.clear()
     } catch (err) {
       await showAlert(`Failed to parse SVG: ${err}`)
     }
@@ -180,7 +159,7 @@ export function SvgUploadScreen({
   const drawnHeightMm = svgState ? svgState.baseHeight * svgState.transform[3] : 0
 
   return (
-    <Card title="Select SVG Image" subtitle="Use black and white line art SVGs for best results">
+    <Card title="Position SVG drawing" subtitle="Move or scale the artwork inside the drawing area.">
       {previewUrl && svgState ? (
         <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
           <div className="min-w-0 space-y-2 lg:sticky lg:top-16">
@@ -213,10 +192,10 @@ export function SvgUploadScreen({
                 onNudge={handleNudge}
                 onZoom={handleZoom}
                 transformText={txText}
-                canUndo={undoStack.length > 0}
-                onUndo={handleUndo}
-                canRedo={redoStack.length > 0}
-                onRedo={handleRedo}
+                canUndo={history.canUndo}
+                onUndo={history.undo}
+                canRedo={history.canRedo}
+                onRedo={history.redo}
               />
             </div>
 
@@ -229,7 +208,7 @@ export function SvgUploadScreen({
             />
 
             <Button onClick={() => onPreview(svgState)}>
-              Preview drawing
+              Choose drawing style
             </Button>
             <Button variant="secondary" onClick={onBack}>
               Back
@@ -257,7 +236,7 @@ export function SvgUploadScreen({
             onClick={() => svgState && onPreview(svgState)}
             disabled={!svgState}
           >
-            Preview drawing
+            Choose drawing style
           </Button>
           <Button variant="secondary" onClick={onBack}>
             Back

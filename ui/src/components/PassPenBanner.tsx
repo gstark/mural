@@ -56,11 +56,11 @@ export function PassPenBanner({
         />
         <div className="min-w-0 flex-1">
           <div className="flex items-baseline justify-between gap-2">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-marker">{title}</p>
+            <p className="text-xs font-semibold text-marker">{title}</p>
             {activeSec !== null && (
               <span
-                className="text-xs font-mono font-semibold text-ink tabular-nums shrink-0"
-                title={speedSteps ? `Estimated at ${speedSteps} steps/s` : 'Estimated draw time'}
+                className="text-xs font-semibold text-ink tabular-nums shrink-0"
+                title={speedSteps ? `Estimated at ${speedSteps} steps/s` : 'Estimated drawing time'}
               >
                 ~{formatCompactDuration(activeSec)}
               </span>
@@ -74,8 +74,8 @@ export function PassPenBanner({
           </p>
           <p className="text-xs text-muted">
             {formatPenSpec(layer.pen)}
-            {layer.pen.inkType === 'opaque' ? ' · Opaque paint' : ' · Translucent dye'}
-            {layer.pen.color ? ` · ${layer.pen.color}` : ''}
+            {layer.pen.inkType === 'opaque' ? ', Opaque paint' : ', Translucent dye'}
+            {layer.pen.color ? `, ${layer.pen.color}` : ''}
           </p>
         </div>
       </div>
@@ -120,10 +120,10 @@ export function PassPenBanner({
             })}
           </div>
           {totalSec !== null && (
-            <p className="text-[11px] text-muted tabular-nums">
-              Est. render time{speedSteps ? ` at ${speedSteps} steps/s` : ''}:{' '}
+            <p className="text-xs text-muted tabular-nums">
+              Estimated drawing time{speedSteps ? ` at ${speedSteps} steps/s` : ''}:{' '}
               <span className="text-ink font-medium">~{formatCompactDuration(activeSec ?? 0)} this pass</span>
-              {' · '}
+              {', '}
               <span className="text-ink font-medium">~{formatCompactDuration(totalSec)} total</span>
             </p>
           )}

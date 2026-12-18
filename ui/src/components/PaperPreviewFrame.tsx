@@ -10,6 +10,7 @@ import {
 } from '../paper'
 import { PaperDrawAreaControls } from './PaperSetupPanel'
 import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from './PaperSizeBadges'
+import { SegmentedControl } from './SegmentedControl'
 
 /**
  * Displays an image or SVG preview positioned inside the physical paper sheet outline,
@@ -102,28 +103,16 @@ export function PaperRangeEditor({
         <span className="text-muted">
           Sheet: <span className="text-ink font-medium tabular-nums">{formatPaperSize(paper, unit)}</span>
         </span>
-        <div
-          role="group"
-          aria-label="Measurement units"
-          className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
-        >
-          {PAPER_UNITS.map((u) => (
-            <button
-              key={u}
-              type="button"
-              aria-pressed={unit === u}
-              onClick={() => {
-                savePaperUnit(u)
-                onUnitChange(u)
-              }}
-              className={`min-h-8 px-2.5 py-1 rounded-control font-medium transition-colors ${
-                unit === u ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {u}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          ariaLabel="Measurement units"
+          size="sm"
+          value={unit}
+          options={PAPER_UNITS.map((u) => ({ value: u, label: u }))}
+          onChange={(u) => {
+            savePaperUnit(u)
+            onUnitChange(u)
+          }}
+        />
       </div>
       <PaperDrawAreaControls paper={paper} unit={unit} onChange={onChange} compact />
     </div>

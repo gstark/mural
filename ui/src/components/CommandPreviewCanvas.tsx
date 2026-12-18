@@ -4,6 +4,8 @@ import type { PenSpec } from '../penWidth'
 import { DEFAULT_INK_COLOR, formatPenSpec } from '../penWidth'
 import type { RenderLayer, RenderLayerRole } from '../types'
 import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from './PaperSizeBadges'
+import { SegmentedControl } from './SegmentedControl'
+import { Spinner } from './Spinner'
 
 const ROLE_LABELS: Record<RenderLayerRole, string> = {
   wash: 'Wash',
@@ -63,6 +65,8 @@ interface Props {
   rendering: boolean
   /** Context overlay toggle from parent. */
   contextActive: boolean
+  /** Optional handler to toggle wall-context view directly from the preview toolbar. */
+  onToggleContext?: () => void
   /** Active paper layout when in Paper mode (renders accurate paper sheet + draw area frame). */
   paperLayout?: PaperLayout | null
   /** Context layout info when contextActive is true. */
@@ -97,6 +101,7 @@ export function CommandPreviewCanvas({
   sourceUrl,
   rendering,
   contextActive,
+  onToggleContext,
   paperLayout = null,
   contextSlot,
   onPreviewDataUrl,
@@ -607,7 +612,7 @@ export function CommandPreviewCanvas({
                         )}
                         {busy && (
                           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                            <Spinner />
                           </div>
                         )}
                       </>
@@ -658,7 +663,7 @@ export function CommandPreviewCanvas({
               )}
               {busy && (
                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                  <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                  <Spinner />
                 </div>
               )}
             </>
@@ -668,33 +673,35 @@ export function CommandPreviewCanvas({
 
       {/* Preview mode bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="inline-flex rounded-control border border-line bg-well p-0.5" role="group" aria-label="Preview view mode">
-          {([
-            { id: 'wall', label: 'Wall view' },
-            { id: 'actual', label: 'Actual strokes' },
-            { id: 'soak', label: 'Soak map' },
-          ] as const).map((tab) => {
-            const active = !showOriginal && mode === tab.id
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  setShowOriginal(false)
-                  setMode(tab.id)
-                }}
-                className={`min-h-9 px-2.5 py-1.5 rounded-control font-medium transition-colors ${
-                  active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                }`}
-              >
-                {tab.label}
-              </button>
-            )
-          })}
-        </div>
+        <SegmentedControl
+          ariaLabel="Preview view mode"
+          value={showOriginal ? ('' as PreviewMode) : mode}
+          options={[
+            { value: 'wall', label: 'Wall view' },
+            { value: 'actual', label: 'Actual strokes' },
+            { value: 'soak', label: 'Soak map' },
+          ]}
+          onChange={(next) => {
+            setShowOriginal(false)
+            setMode(next)
+          }}
+        />
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleContext && (
+            <button
+              type="button"
+              aria-pressed={contextActive}
+              onClick={onToggleContext}
+              className={`min-h-9 px-2.5 py-1.5 rounded-control border text-xs font-medium transition-colors ${
+                contextActive
+                  ? 'bg-marker border-marker text-marker-ink'
+                  : 'bg-well border-line text-ink hover:border-marker'
+              }`}
+            >
+              Wall placement
+            </button>
+          )}
           {sourceUrl && (
             <button
               type="button"
@@ -719,7 +726,7 @@ export function CommandPreviewCanvas({
             }}
             className="min-h-9 px-2.5 py-1.5 rounded-control border border-line bg-well text-ink font-medium hover:border-marker disabled:opacity-40"
           >
-            1:1 Close-up
+            Inspect 4×
           </button>
         </div>
       </div>
@@ -970,7 +977,7 @@ export function CommandPreviewCanvas({
             />
             {modalBusy && (
               <div className="absolute inset-0 flex items-center justify-center bg-plaster/30 pointer-events-none">
-                <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                <Spinner />
               </div>
             )}
           </div>

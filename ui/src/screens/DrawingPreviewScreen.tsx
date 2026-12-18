@@ -5,7 +5,7 @@ import type { BackendState, RenderLayer, RenderProgress, RenderResult } from '..
 import type { SvgState } from '../svgControl'
 import { getRenderedHeight } from '../svgControl'
 import { getRasterPreviewDataUrl, getRasterRenderedHeight, type RasterImageState } from '../rasterControl'
-import type { RendererDefinition, RendererParamLeaf, RendererParamValue } from '../renderers/index'
+import type { RendererDefinition, RendererParam, RendererParamLeaf, RendererParamValue } from '../renderers/index'
 import { normalizeZigZagParams } from '../renderers/rasterZigZag'
 import { useWorkerRenderer } from '../hooks/useWorkerRenderer'
 import { formatDuration, savedDrawSpeed, useDrawingWork } from '../hooks/useDrawingTime'
@@ -20,7 +20,10 @@ import { ZigZagOptimize } from '../components/ZigZagOptimize'
 import { CopperplateOptimize } from '../components/CopperplateOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
+import { Disclosure } from '../components/Disclosure'
 import { PenKitPanel } from '../components/PenKitPanel'
+import { SegmentedControl } from '../components/SegmentedControl'
+import { Spinner } from '../components/Spinner'
 import { useWallColor } from '../hooks/useWallColor'
 import { applyPaperCanvasToCommands, loadSavedPaperUnit, type PaperLayout } from '../paper'
 import { drawBadgeLabel, DrawPillBadge, paperBadgeLabel, PaperPillBadge } from '../components/PaperSizeBadges'
@@ -32,6 +35,7 @@ import {
   PEN_STYLE_PRESETS,
   PEN_WIDTH_STEP_MM,
   SURFACE_OPTIONS,
+  formatPenSpec,
   loadSavedPenSpec,
   normalizePenSpec,
   savePenSpec,
@@ -42,11 +46,59 @@ import {
 import {
   QUICK_INK_SWATCHES,
   clonePenKitConfig,
+  enabledKitPenSpecs,
   normalizePenKitConfig,
   previewPenKit,
   savePenKit,
   type PenKitConfig,
 } from '../penKit'
+
+const TONE_PARAM_IDS = new Set(['brightness', 'contrast', 'blackPoint', 'whitePoint', 'gamma'])
+const ADVANCED_PARAM_IDS = new Set([
+  'angle',
+  'backgroundAngleDeg',
+  'whiteLiftThreshold',
+  'liftOnBackground',
+  'continuousPath',
+  'matchTones',
+  'protectHighlights',
+  'plateBorder',
+])
+
+function leavesOf(param: RendererParam): RendererParamLeaf[] {
+  return param.type === 'row' ? param.items : [param]
+}
+
+function splitRendererParams(all: RendererParam[]): {
+  primary: RendererParam[]
+  tone: RendererParam[]
+  advanced: RendererParam[]
+} {
+  const primary: RendererParam[] = []
+  const tone: RendererParam[] = []
+  const advanced: RendererParam[] = []
+  for (const param of all) {
+    const ids = leavesOf(param).map((item) => item.id)
+    if (ids.every((id) => TONE_PARAM_IDS.has(id))) {
+      tone.push(param)
+    } else if (ids.every((id) => ADVANCED_PARAM_IDS.has(id))) {
+      advanced.push(param)
+    } else {
+      primary.push(param)
+    }
+  }
+  return { primary, tone, advanced }
+}
+
+function countModifiedParams(group: RendererParam[], params: Record<string, RendererParamValue>): number {
+  let count = 0
+  for (const param of group) {
+    for (const leaf of leavesOf(param)) {
+      if (params[leaf.id] !== leaf.default) count++
+    }
+  }
+  return count
+}
 
 const PREVIEW_STEP: RenderProgress = { label: 'Rendering physical preview', step: 0, steps: 0, fraction: null }
 
@@ -84,6 +136,9 @@ interface Props {
   svgState?: SvgState
   imageState?: RasterImageState
   renderer: RendererDefinition
+  /** All compatible drawing styles for this input type, enabling inline switching. */
+  availableRenderers?: RendererDefinition[]
+  onChangeRenderer?: (renderer: RendererDefinition) => void
   onAccept: (commands: string, library: LibrarySaveRequest) => void
   /** Name of the library entry being edited, or null for a new drawing */
   editingName: string | null
@@ -228,7 +283,20 @@ interface PreviewSnapshot {
 
 const MAX_UNDO_HISTORY = 50
 
-export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, libraryEntry, autoAccept = false, paperLayout = null }: Props) {
+export function DrawingPreviewScreen({
+  state,
+  svgState,
+  imageState,
+  renderer,
+  availableRenderers,
+  onChangeRenderer,
+  onAccept,
+  onBack,
+  editingName,
+  libraryEntry,
+  autoAccept = false,
+  paperLayout = null,
+}: Props) {
   const [saveToLibrary, setSaveToLibrary] = useState(!autoAccept)
   const [params, setParams] = useState<Record<string, RendererParamValue>>(() => {
     const defaults = defaultParams(renderer)
@@ -268,6 +336,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
   const [mobilePreviewOpen, setMobilePreviewOpen] = useState(true)
+  const [showLocks, setShowLocks] = useState(false)
   const isCopperplate = renderer.id === 'copperplateFlow'
   const timeLimitKey = isCopperplate ? 'muralCopperplateTimeLimitMin' : 'muralTimeLimitMin'
   const unlimitedKey = isCopperplate ? 'muralCopperplateTimeLimitUnlimited' : 'muralTimeLimitUnlimited'
@@ -724,6 +793,48 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const stylePresets = PEN_STYLE_PRESETS[penSpec.style]
   const activeStyleMeta = PEN_STYLE_OPTIONS.find((o) => o.value === penSpec.style)
   const hasMultiLayers = Boolean(result?.layers && result.layers.length > 0)
+  const { primary: primaryParams, tone: toneParams, advanced: advancedParams } = useMemo(
+    () => splitRendererParams(renderer.params),
+    [renderer.params],
+  )
+  const toneModified = countModifiedParams(toneParams, params)
+  const advancedModified = countModifiedParams(advancedParams, params)
+  const surfaceLabel = SURFACE_OPTIONS.find((s) => s.value === penSpec.surface)?.label ?? penSpec.surface
+  const penSummary = isMultiPenActive
+    ? `${enabledKitPenSpecs(penKit, penSpec.surface).length}-pen kit (${surfaceLabel})`
+    : `${formatPenSpec(penSpec)} (${surfaceLabel})`
+  const timeLimitLabel = unlimitedTime
+    ? 'Unlimited'
+    : timeLimitMin >= 60
+      ? `${Math.floor(timeLimitMin / 60)}h${timeLimitMin % 60 ? ` ${timeLimitMin % 60}m` : ''}`
+      : `${timeLimitMin} min`
+  const optimizerSummaryText =
+    lockedIds.size > 0 ? `${timeLimitLabel}, ${lockedIds.size} locked` : timeLimitLabel
+  const lockOptions =
+    supportsOptimize && (showLocks || lockedIds.size > 0)
+      ? { lockedIds, onToggleLock: handleToggleLock }
+      : undefined
+
+  function renderParamGroup(group: RendererParam[]) {
+    return group.map((param, idx) => {
+      if (param.type === 'row') {
+        return (
+          <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
+            {param.items.map((item) => (
+              <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
+                {renderLeaf(item, params, handleParamChange, lockOptions)}
+              </div>
+            ))}
+          </div>
+        )
+      }
+      return (
+        <div key={'id' in param ? param.id : idx}>
+          {renderLeaf(param, params, handleParamChange, lockOptions)}
+        </div>
+      )
+    })
+  }
 
   const acceptDisabled = !result || !commandsText || busy || exceedsStorage
 
@@ -757,6 +868,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                 sourceUrl={sourceCompareUrl}
                 rendering={isRendering}
                 contextActive={contextActive}
+                onToggleContext={topDist ? () => setShowContext((v) => !v) : undefined}
                 paperLayout={paperLayout}
                 onPreviewDataUrl={handlePreviewDataUrl}
                 onPreviewBusyChange={handlePreviewBusy}
@@ -825,7 +937,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       </div>
                       {pBusy && (
                         <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                          <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                          <Spinner />
                         </div>
                       )}
                     </div>
@@ -865,16 +977,6 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     </>
                   )}
                 </p>
-                {result.scoreBreakdown && (
-                  <p className="text-[11px] text-muted">
-                    {result.scoreBreakdown.colorError !== undefined
-                      ? `Color ${((1 - result.scoreBreakdown.colorError) * 100).toFixed(0)}%`
-                      : `Tone ${((1 - result.scoreBreakdown.toneFar) * 100).toFixed(0)}%`}
-                    {' · '}Structure {((1 - result.scoreBreakdown.ssim) * 100).toFixed(0)}%
-                    {' · '}Highlights {((1 - result.scoreBreakdown.highlight) * 100).toFixed(0)}%
-                    {' · '}Peak {result.scoreBreakdown.maxDose.toFixed(1)}×
-                  </p>
-                )}
                 {previewErrorForResult && (
                   <p className="text-xs text-warn" role="status">
                     Preview could not render ({previewErrorForResult}), but the generated commands are valid and ready to accept.
@@ -909,215 +1011,224 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           {/* History toolbar */}
           <div className="flex items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink">Settings</span>
-            <UndoControls
-              canUndo={undoStack.length > 0}
-              onUndo={handleUndo}
-              canRedo={redoStack.length > 0}
-              onRedo={handleRedo}
-              disabled={optimizing}
-            />
-          </div>
-
-          {/* Physical Pen Tip & Style Card */}
-          <div className={`space-y-3 ${optimizing ? 'opacity-40 pointer-events-none' : ''}`}>
-        <div className="space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink">
-              {isMultiPenActive ? 'Pen kit & colors' : 'Pen tip style'}
-            </span>
-            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs" role="group" aria-label="Surface absorbency">
-              {SURFACE_OPTIONS.map((surf) => {
-                const active = penSpec.surface === surf.value
-                return (
-                  <button
-                    key={surf.value}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={optimizing}
-                    onClick={() => handleSurfaceChange(surf.value)}
-                    className={`min-h-8 px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {surf.label}
-                  </button>
-                )
-              })}
+            <div className="flex items-center gap-2">
+              <UndoControls
+                canUndo={undoStack.length > 0}
+                onUndo={handleUndo}
+                canRedo={redoStack.length > 0}
+                onRedo={handleRedo}
+                disabled={optimizing}
+              />
+              <button
+                type="button"
+                disabled={optimizing}
+                onClick={handleReset}
+                className="min-h-9 px-2 text-xs font-medium text-muted hover:text-ink transition-colors disabled:opacity-40"
+              >
+                Reset
+              </button>
             </div>
           </div>
 
-          {renderer.supportsMultiPen && (
-            <div className="grid grid-cols-2 gap-1 rounded-control border border-line bg-well p-0.5 text-xs" role="group" aria-label="Color mode">
-              {([
-                { multi: false, label: 'Single pen' },
-                { multi: true, label: 'Multi-pen / Color' },
-              ] as const).map((opt) => {
-                const active = isMultiPenActive === opt.multi
-                return (
-                  <button
-                    key={opt.label}
-                    type="button"
-                    aria-pressed={active}
-                    disabled={optimizing}
-                    onClick={() => {
-                      if (penKit.multiPenEnabled !== opt.multi) {
-                        handlePenKitChange({ ...penKit, multiPenEnabled: opt.multi })
-                      }
-                    }}
-                    className={`min-h-9 py-1.5 rounded-control font-medium transition-colors ${
-                      active ? 'bg-marker text-marker-ink shadow-sm' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                )
-              })}
-            </div>
+          {/* Inline drawing style switcher */}
+          {availableRenderers && availableRenderers.length > 1 && onChangeRenderer && (
+            <label className="block space-y-1">
+              <span className="text-xs font-medium text-muted">Drawing style</span>
+              <select
+                value={renderer.id}
+                disabled={optimizing}
+                onChange={(e) => {
+                  const next = availableRenderers.find((r) => r.id === e.target.value)
+                  if (next && next.id !== renderer.id) onChangeRenderer(next)
+                }}
+                className="w-full min-h-10 rounded-control bg-well border border-line px-3 py-2 text-sm font-medium text-ink cursor-pointer disabled:opacity-40"
+              >
+                {availableRenderers.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           )}
 
-          {isMultiPenActive ? (
-            <PenKitPanel
-              config={penKit}
-              disabled={optimizing}
-              onChange={handlePenKitChange}
-            />
-          ) : (
-            <>
-              <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Pen tip style">
-                {PEN_STYLE_OPTIONS.map((opt) => {
-                  const active = penSpec.style === opt.value
-                  return (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      aria-pressed={active}
-                      disabled={optimizing}
-                      onClick={() => handlePenStyleChange(opt.value)}
-                      className={`min-h-9 px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
-                        active
-                          ? 'bg-marker border-marker text-marker-ink'
-                          : 'bg-well border-line text-ink hover:border-marker'
-                      }`}
-                    >
-                      {opt.label}
-                    </button>
-                  )
-                })}
+          {/* Physical Pen & Surface disclosure */}
+          <Disclosure
+            title={isMultiPenActive ? 'Pen kit & colors' : 'Pen & surface'}
+            summary={penSummary}
+            className={optimizing ? 'opacity-40 pointer-events-none' : ''}
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-medium text-muted">Surface absorbency</span>
+                <SegmentedControl
+                  ariaLabel="Surface absorbency"
+                  size="sm"
+                  value={penSpec.surface}
+                  options={SURFACE_OPTIONS}
+                  disabled={optimizing}
+                  onChange={handleSurfaceChange}
+                />
               </div>
-              {activeStyleMeta && (
-                <p className="text-xs text-muted">{activeStyleMeta.hint}</p>
+
+              {renderer.supportsMultiPen && (
+                <SegmentedControl
+                  ariaLabel="Color mode"
+                  fullWidth
+                  value={isMultiPenActive ? 'multi' : 'single'}
+                  options={[
+                    { value: 'single', label: 'Single pen' },
+                    { value: 'multi', label: 'Multi-pen / Color' },
+                  ]}
+                  disabled={optimizing}
+                  onChange={(next) => {
+                    const multi = next === 'multi'
+                    if (penKit.multiPenEnabled !== multi) {
+                      handlePenKitChange({ ...penKit, multiPenEnabled: multi })
+                    }
+                  }}
+                />
               )}
-            </>
-          )}
-        </div>
 
-        {!isMultiPenActive && (
-          <>
-            <Slider
-              id="penTipSize"
-              label={penSpec.style === 'chisel' ? 'Chisel broad width (mm)' : 'Drawing pen tip size (mm)'}
-              min={MIN_PEN_WIDTH_MM}
-              max={MAX_PEN_WIDTH_MM}
-              step={PEN_WIDTH_STEP_MM}
-              value={penWidthMm}
-              onChange={handlePenWidthChange}
-              commitOnRelease
-              disabled={optimizing}
-            />
+              {isMultiPenActive ? (
+                <PenKitPanel
+                  config={penKit}
+                  disabled={optimizing}
+                  onChange={handlePenKitChange}
+                />
+              ) : (
+                <>
+                  <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Pen tip style">
+                    {PEN_STYLE_OPTIONS.map((opt) => {
+                      const active = penSpec.style === opt.value
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={optimizing}
+                          onClick={() => handlePenStyleChange(opt.value)}
+                          className={`min-h-9 px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
+                            active
+                              ? 'bg-marker border-marker text-marker-ink'
+                              : 'bg-well border-line text-ink hover:border-marker'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                  {activeStyleMeta && (
+                    <p className="text-xs text-muted">{activeStyleMeta.hint}</p>
+                  )}
 
-            <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pen tip presets">
-              {stylePresets.map((preset) => {
-                const active = Math.abs(penWidthMm - preset) < 0.001
-                return (
-                  <button
-                    key={preset}
-                    type="button"
-                    aria-pressed={active}
+                  <Slider
+                    id="penTipSize"
+                    label={penSpec.style === 'chisel' ? 'Chisel broad width (mm)' : 'Drawing pen tip size (mm)'}
+                    min={MIN_PEN_WIDTH_MM}
+                    max={MAX_PEN_WIDTH_MM}
+                    step={PEN_WIDTH_STEP_MM}
+                    value={penWidthMm}
+                    onChange={handlePenWidthChange}
+                    commitOnRelease
                     disabled={optimizing}
-                    onClick={() => handlePenWidthChange(preset)}
-                    className={`min-h-9 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
-                      active
-                        ? 'bg-marker border-marker text-marker-ink'
-                        : 'bg-well border-line text-ink hover:border-marker'
-                    }`}
-                  >
-                    {preset.toFixed(1)} mm
-                  </button>
-                )
-              })}
-            </div>
+                  />
 
-            {penSpec.style === 'chisel' && (
-              <div className="grid grid-cols-2 gap-3 pt-1">
-                <Slider
-                  id="chiselMinorWidth"
-                  label="Narrow edge (mm)"
-                  min={Math.min(0.3, penWidthMm)}
-                  max={penWidthMm}
-                  step={0.1}
-                  value={penSpec.minorWidthMm ?? Math.min(penWidthMm, Math.max(Math.min(0.3, penWidthMm), Math.round(penWidthMm * 0.32 * 10) / 10))}
-                  onChange={(v) => updatePenSpec({ ...penSpec, minorWidthMm: v })}
-                  commitOnRelease
-                  disabled={optimizing}
-                />
-                <Slider
-                  id="chiselNibAngle"
-                  label="Nib angle (°)"
-                  min={-90}
-                  max={90}
-                  step={5}
-                  value={penSpec.nibAngleDeg ?? 35}
-                  onChange={(v) => updatePenSpec({ ...penSpec, nibAngleDeg: v })}
-                  commitOnRelease
-                  disabled={optimizing}
-                />
-              </div>
-            )}
+                  <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Pen tip presets">
+                    {stylePresets.map((preset) => {
+                      const active = Math.abs(penWidthMm - preset) < 0.001
+                      return (
+                        <button
+                          key={preset}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={optimizing}
+                          onClick={() => handlePenWidthChange(preset)}
+                          className={`min-h-9 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+                            active
+                              ? 'bg-marker border-marker text-marker-ink'
+                              : 'bg-well border-line text-ink hover:border-marker'
+                          }`}
+                        >
+                          {preset.toFixed(1)} mm
+                        </button>
+                      )
+                    })}
+                  </div>
 
-            <div className="flex items-center justify-between gap-2 pt-0.5">
-              <span className="text-xs text-muted">Ink color</span>
-              <div className="flex items-center gap-1 flex-wrap justify-end">
-                {QUICK_INK_SWATCHES.slice(0, 7).map((sw) => {
-                  const active = (penSpec.color ?? DEFAULT_INK_COLOR).toLowerCase() === sw.color.toLowerCase()
-                  return (
-                    <button
-                      key={sw.color}
-                      type="button"
-                      title={sw.name}
-                      aria-label={`Ink color ${sw.name}`}
-                      aria-pressed={active}
-                      onClick={() => updatePenSpec({ ...penSpec, color: sw.color })}
-                      className="flex h-8 w-8 items-center justify-center rounded-full"
-                    >
-                      <span
-                        className={`block w-5 h-5 rounded-full border transition-transform ${
-                          active ? 'ring-2 ring-marker scale-110 border-white' : 'border-ink/25 hover:scale-105'
-                        }`}
-                        style={{ backgroundColor: sw.color }}
+                  {penSpec.style === 'chisel' && (
+                    <div className="grid grid-cols-2 gap-3 pt-1">
+                      <Slider
+                        id="chiselMinorWidth"
+                        label="Narrow edge (mm)"
+                        min={Math.min(0.3, penWidthMm)}
+                        max={penWidthMm}
+                        step={0.1}
+                        value={penSpec.minorWidthMm ?? Math.min(penWidthMm, Math.max(Math.min(0.3, penWidthMm), Math.round(penWidthMm * 0.32 * 10) / 10))}
+                        onChange={(v) => updatePenSpec({ ...penSpec, minorWidthMm: v })}
+                        commitOnRelease
+                        disabled={optimizing}
                       />
-                    </button>
-                  )
-                })}
-                <input
-                  type="color"
-                  aria-label="Custom ink color"
-                  value={penSpec.color ?? DEFAULT_INK_COLOR}
-                  onChange={(e) => updatePenSpec({ ...penSpec, color: e.target.value })}
-                  className="w-8 h-8 rounded-control cursor-pointer border border-line bg-plaster p-0.5"
-                />
-              </div>
-            </div>
-          </>
-        )}
+                      <Slider
+                        id="chiselNibAngle"
+                        label="Nib angle (°)"
+                        min={-90}
+                        max={90}
+                        step={5}
+                        value={penSpec.nibAngleDeg ?? 35}
+                        onChange={(v) => updatePenSpec({ ...penSpec, nibAngleDeg: v })}
+                        commitOnRelease
+                        disabled={optimizing}
+                      />
+                    </div>
+                  )}
 
-        <p className="text-xs text-muted">
-          {isMultiPenActive
-            ? 'Copperplate Flow plans ordered passes from your available pens using shared RGB ink physics and paper-soak protection.'
-            : renderer.usesPenWidth
-              ? 'Drives the physical ink model, zig-zag pitch & amplitude calibration, preview, and Auto-optimize. Match this to the pen loaded on Mural.'
-              : 'Sets the physical pen tip and bleed simulated in the preview.'}
-        </p>
-      </div>
+                  <div className="flex items-center justify-between gap-2 pt-0.5">
+                    <span className="text-xs text-muted">Ink color</span>
+                    <div className="flex items-center gap-1 flex-wrap justify-end">
+                      {QUICK_INK_SWATCHES.slice(0, 7).map((sw) => {
+                        const active = (penSpec.color ?? DEFAULT_INK_COLOR).toLowerCase() === sw.color.toLowerCase()
+                        return (
+                          <button
+                            key={sw.color}
+                            type="button"
+                            title={sw.name}
+                            aria-label={`Ink color ${sw.name}`}
+                            aria-pressed={active}
+                            onClick={() => updatePenSpec({ ...penSpec, color: sw.color })}
+                            className="flex h-8 w-8 items-center justify-center rounded-full"
+                          >
+                            <span
+                              className={`block w-5 h-5 rounded-full border transition-transform ${
+                                active ? 'ring-2 ring-marker scale-110 border-white' : 'border-ink/25 hover:scale-105'
+                              }`}
+                              style={{ backgroundColor: sw.color }}
+                            />
+                          </button>
+                        )
+                      })}
+                      <input
+                        type="color"
+                        aria-label="Custom ink color"
+                        value={penSpec.color ?? DEFAULT_INK_COLOR}
+                        onChange={(e) => updatePenSpec({ ...penSpec, color: e.target.value })}
+                        className="w-8 h-8 rounded-control cursor-pointer border border-line bg-plaster p-0.5"
+                      />
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <p className="text-xs text-muted">
+                {isMultiPenActive
+                  ? 'Copperplate Flow plans ordered passes from your available pens using shared RGB ink physics and paper-soak protection.'
+                  : renderer.usesPenWidth
+                    ? 'Drives the physical ink model, preview, and Auto-optimize. Match this to the pen loaded on Mural.'
+                    : 'Sets the physical pen tip and bleed simulated in the preview.'}
+              </p>
+            </div>
+          </Disclosure>
 
       {renderer.id === 'rasterZigZag' && imageState && topDist && (
         <ZigZagOptimize
@@ -1155,46 +1266,17 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         />
       )}
 
-      {/* Renderer parameter sliders */}
-      <fieldset disabled={optimizing} className={`space-y-5 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
-        <div className="flex items-center justify-between gap-3">
-          {topDist && (
-            <label className="flex items-center gap-2 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={showContext}
-                onChange={(e) => setShowContext(e.target.checked)}
-                className="w-4 h-4 rounded accent-marker shrink-0"
-              />
-              <span className="text-sm text-ink">Show in canvas area</span>
-            </label>
-          )}
-          <div className="flex items-center gap-3 ml-auto">
-            {supportsOptimize && lockedIds.size > 0 && (
-              <button
-                type="button"
-                onClick={handleUnlockAll}
-                className="text-sm text-marker hover:underline transition-colors"
-              >
-                Unlock all ({lockedIds.size})
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handleReset}
-              className="text-sm text-muted hover:text-ink transition-colors"
-            >
-              Reset
-            </button>
-          </div>
-        </div>
-
-        <div className="space-y-4">
-          {supportsOptimize && imageState && topDist && (
+      {supportsOptimize && imageState && topDist && (
+        <Disclosure
+          title="Optimizer options"
+          summary={optimizerSummaryText}
+          className={optimizing ? 'opacity-40 pointer-events-none' : ''}
+        >
+          <div className="space-y-3">
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="optimizerTimeLimit" className="text-sm text-muted">
-                  Optimizer time limit
+                <label htmlFor="optimizerTimeLimit" className="text-xs font-medium text-muted">
+                  Time limit
                 </label>
                 <div className="flex items-center gap-3">
                   <label className="flex items-center gap-1.5 text-xs text-muted hover:text-ink cursor-pointer select-none">
@@ -1202,16 +1284,12 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       type="checkbox"
                       checked={unlimitedTime}
                       onChange={(e) => setUnlimitedTime(e.target.checked)}
-                      className="w-3.5 h-3.5 rounded accent-marker shrink-0"
+                      className="w-4 h-4 rounded accent-marker shrink-0"
                     />
                     <span>Unlimited</span>
                   </label>
-                  <span className="text-sm font-semibold text-ink min-w-[4.5rem] text-right">
-                    {unlimitedTime
-                      ? 'Unlimited'
-                      : timeLimitMin >= 60
-                        ? `${Math.floor(timeLimitMin / 60)}h${timeLimitMin % 60 ? ` ${timeLimitMin % 60}m` : ''}`
-                        : `${timeLimitMin} min`}
+                  <span className="text-xs font-semibold text-ink min-w-[4rem] text-right tabular-nums">
+                    {timeLimitLabel}
                   </span>
                 </div>
               </div>
@@ -1229,30 +1307,61 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                 }`}
               />
             </div>
-          )}
 
-          {renderer.params.map((param, idx) => {
-            const lockOptions = supportsOptimize
-              ? { lockedIds, onToggleLock: handleToggleLock }
-              : undefined
-            if (param.type === 'row') {
-              return (
-                <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
-                  {param.items.map((item) => (
-                    <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
-                      {renderLeaf(item, params, handleParamChange, lockOptions)}
-                    </div>
-                  ))}
-                </div>
-              )
-            }
-            return (
-              <div key={'id' in param ? param.id : idx}>
-                {renderLeaf(param, params, handleParamChange, lockOptions)}
-              </div>
-            )
-          })}
-        </div>
+            <div className="flex items-center justify-between gap-2 pt-1 border-t border-line/70">
+              <label className="flex items-center gap-2 text-xs text-ink cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={showLocks || lockedIds.size > 0}
+                  onChange={(e) => {
+                    if (!e.target.checked) {
+                      setShowLocks(false)
+                      if (lockedIds.size > 0) handleUnlockAll()
+                    } else {
+                      setShowLocks(true)
+                    }
+                  }}
+                  className="w-4 h-4 rounded accent-marker shrink-0"
+                />
+                <span>Show parameter lock icons</span>
+              </label>
+              {lockedIds.size > 0 && (
+                <button
+                  type="button"
+                  onClick={handleUnlockAll}
+                  className="text-xs font-medium text-marker hover:underline"
+                >
+                  Unlock all ({lockedIds.size})
+                </button>
+              )}
+            </div>
+          </div>
+        </Disclosure>
+      )}
+
+      {/* Renderer parameter sliders */}
+      <fieldset disabled={optimizing} className={`space-y-4 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
+        {primaryParams.length > 0 && (
+          <div className="space-y-4">{renderParamGroup(primaryParams)}</div>
+        )}
+
+        {toneParams.length > 0 && (
+          <Disclosure
+            title="Tone & levels"
+            summary={toneModified > 0 ? `${toneModified} adjusted` : 'Default'}
+          >
+            <div className="space-y-4">{renderParamGroup(toneParams)}</div>
+          </Disclosure>
+        )}
+
+        {advancedParams.length > 0 && (
+          <Disclosure
+            title="Advanced options"
+            summary={advancedModified > 0 ? `${advancedModified} adjusted` : 'Default'}
+          >
+            <div className="space-y-4">{renderParamGroup(advancedParams)}</div>
+          </Disclosure>
+        )}
       </fieldset>
 
       {commandsKb !== null && (() => {
@@ -1266,7 +1375,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           <div className="space-y-1">
             <div className="flex justify-between items-baseline">
               <p className={`text-xs ${labelColor}`}>{hasMultiLayers && result!.layers!.length > 1 ? 'Largest pass upload' : 'Upload size'}</p>
-              <p className={`text-xs font-medium ${labelColor}`}>{sizeKb} / {MAX_KB} kb</p>
+              <p className={`text-xs font-medium ${labelColor}`}>{sizeKb} / {MAX_KB} KB</p>
             </div>
             <div className="w-full h-2 bg-well rounded-full overflow-hidden">
               <div className={`h-full rounded-full transition-all duration-300 ${barColor}`} style={{ width: `${pct}%` }} />
@@ -1300,7 +1409,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
       <div className="space-y-3 pt-1">
         <Button onClick={handleAccept} disabled={acceptDisabled}>
-          Accept
+          Send to Mural
         </Button>
         {isMockMode() && (
           <Button variant="quiet" onClick={handleDownloadCommands} disabled={!result || !commandsText || busy}>
@@ -1333,7 +1442,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           )}
         </div>
         <Button fullWidth={false} onClick={handleAccept} disabled={acceptDisabled} className="shrink-0 px-6">
-          Accept
+          Send to Mural
         </Button>
       </div>
 

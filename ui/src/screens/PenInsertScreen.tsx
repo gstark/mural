@@ -240,7 +240,7 @@ export function PenInsertScreen({ homed = true, modal = false, multiPassJob = nu
                 </Button>
               </div>
               <Button variant="secondary" onClick={() => void moveBot(botToHome)} disabled={wallMoveBlocked}>
-                Home
+                Return home
               </Button>
             </div>
           )}

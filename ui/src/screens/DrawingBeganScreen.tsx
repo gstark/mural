@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { ProgressBar } from '../components/ProgressBar'
-import { showErrorAlert } from '../components/AlertModal'
+import { showAlert, showConfirm } from '../components/AlertModal'
+import { Disclosure } from '../components/Disclosure'
+import { SegmentedControl } from '../components/SegmentedControl'
 import { ApiError, clearDisplayPrompt, isMockMode, pauseDrawing, resumeDrawing, setDisplayPrompt, stopDrawing } from '../api'
 import { useConnectionResync } from '../connection'
 import { checkEnded, useDrawingStatus, type DrawingView, type ViewEnd } from '../drawingStatus'
@@ -142,17 +144,23 @@ export function DrawingBeganScreen({
     } catch (e) {
       // 409: no drawing runs, or another drawing runs. This drawing ended, and this page missed it.
       if (e instanceof ApiError && e.status === 409) void checkEnded()
-      // showErrorAlert never resolves, so do not await it.
-      else void showErrorAlert(e instanceof Error ? e.message : 'Mural did not answer')
+      else await showAlert(e instanceof Error ? e.message : 'Mural did not answer')
     } finally {
       setSending(false)
     }
   }
 
-  function handleStop() {
+  async function handleStop() {
     if (!status) return
     const id = status.id
-    if (!window.confirm('Stop the drawing? Mural lifts the pen and goes home. You cannot continue this drawing.')) return
+    if (
+      !(await showConfirm('Stop the drawing? Mural lifts the pen and goes home. You cannot continue this drawing.', {
+        confirmLabel: 'Stop drawing',
+        danger: true,
+      }))
+    ) {
+      return
+    }
     void send(() => stopDrawing(id))
   }
 
@@ -225,7 +233,7 @@ export function DrawingBeganScreen({
             {end.error && <>Mural could not make a move ({end.error}). </>}
             {end.atHome
               ? nextLayer
-                ? 'Mural is back at home and holding its position — no new homing is needed. Upload the next pass to park the pen holder at loading depth for the swap.'
+                ? 'Mural is back at home and holding its position. No new homing is needed. Upload the next pass to park the pen holder at loading depth for the swap.'
                 : 'Mural is back at home and keeps its position.'
               : 'Mural did not get back to its home position. Check the pen and belts before starting the next pass.'}
           </p>
@@ -237,8 +245,8 @@ export function DrawingBeganScreen({
                 style={{ backgroundColor: passColorHex(nextLayer) }}
               />
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-marker">
-                  Next pen · Pass {nextLayer.passIndex + 1} of {total}
+                <p className="text-xs font-semibold text-marker">
+                  Next pen (Pass {nextLayer.passIndex + 1} of {total})
                 </p>
                 <p className="font-semibold text-ink truncate">
                   {passDisplayName(nextLayer)}
@@ -248,122 +256,115 @@ export function DrawingBeganScreen({
                 </p>
                 <p className="text-xs text-muted">
                   {formatPenSpec(nextLayer.pen)}
-                  {nextLayer.pen.inkType === 'opaque' ? ' · Opaque paint' : ' · Translucent dye'}
+                  {nextLayer.pen.inkType === 'opaque' ? ', Opaque paint' : ', Translucent dye'}
                 </p>
               </div>
             </div>
           )}
 
-          <div className="rounded-control border border-line bg-well/50 p-3 space-y-1.5 text-xs">
-            <p className="font-medium text-ink">Pass checklist</p>
-            {projectedJob.layers.map((layer, idx) => {
-              const isDone = doneSet.has(idx)
-              const isSkipped = skipSet.has(idx)
-              const isNext = idx === nextIdx
-              return (
-                <div
-                  key={layer.id}
-                  className={`flex items-center gap-2 rounded-[6px] border px-2.5 py-1.5 ${
-                    isNext
-                      ? 'border-marker bg-plaster'
-                      : isDone
-                        ? 'border-ok/40 bg-ok/5'
-                        : 'border-line/70 bg-plaster/60'
-                  }`}
-                >
-                  <span className="text-[11px] font-semibold tabular-nums text-muted w-5 shrink-0">
-                    #{idx + 1}
-                  </span>
-                  <span
-                    className="w-3.5 h-3.5 rounded-full border border-ink/25 shrink-0"
-                    style={{ backgroundColor: passColorHex(layer) }}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <span className="font-medium text-ink">{passDisplayName(layer)}</span>
-                    <span className="ml-1.5 text-muted">{formatPenSpec(layer.pen)}</span>
-                    {passSeconds?.[idx] != null && (
-                      <span className="ml-1.5 text-muted tabular-nums">
-                        · ~{formatCompactDuration(passSeconds[idx]!)}
-                      </span>
-                    )}
-                  </div>
-                  <span
-                    className={`text-[11px] font-medium shrink-0 ${
-                      isDone ? 'text-ok' : isNext ? 'text-marker' : 'text-muted'
-                    }`}
-                  >
-                    {isDone ? 'Done' : isSkipped ? 'Skipped' : isNext ? 'Next' : 'Pending'}
-                  </span>
-                  {end.atHome && (
-                    <button
-                      type="button"
-                      disabled={continuing}
-                      onClick={() => void handleAdvancePass(idx, currentOutcome)}
-                      className="px-2 py-0.5 rounded border border-line bg-well text-ink hover:border-marker disabled:opacity-40 shrink-0"
-                    >
-                      {isDone ? 'Re-run' : 'Run'}
-                    </button>
-                  )}
-                </div>
-              )
-            })}
-          </div>
-
-          <div className="space-y-2.5">
+          <div className="space-y-3">
             {nextLayer && end.atHome ? (
-              <>
-                <Button
-                  onClick={() => void handleAdvancePass(nextIdx!, currentOutcome)}
-                  disabled={continuing}
-                >
-                  {continuing
-                    ? 'Preparing next pass…'
-                    : `Upload & swap pen for Pass ${nextLayer.passIndex + 1} (${passDisplayName(nextLayer)})`}
-                </Button>
-                <div className="grid grid-cols-2 gap-2">
-                  <Button
-                    variant="secondary"
-                    onClick={() => void handleAdvancePass(activePass.passIndex, 'none')}
-                    disabled={continuing}
-                  >
-                    Re-run Pass {passNum}
-                  </Button>
-                  {afterSkipIdx !== null && afterSkipIdx !== nextIdx ? (
+              <Button
+                onClick={() => void handleAdvancePass(nextIdx!, currentOutcome)}
+                disabled={continuing}
+              >
+                {continuing
+                  ? 'Preparing next pass…'
+                  : `Upload & swap pen for Pass ${nextLayer.passIndex + 1} (${passDisplayName(nextLayer)})`}
+              </Button>
+            ) : (
+              <Button onClick={() => void handleContinue()} disabled={continuing}>
+                Choose the next drawing
+              </Button>
+            )}
+
+            <Disclosure title="Manage passes" summary={`${doneSet.size} of ${total} done`}>
+              <div className="space-y-2 text-xs">
+                {projectedJob.layers.map((layer, idx) => {
+                  const isDone = doneSet.has(idx)
+                  const isSkipped = skipSet.has(idx)
+                  const isNext = idx === nextIdx
+                  return (
+                    <div
+                      key={layer.id}
+                      className={`flex items-center gap-2 rounded-control border px-2.5 py-1.5 ${
+                        isNext
+                          ? 'border-marker bg-plaster'
+                          : isDone
+                            ? 'border-ok/40 bg-ok/5'
+                            : 'border-line/70 bg-plaster/60'
+                      }`}
+                    >
+                      <span className="text-xs font-semibold tabular-nums text-muted w-6 shrink-0">
+                        #{idx + 1}
+                      </span>
+                      <span
+                        className="w-3.5 h-3.5 rounded-full border border-ink/25 shrink-0"
+                        style={{ backgroundColor: passColorHex(layer) }}
+                      />
+                      <div className="min-w-0 flex-1">
+                        <span className="font-medium text-ink">{passDisplayName(layer)}</span>
+                        <span className="ml-1.5 text-muted">{formatPenSpec(layer.pen)}</span>
+                        {passSeconds?.[idx] != null && (
+                          <span className="ml-1.5 text-muted tabular-nums">
+                            (~{formatCompactDuration(passSeconds[idx]!)})
+                          </span>
+                        )}
+                      </div>
+                      <span
+                        className={`text-xs font-medium shrink-0 ${
+                          isDone ? 'text-ok' : isNext ? 'text-marker' : 'text-muted'
+                        }`}
+                      >
+                        {isDone ? 'Done' : isSkipped ? 'Skipped' : isNext ? 'Next' : 'Pending'}
+                      </span>
+                      {end.atHome && (
+                        <button
+                          type="button"
+                          disabled={continuing}
+                          onClick={() => void handleAdvancePass(idx, currentOutcome)}
+                          className="min-h-8 px-2.5 py-1 rounded-control border border-line bg-well text-ink hover:border-marker disabled:opacity-40 shrink-0"
+                        >
+                          {isDone ? 'Re-run' : 'Run'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              {end.atHome && (
+                <div className="space-y-2 pt-1">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <Button
                       variant="secondary"
-                      onClick={() => void handleAdvancePass(afterSkipIdx, currentOutcome, [nextIdx!])}
+                      onClick={() => void handleAdvancePass(activePass.passIndex, 'none')}
                       disabled={continuing}
                     >
-                      Skip Pass {nextLayer.passIndex + 1}
+                      Re-run Pass {passNum}
                     </Button>
-                  ) : (
-                    <Button variant="secondary" onClick={() => void handleContinue()} disabled={continuing}>
-                      Finish job
+                    {nextLayer && afterSkipIdx !== null && afterSkipIdx !== nextIdx ? (
+                      <Button
+                        variant="secondary"
+                        onClick={() => void handleAdvancePass(afterSkipIdx, currentOutcome, [nextIdx!])}
+                        disabled={continuing}
+                      >
+                        Skip Pass {nextLayer.passIndex + 1}
+                      </Button>
+                    ) : nextLayer ? (
+                      <Button variant="secondary" onClick={() => void handleContinue()} disabled={continuing}>
+                        Finish job
+                      </Button>
+                    ) : null}
+                  </div>
+                  {nextLayer && afterSkipIdx !== null && afterSkipIdx !== nextIdx && (
+                    <Button variant="quiet" onClick={() => void handleContinue()} disabled={continuing}>
+                      Finish drawing early
                     </Button>
                   )}
                 </div>
-                {afterSkipIdx !== null && afterSkipIdx !== nextIdx && (
-                  <Button variant="quiet" onClick={() => void handleContinue()} disabled={continuing}>
-                    Finish drawing early
-                  </Button>
-                )}
-              </>
-            ) : (
-              <>
-                <Button onClick={() => void handleContinue()} disabled={continuing}>
-                  Choose the next drawing
-                </Button>
-                {end.atHome && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => void handleAdvancePass(activePass.passIndex, 'none')}
-                    disabled={continuing}
-                  >
-                    Re-run Pass {passNum} ({passDisplayName(activePass)})
-                  </Button>
-                )}
-              </>
-            )}
+              )}
+            </Disclosure>
           </div>
         </Card>
       )
@@ -437,26 +438,16 @@ export function DrawingBeganScreen({
             {isMockMode() && (
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs text-muted">Live view</span>
-                <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setDevViewMode('bot')}
-                    className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      devViewMode === 'bot' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    Virtual Bot
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDevViewMode('map')}
-                    className={`px-2.5 py-1 rounded-control font-medium transition-colors ${
-                      devViewMode === 'map' ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                    }`}
-                  >
-                    Path map
-                  </button>
-                </div>
+                <SegmentedControl
+                  ariaLabel="Live drawing view"
+                  size="sm"
+                  value={devViewMode}
+                  options={[
+                    { value: 'bot', label: 'Virtual Bot' },
+                    { value: 'map', label: 'Path map' },
+                  ]}
+                  onChange={setDevViewMode}
+                />
               </div>
             )}
             {isMockMode() && devViewMode === 'bot' ? (

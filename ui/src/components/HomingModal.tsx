@@ -30,7 +30,7 @@ export function HomingModal({ state, onState }: Props) {
         <RetractBeltsScreen distance={state.topDistance ?? null} onDone={onState} />
       )}
       <p className="px-1 text-sm text-muted">
-        ✕ cancels the homing. When a motor moved, Mural does not know its position after that.
+        Closing this dialog cancels homing. If a motor already moved, Mural will need homing again.
       </p>
     </Sheet>
   )

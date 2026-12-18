@@ -13,7 +13,7 @@ import {
   startHoming,
   setTopDistance,
 } from './api'
-import { showAlert, showErrorAlert } from './components/AlertModal'
+import { showAlert, showConfirm, showErrorAlert } from './components/AlertModal'
 import type { BackendState, UiPhase } from './types'
 import type { SvgState } from './svgControl'
 import type { RasterImageState } from './rasterControl'
@@ -585,15 +585,6 @@ export default function App() {
     setUiPhase('UploadProgress')
   }
 
-  async function handleHomeNow() {
-    try {
-      handleStateUpdate(await doneWithPhase())
-    } catch (e) {
-      // showErrorAlert never resolves, so do not await it: the button must leave "Working…".
-      void showErrorAlert(e instanceof Error ? e.message : 'Failed to start homing')
-    }
-  }
-
   function startNew() {
     setEditingEntry(null)
     setQuickDraw(false)
@@ -658,6 +649,25 @@ export default function App() {
     setUiPhase('UploadProgress')
   }
 
+  async function handleSelectSavedPlace(chosenPlace: Place) {
+    try {
+      const places = await loadPlaces()
+      await savePlaces(markUsed(places, chosenPlace.id))
+    } catch (e) {
+      addDebugEntry('ui', `Updating saved wall usage failed: ${e instanceof Error ? e.message : String(e)}`)
+    }
+    const nextState = await setTopDistance(chosenPlace.distance)
+    setSurfaceMode(chosenPlace.paper ? 'paper' : 'wall')
+    setPaper(chosenPlace.paper ?? null)
+    setDraftPaper(null)
+    setDraftDistance(null)
+    if (isMockMode()) {
+      handleStateUpdate(await doneWithPhase())
+    } else {
+      handleStateUpdate(nextState)
+    }
+  }
+
   // The distance is set, and the board moves to Belts (or Drawing in local mock mode).
   function handleDistanceSet(s: BackendState, chosenPlace: Place) {
     setPaper(selectedSurface === 'wall' ? null : chosenPlace.paper ?? null)
@@ -684,7 +694,14 @@ export default function App() {
           : target === 'distance'
             ? 'Go back to Distance?'
             : 'Go back to Belts?'
-      if (!window.confirm(`${what} Mural forgets its position. Afterwards, home it again, or choose "At its home position" if it has not moved.`)) return
+      if (
+        !(await showConfirm(
+          `${what} Mural forgets its position. Afterwards, home it again, or choose "At its home position" if it has not moved.`,
+          { confirmLabel: 'Go back' },
+        ))
+      ) {
+        return
+      }
     }
     try {
       startNew()
@@ -705,16 +722,30 @@ export default function App() {
     }
   }
 
-  function handleSelectSvg() {
-    startNew()
-    setInputType('svg')
-    setUiPhase('SvgSelect')
-  }
-
-  function handleSelectRaster() {
-    startNew()
-    setInputType('raster')
-    setUiPhase('RasterSelect')
+  async function handleNewDrawingFile(file: File) {
+    const canvasWidth = renderBackendState?.safeWidth ?? 1000
+    const isSvg = file.name.toLowerCase().endsWith('.svg') || file.type === 'image/svg+xml'
+    if (isSvg) {
+      const parsedBase = parseSvg(await file.text(), canvasWidth)
+      const transform = paperLayout
+        ? fitTransformToCanvas(parsedBase.width, parsedBase.baseHeight, canvasWidth, paperLayout.canvasHeight)
+        : parsedBase.transform
+      startNew()
+      setSvgState({ ...parsedBase, transform, sourceFile: file })
+      setRasterState(null)
+      setInputType('svg')
+      setUiPhase('SvgSelect')
+    } else {
+      const parsedBase = await parseRasterImage(file, canvasWidth)
+      const transform = paperLayout
+        ? fitTransformToCanvas(parsedBase.naturalWidth, parsedBase.naturalHeight, canvasWidth, paperLayout.canvasHeight)
+        : parsedBase.transform
+      startNew()
+      setRasterState({ ...parsedBase, transform })
+      setSvgState(null)
+      setInputType('raster')
+      setUiPhase('RasterSelect')
+    }
   }
 
   function handleOpenEntry(meta: LibraryMeta) {
@@ -939,8 +970,14 @@ export default function App() {
     }
   }
 
-  async function handleUploadError(message: string) {
-    await showErrorAlert(message)
+  function handleBackFromUpload() {
+    if (selectedRenderer && (svgState || rasterState)) {
+      setUiPhase('DrawingPreview')
+    } else if (backendState && flowPhase(backendState) === 'RetractBelts') {
+      setUiPhase('RetractBelts')
+    } else {
+      setUiPhase('InputSelect')
+    }
   }
 
   const step = stepOf(uiPhase)
@@ -1010,6 +1047,7 @@ export default function App() {
           paper={paper}
           initialPhase={surfaceInitialPhase}
           onDraftPaperChange={setDraftPaper}
+          onSelectSavedPlace={handleSelectSavedPlace}
           onChooseWall={() => {
             setSurfaceMode('wall')
             setPaper(null)
@@ -1071,10 +1109,8 @@ export default function App() {
           onResumeJob={handleResumeMultiPassJob}
           onDismissResumableJob={handleDismissResumableJob}
           onOpenPaper={() => setUiPhase('PaperValidate')}
-          onNewSvg={handleSelectSvg}
-          onNewImage={handleSelectRaster}
+          onNewFile={handleNewDrawingFile}
           onOpen={handleOpenEntry}
-          onHomeAgain={handleHomeNow}
         />
       )
       break
@@ -1141,16 +1177,19 @@ export default function App() {
     case 'DrawingPreview':
       currentScreen = (
         <DrawingPreviewScreen
+          key={selectedRenderer!.id}
           state={renderBackendState!}
           svgState={svgState ?? undefined}
           imageState={rasterState ?? undefined}
           renderer={selectedRenderer!}
+          availableRenderers={inputType ? getRenderersByInputType(inputType) : undefined}
+          onChangeRenderer={handleRendererChosen}
           onAccept={handleCommandsAccepted}
           editingName={editingEntry?.name ?? null}
           libraryEntry={editingEntry ?? quickDrawEntry}
           autoAccept={quickDraw}
           paperLayout={paperLayout}
-          onBack={quickDraw ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
+          onBack={quickDraw || editingEntry ? () => setUiPhase('LibraryEntry') : handleBackFromDrawingPreview}
         />
       )
       break
@@ -1166,7 +1205,7 @@ export default function App() {
           commands={renderedCommands!}
           passLabel={passLabel}
           onDone={handleUploadDone}
-          onError={handleUploadError}
+          onBack={handleBackFromUpload}
         />
       )
       break

@@ -4,6 +4,7 @@ import { showErrorAlert } from '../components/AlertModal'
 import type { BackendState } from '../types'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
+import { Spinner } from '../components/Spinner'
 
 interface Props {
   state: BackendState
@@ -52,12 +53,12 @@ export function ExtendToHomeScreen({ state, onDone }: Props) {
 
   return (
     <Card
-      title="Extend Belts"
-      subtitle="The belts will extend to their home position. Make sure the belts are unobstructed and the motors do not skip, or the drawing accuracy may be affected."
+      title="Extend belts"
+      subtitle="Mural extends both belts to the home position. Keep the belts unobstructed so the motors do not skip."
     >
       {extending ? (
         <div className="flex flex-col items-center gap-4 py-4">
-          <div className="w-10 h-10 border-4 border-line border-t-marker rounded-full animate-spin" />
+          <Spinner size="lg" />
           <p className="text-sm text-muted">Extending to home position…</p>
         </div>
       ) : (

@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { PaperPlacementInstructions, PaperSetupPanel } from '../components/PaperSetupPanel'
@@ -18,13 +18,15 @@ import {
   type PaperUnit,
 } from '../paper'
 import { formatPenSpec } from '../penWidth'
-import { LAYER_ROLE_LABELS, passColorHex, passDisplayName } from '../multiPass'
+import { PassBadgeList } from '../components/PassBadgeList'
 import { parseJobArchive, type LoadedMuralJob } from '../jobArchive'
+import { loadPlaces, type Place } from '../places'
 
 interface Props {
   paper: PaperConfig | null
   initialPhase?: 'choose' | 'paper'
   onDraftPaperChange?: (paper: PaperConfig | null) => void
+  onSelectSavedPlace?: (place: Place) => Promise<void>
   onChooseWall: () => void
   onChoosePaper: (paper: PaperConfig) => void
   onImportJob: (job: LoadedMuralJob) => Promise<void>
@@ -89,6 +91,7 @@ export function DrawingSurfaceScreen({
   paper,
   initialPhase = 'choose',
   onDraftPaperChange,
+  onSelectSavedPlace,
   onChooseWall,
   onChoosePaper,
   onImportJob,
@@ -96,11 +99,38 @@ export function DrawingSurfaceScreen({
   const [phase, setPhase] = useState<'choose' | 'paper' | 'import'>(initialPhase)
   const [draftPaper, setDraftPaper] = useState<PaperConfig>(() => paper ?? { ...DEFAULT_PAPER })
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
+  const [savedPlaces, setSavedPlaces] = useState<Place[]>([])
+  const [applyingPlaceId, setApplyingPlaceId] = useState<string | null>(null)
+  const [placeError, setPlaceError] = useState<string | null>(null)
   const [loadedJob, setLoadedJob] = useState<LoadedMuralJob | null>(null)
   const [importError, setImportError] = useState<string | null>(null)
   const [importing, setImporting] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    loadPlaces()
+      .then((list) => {
+        if (!cancelled) setSavedPlaces(list)
+      })
+      .catch(() => {})
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  async function handleQuickSelectPlace(p: Place) {
+    if (!onSelectSavedPlace) return
+    setApplyingPlaceId(p.id)
+    setPlaceError(null)
+    try {
+      await onSelectSavedPlace(p)
+    } catch (err) {
+      setApplyingPlaceId(null)
+      setPlaceError(err instanceof Error ? err.message : 'Could not apply saved wall')
+    }
+  }
 
   const importPreview = useMemo(() => {
     if (!loadedJob?.manifest.paper) return null
@@ -171,23 +201,9 @@ export function DrawingSurfaceScreen({
             {loadedJob.layers && loadedJob.layers.length > 1 ? (
               <>
                 <dt className="text-muted">Passes</dt>
-                <dd className="text-ink space-y-1">
+                <dd className="text-ink space-y-1.5">
                   <span className="font-medium">{loadedJob.layers.length} pen passes (swap at home)</span>
-                  <div className="flex flex-wrap gap-1.5 pt-0.5">
-                    {loadedJob.layers.map((layer) => (
-                      <span
-                        key={layer.id}
-                        className="inline-flex items-center gap-1 rounded-full border border-line bg-plaster px-2 py-0.5 text-[11px]"
-                      >
-                        <span
-                          className="w-2.5 h-2.5 rounded-full border border-ink/25 shrink-0"
-                          style={{ backgroundColor: passColorHex(layer) }}
-                        />
-                        <span>#{layer.passIndex + 1} {passDisplayName(layer)}</span>
-                        <span className="text-muted">({LAYER_ROLE_LABELS[layer.role]})</span>
-                      </span>
-                    ))}
-                  </div>
+                  <PassBadgeList layers={loadedJob.layers} />
                 </dd>
               </>
             ) : (manifest.penSpec || manifest.penWidthMm) ? (
@@ -306,31 +322,74 @@ export function DrawingSurfaceScreen({
   }
 
   return (
-    <Card title="Where will Mural draw?" subtitle="Draw on the whole wall, or on a sheet of paper taped to it.">
-      <div className="space-y-3">
-        <button
-          type="button"
-          onClick={onChooseWall}
-          className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
-        >
-          <p className="text-base font-semibold text-ink">Full wall</p>
-          <p className="text-sm text-muted mt-1">Draw directly across Mural&apos;s full safe width</p>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            onDraftPaperChange?.(draftPaper)
-            setPhase('paper')
-          }}
-          className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
-        >
-          <p className="text-base font-semibold text-ink">Paper</p>
-          <p className="text-sm text-muted mt-1">
-            {paper
-              ? `Pick sheet size and orientation (last used ${formatPaperSummary(paper)})`
-              : 'Pick sheet size and orientation, then compute or set pin distance'}
-          </p>
-        </button>
+    <Card
+      title="Where will Mural draw?"
+      subtitle={
+        savedPlaces.length > 0
+          ? 'Pick a saved wall to jump right in, or set up a new surface.'
+          : 'Draw on the whole wall, or on a sheet of paper taped to it.'
+      }
+    >
+      {savedPlaces.length > 0 && onSelectSavedPlace && (
+        <div className="space-y-2.5">
+          <p className="text-sm font-medium text-ink">Saved walls</p>
+          <div className="space-y-2">
+            {savedPlaces.slice(0, 4).map((p) => {
+              const busy = applyingPlaceId === p.id
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  disabled={applyingPlaceId !== null}
+                  onClick={() => void handleQuickSelectPlace(p)}
+                  className="w-full min-h-14 rounded-control px-4 py-3 bg-well hover:bg-line border border-line hover:border-marker transition-colors flex items-center justify-between gap-3 text-left disabled:opacity-50"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-ink truncate">{p.name}</span>
+                    <span className="block text-xs text-muted truncate">
+                      {p.paper ? `Paper: ${formatPaperSummary(p.paper, unit)}` : 'Full wall'}
+                    </span>
+                  </span>
+                  <span className="text-sm font-medium text-ink tabular-nums whitespace-nowrap">
+                    {busy ? 'Setting…' : `${p.distance} mm`}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+          {placeError && <p className="text-xs text-caution" role="alert">{placeError}</p>}
+        </div>
+      )}
+
+      <div className={savedPlaces.length > 0 ? 'pt-3 border-t border-line space-y-2.5' : 'space-y-3'}>
+        {savedPlaces.length > 0 && <p className="text-sm font-medium text-ink">New setup</p>}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            disabled={applyingPlaceId !== null}
+            onClick={onChooseWall}
+            className="w-full rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-left disabled:opacity-50"
+          >
+            <p className="text-base font-semibold text-ink">Full wall</p>
+            <p className="text-xs sm:text-sm text-muted mt-1">Draw across Mural&apos;s full safe width</p>
+          </button>
+          <button
+            type="button"
+            disabled={applyingPlaceId !== null}
+            onClick={() => {
+              onDraftPaperChange?.(draftPaper)
+              setPhase('paper')
+            }}
+            className="w-full rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-left disabled:opacity-50"
+          >
+            <p className="text-base font-semibold text-ink">Paper</p>
+            <p className="text-xs sm:text-sm text-muted mt-1">
+              {paper
+                ? `Choose sheet size (last used ${formatPaperSummary(paper, unit)})`
+                : 'Choose sheet size, orientation, and nail spacing'}
+            </p>
+          </button>
+        </div>
       </div>
 
       <div className="pt-3 border-t border-line space-y-2">

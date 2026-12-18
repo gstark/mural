@@ -8,7 +8,7 @@ import { formatPenSpec } from '../penWidth'
 import { enabledKitPenSpecs, type PenKitConfig } from '../penKit'
 import type { PaperLayout } from '../paper'
 import { showAlert } from './AlertModal'
-import { Button } from './Button'
+import { OptimizerSummary } from './OptimizerSummary'
 
 interface CopperplateOptimizeProgressPayload {
   stage: string
@@ -375,90 +375,32 @@ export function CopperplateOptimize({
     onFound(merged, undefined, safeKitUpdates)
   }
 
+  const statusText =
+    progress !== null
+      ? `${progress.stage} (eval ${progress.evaluations + 1})` +
+        (progress.best
+          ? `: best ~${formatDuration(progress.best.seconds)}, density ${progress.best.densityScale}, flow ${progress.best.flowSmoothness}, error ${pct(progress.best.toneError)}.`
+          : '…')
+      : note ??
+        `Automatically tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} for ${penLabel} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`
+
   return (
-    <div className="space-y-3 border-t border-line pt-3">
-      <div className="flex items-center gap-2">
-        {progress === null ? (
-          <Button variant="secondary" onClick={() => void optimize()} disabled={disabled}>
-            {lockedIds && lockedIds.size > 0
-              ? `Auto-optimize (${lockedIds.size} locked)`
-              : 'Auto-optimize all settings'}
-          </Button>
-        ) : (
-          <Button variant="secondary" onClick={cancel}>
-            Cancel
-          </Button>
-        )}
-      </div>
-
-      <p className={`text-xs ${timeExceeded && progress === null ? 'text-warn' : 'text-muted'}`} role="status">
-        {progress !== null
-          ? `${progress.stage} (eval ${progress.evaluations + 1})` +
-            (progress.best
-              ? ` — best so far: ~${formatDuration(progress.best.seconds)}, density ${progress.best.densityScale}, flow ${progress.best.flowSmoothness}, error ${pct(progress.best.toneError)}.`
-              : '…')
-          : note ??
-            `Automatically tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} for ${penLabel} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`}
-        {timeExceeded && progress === null && timeLimitMin !== null && onEnableUnlimited && (
-          <>
-            {' '}
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={onEnableUnlimited}
-              className="underline font-medium text-marker hover:opacity-80"
-            >
-              Switch to Unlimited
-            </button>
-          </>
-        )}
-      </p>
-
-      {lastScore && progress === null && (
-        <div
-          className={`grid grid-cols-2 ${lastScore.colorError !== undefined ? 'sm:grid-cols-5' : 'sm:grid-cols-4'} gap-1.5 text-[11px] bg-well rounded-control p-2 border border-line`}
-        >
-          {lastScore.colorError !== undefined && (
-            <div>
-              <span className="text-muted">Color match:</span>{' '}
-              <span className="text-ink font-medium">{((1 - lastScore.colorError) * 100).toFixed(0)}%</span>
-            </div>
-          )}
-          <div>
-            <span className="text-muted">Tone match:</span>{' '}
-            <span className="text-ink font-medium">{((1 - lastScore.toneFar) * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <span className="text-muted">Structure:</span>{' '}
-            <span className="text-ink font-medium">{((1 - lastScore.ssim) * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <span className="text-muted">Highlights:</span>{' '}
-            <span className="text-ink font-medium">{((1 - lastScore.highlight) * 100).toFixed(0)}%</span>
-          </div>
-          <div>
-            <span className="text-muted">Peak passes:</span>{' '}
-            <span className="text-ink font-medium">{lastScore.maxDose.toFixed(1)}×</span>
-          </div>
-        </div>
-      )}
-
-      {alternatives.length > 1 && progress === null && (
-        <div className="flex flex-wrap items-center gap-1.5 text-xs">
-          <span className="text-muted">Presets:</span>
-          {alternatives.map((alt) => (
-            <button
-              key={alt.label}
-              type="button"
-              disabled={disabled}
-              onClick={() => applyAlternative(alt)}
-              className="px-2 py-1 rounded-full border border-line bg-well text-ink hover:border-marker capitalize"
-            >
-              {alt.label} ({formatDuration(alt.seconds)}, {pct(alt.score.total)})
-            </button>
-          ))}
-        </div>
-      )}
-    </div>
+    <OptimizerSummary
+      running={progress !== null}
+      disabled={disabled}
+      lockedCount={lockedIds?.size ?? 0}
+      statusText={statusText}
+      warnStatus={timeExceeded}
+      onRun={() => void optimize()}
+      onCancel={cancel}
+      onEnableUnlimited={timeLimitMin !== null ? onEnableUnlimited : undefined}
+      score={lastScore}
+      presets={alternatives.map((alt) => ({
+        label: alt.label,
+        seconds: alt.seconds,
+        totalError: alt.score.total,
+      }))}
+      onSelectPreset={(i) => applyAlternative(alternatives[i])}
+    />
   )
 }

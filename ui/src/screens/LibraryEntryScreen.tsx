@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
 import { LibraryThumbnail } from '../components/LibraryThumbnail'
-import { showErrorAlert } from '../components/AlertModal'
+import { showAlert, showConfirm, showPrompt } from '../components/AlertModal'
 import { deleteLibraryEntry, libraryFileUrl, renameLibraryEntry, type LibraryMeta } from '../library'
 import { formatPenSpec } from '../penWidth'
 import { RENDERERS } from '../renderers/index'
@@ -33,14 +33,15 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
     try {
       await action()
     } catch (e) {
-      void showErrorAlert(e instanceof Error ? e.message : String(e))
+      await showAlert(e instanceof Error ? e.message : String(e))
     } finally {
       setBusy(false)
     }
   }
 
   async function handleRename() {
-    const name = window.prompt('Name of this drawing', meta.name)?.trim()
+    const raw = await showPrompt('Name of this drawing', meta.name, { confirmLabel: 'Rename' })
+    const name = raw?.trim()
     if (!name || name === meta.name) return
     await run(async () => {
       await renameLibraryEntry(meta, name)
@@ -49,7 +50,7 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
   }
 
   async function handleDelete() {
-    if (!window.confirm(`Delete "${meta.name}" from the library?`)) return
+    if (!(await showConfirm(`Delete "${meta.name}" from the library?`, { confirmLabel: 'Delete', danger: true }))) return
     await run(async () => {
       await deleteLibraryEntry(meta)
       onChanged(null)
@@ -96,7 +97,7 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
 
           <div className="space-y-3">
             <Button onClick={() => run(() => onDraw(meta))} disabled={busy}>
-              {busy ? 'Working…' : 'Draw it with existing saved settings'}
+              {busy ? 'Working…' : 'Draw with saved settings'}
             </Button>
             <Button variant="secondary" onClick={() => run(() => onEdit(meta))} disabled={busy}>
               Edit settings
