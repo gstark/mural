@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
 import { isMockMode } from '../api'
-import type { LibrarySaveRequest } from '../library'
+import type { LibraryMeta, LibrarySaveRequest } from '../library'
 import type { BackendState, RenderLayer, RenderProgress, RenderResult } from '../types'
 import type { SvgState } from '../svgControl'
 import { getRenderedHeight } from '../svgControl'
@@ -42,8 +42,8 @@ import {
 import {
   QUICK_INK_SWATCHES,
   clonePenKitConfig,
-  loadSavedPenKit,
   normalizePenKitConfig,
+  previewPenKit,
   savePenKit,
   type PenKitConfig,
 } from '../penKit'
@@ -51,10 +51,10 @@ import {
 const PREVIEW_STEP: RenderProgress = { label: 'Rendering physical preview', step: 0, steps: 0, fraction: null }
 
 const hatchStyle: React.CSSProperties = {
-  backgroundColor: '#111',
+  backgroundColor: 'rgb(var(--well))',
   backgroundImage: [
-    'repeating-linear-gradient(45deg, rgba(255,255,255,0.05) 0, rgba(255,255,255,0.05) 1px, transparent 0, transparent 50%)',
-    'repeating-linear-gradient(-45deg, rgba(255,255,255,0.05) 0, rgba(255,255,255,0.05) 1px, transparent 0, transparent 50%)',
+    'repeating-linear-gradient(45deg, rgb(var(--line) / 0.55) 0 1px, transparent 1px, transparent 50%)',
+    'repeating-linear-gradient(-45deg, rgb(var(--line) / 0.55) 0 1px, transparent 1px, transparent 50%)',
   ].join(', '),
   backgroundSize: '8px 8px',
 }
@@ -87,6 +87,7 @@ interface Props {
   onAccept: (commands: string, library: LibrarySaveRequest) => void
   /** Name of the library entry being edited, or null for a new drawing */
   editingName: string | null
+  libraryEntry: LibraryMeta | null
   /** Renders with the current settings and accepts at once, without the editor */
   autoAccept?: boolean
   /** Active paper layout when in Paper mode (null in Full wall mode). */
@@ -227,7 +228,7 @@ interface PreviewSnapshot {
 
 const MAX_UNDO_HISTORY = 50
 
-export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, autoAccept = false, paperLayout = null }: Props) {
+export function DrawingPreviewScreen({ state, svgState, imageState, renderer, onAccept, onBack, editingName, libraryEntry, autoAccept = false, paperLayout = null }: Props) {
   const [saveToLibrary, setSaveToLibrary] = useState(!autoAccept)
   const [params, setParams] = useState<Record<string, RendererParamValue>>(() => {
     const defaults = defaultParams(renderer)
@@ -260,26 +261,36 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [busySince, setBusySince] = useState(Date.now)
   const [showContext, setShowContext] = useState(false)
   const [penSpec, setPenSpec] = useState<PenSpec>(loadSavedPenSpec)
-  const [penKit, setPenKit] = useState<PenKitConfig>(loadSavedPenKit)
+  const [penKit, setPreviewKit] = useState(() => previewPenKit(libraryEntry))
   const [undoStack, setUndoStack] = useState<PreviewSnapshot[]>([])
   const [redoStack, setRedoStack] = useState<PreviewSnapshot[]>([])
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
+  const isCopperplate = renderer.id === 'copperplateFlow'
+  const timeLimitKey = isCopperplate ? 'muralCopperplateTimeLimitMin' : 'muralTimeLimitMin'
+  const unlimitedKey = isCopperplate ? 'muralCopperplateTimeLimitUnlimited' : 'muralTimeLimitUnlimited'
+  const timeLimitMax = isCopperplate ? 720 : 240
+  const timeLimitMinBound = isCopperplate ? 30 : 10
+  const timeLimitStep = isCopperplate ? 30 : 10
   const [timeLimitMin, setTimeLimitMin] = useState<number>(() => {
-    const raw = localStorage.getItem('muralTimeLimitMin')
-    const parsed = raw ? parseInt(raw, 10) : 60
-    return Number.isFinite(parsed) && parsed >= 10 && parsed <= 240 ? parsed : 60
+    const raw = localStorage.getItem(timeLimitKey)
+    const parsed = raw ? parseInt(raw, 10) : (isCopperplate ? 240 : 60)
+    return Number.isFinite(parsed) && parsed >= timeLimitMinBound && parsed <= timeLimitMax
+      ? parsed
+      : (isCopperplate ? 240 : 60)
   })
-  const [unlimitedTime, setUnlimitedTime] = useState<boolean>(
-    () => localStorage.getItem('muralTimeLimitUnlimited') === 'true',
-  )
+  const [unlimitedTime, setUnlimitedTime] = useState<boolean>(() => {
+    const raw = localStorage.getItem(unlimitedKey)
+    if (raw === null) return isCopperplate
+    return raw === 'true'
+  })
   useEffect(() => {
-    localStorage.setItem('muralTimeLimitMin', String(timeLimitMin))
-  }, [timeLimitMin])
+    localStorage.setItem(timeLimitKey, String(timeLimitMin))
+  }, [timeLimitKey, timeLimitMin])
   useEffect(() => {
-    localStorage.setItem('muralTimeLimitUnlimited', String(unlimitedTime))
-  }, [unlimitedTime])
+    localStorage.setItem(unlimitedKey, String(unlimitedTime))
+  }, [unlimitedKey, unlimitedTime])
   const supportsOptimize = renderer.id === 'rasterZigZag' || renderer.id === 'copperplateFlow'
   const [lockedIds, setLockedIds] = useState<Set<string>>(() => {
     if (!supportsOptimize) return new Set()
@@ -393,9 +404,11 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     savePenSpec(penSpec)
   }, [penSpec])
 
-  useEffect(() => {
-    savePenKit(penKit)
-  }, [penKit])
+  // Opening a library drawing must not replace the user's kit.
+  function setPenKit(next: PenKitConfig) {
+    setPreviewKit(next)
+    savePenKit(next)
+  }
 
   // Translate local paper commands into wall coordinates so drawing time and path simulation
   // measure the true belt loads at the paper's vertical drop. For multi-pass drawings, stitch
@@ -903,7 +916,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     disabled={optimizing}
                     onClick={() => handleSurfaceChange(surf.value)}
                     className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
-                      active ? 'bg-marker text-white' : 'text-muted hover:text-ink'
+                      active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {surf.label}
@@ -932,7 +945,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       }
                     }}
                     className={`py-1.5 rounded-[6px] font-medium transition-colors ${
-                      active ? 'bg-marker text-white shadow-sm' : 'text-muted hover:text-ink'
+                      active ? 'bg-marker text-marker-ink shadow-sm' : 'text-muted hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -962,7 +975,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       onClick={() => handlePenStyleChange(opt.value)}
                       className={`px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
                         active
-                          ? 'bg-marker border-marker text-white'
+                          ? 'bg-marker border-marker text-marker-ink'
                           : 'bg-well border-line text-ink hover:border-marker'
                       }`}
                     >
@@ -1004,7 +1017,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     onClick={() => handlePenWidthChange(preset)}
                     className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
                       active
-                        ? 'bg-marker border-marker text-white'
+                        ? 'bg-marker border-marker text-marker-ink'
                         : 'bg-well border-line text-ink hover:border-marker'
                     }`}
                   >
@@ -1114,6 +1127,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           disabled={busy}
           onRunning={setOptimizing}
           onFound={handleOptimized}
+          onEnableUnlimited={() => setUnlimitedTime(true)}
         />
       )}
 
@@ -1169,20 +1183,24 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     <span>Unlimited</span>
                   </label>
                   <span className="text-sm font-semibold text-ink min-w-[4.5rem] text-right">
-                    {unlimitedTime ? 'Unlimited' : `${timeLimitMin} min`}
+                    {unlimitedTime
+                      ? 'Unlimited'
+                      : timeLimitMin >= 60 && isCopperplate
+                        ? `${Math.floor(timeLimitMin / 60)}h${timeLimitMin % 60 ? ` ${timeLimitMin % 60}m` : ''}`
+                        : `${timeLimitMin} min`}
                   </span>
                 </div>
               </div>
               <input
                 id="optimizerTimeLimit"
                 type="range"
-                min={10}
-                max={240}
-                step={10}
+                min={timeLimitMinBound}
+                max={timeLimitMax}
+                step={timeLimitStep}
                 value={timeLimitMin}
                 disabled={unlimitedTime}
                 onChange={(e) => setTimeLimitMin(Number(e.target.value))}
-                className={`w-full h-2 sm:h-3 2xl:h-4 rounded-full accent-marker ${
+                className={`w-full h-2 sm:h-2.5 rounded-full accent-marker ${
                   unlimitedTime ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
                 }`}
               />
@@ -1195,7 +1213,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               : undefined
             if (param.type === 'row') {
               return (
-                <div key={idx} className="grid gap-4" style={{ gridTemplateColumns: `repeat(${param.items.length}, minmax(0, 1fr))` }}>
+                <div key={idx} className={`grid grid-cols-1 gap-4 ${param.items.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
                   {param.items.map((item) => (
                     <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
                       {renderLeaf(item, params, handleParamChange, lockOptions)}

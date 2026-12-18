@@ -400,27 +400,38 @@ export function optimizeCopperplateFlow(
         return best;
     };
 
-    const rankCandidate = (ev: CandidateEval): number => {
-        const timePenalty =
-            hasTimeLimit && ev.seconds > effectiveTimeLimitSec
-                ? 0.45 * ((ev.seconds - effectiveTimeLimitSec) / Math.max(1, effectiveTimeLimitSec))
-                : 0;
+    const rankQuality = (ev: CandidateEval): number => {
         const bytePenalty =
             ev.commandBytes > effectiveMaxBytes
                 ? 0.5 * ((ev.commandBytes - effectiveMaxBytes) / Math.max(1, effectiveMaxBytes))
                 : 0;
-        return ev.score.total + timePenalty + bytePenalty;
+        return ev.score.total + bytePenalty;
+    };
+
+    // Time penalty is ONLY applied when choosing line packing density (densityScale).
+    // Tone, contrast, gamma, whitePoint, detail, color saturation, and flow parameters
+    // are always ranked by pure perceptual quality so the optimizer never bleaches an
+    // image white to shave drawing time.
+    const rankDensity = (ev: CandidateEval): number => {
+        const sec = estSeconds(ev);
+        const timePenalty =
+            hasTimeLimit && sec > effectiveTimeLimitSec
+                ? 0.45 * ((sec - effectiveTimeLimitSec) / Math.max(1, effectiveTimeLimitSec))
+                : 0;
+        return rankQuality(ev) + timePenalty;
     };
 
     const report = (stage: string) => {
         if (!onProgress) return;
-        const b = bestFeasible() ?? (allEvals.length > 0 ? [...allEvals].sort((a, b2) => rankCandidate(a) - rankCandidate(b2))[0] : null);
+        const b =
+            bestFeasible() ??
+            (allEvals.length > 0 ? [...allEvals].sort((a, b2) => rankQuality(a) - rankQuality(b2))[0] : null);
         onProgress({
             stage,
             evaluations: allEvals.length,
             best: b
                 ? {
-                    seconds: b.seconds,
+                    seconds: estSeconds(b),
                     toneError: b.score.total,
                     colorError: b.score.colorError,
                     densityScale: b.params.densityScale,
@@ -625,9 +636,11 @@ export function optimizeCopperplateFlow(
     };
 
     // -----------------------------------------------------------------------
-    // Stage 0: Anchor evaluations (starting settings + auto-levels + full-range).
+    // Stage 0: Anchor evaluations (starting settings + neutral baseline + auto-levels).
     // When a time limit is active, run 1 full exact calibration render on the start
     // anchor so surrogate time estimates stay accurate throughout Stage 1-3.
+    // Anchors are compared by pure perceptual quality (rankQuality) so previously
+    // bleached/extreme slider values are always escaped.
     // -----------------------------------------------------------------------
     report('Analyzing image');
     const startEv = evaluateCandidate(
@@ -636,6 +649,17 @@ export function optimizeCopperplateFlow(
         hasTimeLimit,
     );
 
+    const neutralAnchor = applyLocks({
+        ...startParams,
+        brightness: 0,
+        contrast: 0,
+        blackPoint: 5,
+        whitePoint: 90,
+        gamma: 0.9,
+        detailBoost: 0.22,
+        densityScale: startParams.densityScale,
+        ...(isMultiPen ? { colorSaturation: 1.05 } : {}),
+    });
     const autoLevelsAnchor = applyLocks({
         ...startParams,
         brightness: 0,
@@ -644,11 +668,13 @@ export function optimizeCopperplateFlow(
         whitePoint: roundStep(source.suggestedWhitePoint, 5, 10, 100),
         gamma: 1.0,
         detailBoost: 0.30,
-        densityScale: isMultiPen ? 1.15 : 1.2,
+        densityScale: startParams.densityScale,
+        ...(isMultiPen ? { colorSaturation: 1.05 } : {}),
     });
     const anchors = isMultiPen
-        ? [autoLevelsAnchor]
+        ? [neutralAnchor, autoLevelsAnchor]
         : [
+            neutralAnchor,
             autoLevelsAnchor,
             applyLocks({
                 ...startParams,
@@ -658,20 +684,21 @@ export function optimizeCopperplateFlow(
                 whitePoint: 100,
                 gamma: 1.1,
                 detailBoost: 0.36,
-                densityScale: 1.25,
+                densityScale: startParams.densityScale,
             }),
         ];
 
     let currentBest = startEv;
     for (const anchor of anchors) {
         const ev = evaluateCandidate(anchor, 'Testing tone baselines', false);
-        if (rankCandidate(ev) < rankCandidate(currentBest)) currentBest = ev;
+        if (rankQuality(ev) < rankQuality(currentBest)) currentBest = ev;
     }
 
     const refineCoordinate = <K extends keyof OptimizedCopperplateParams>(
         key: K,
         values: OptimizedCopperplateParams[K][],
         stageLabel: string,
+        rankFn: (ev: CandidateEval) => number = rankQuality,
     ) => {
         if (lockedParams[key] !== undefined) return;
         const base = currentBest.params;
@@ -679,19 +706,32 @@ export function optimizeCopperplateFlow(
         for (const v of values) {
             if (base[key] === v) continue;
             const ev = evaluateCandidate({ ...base, [key]: v }, stageLabel, false);
-            if (rankCandidate(ev) < rankCandidate(best)) best = ev;
+            if (rankFn(ev) < rankFn(best)) best = ev;
         }
         currentBest = best;
     };
 
     // -----------------------------------------------------------------------
-    // Stage 1: Density, Tone Curve, Detail, Color Saturation (cached structure!)
+    // Stage 1A: Pick budget-feasible line density FIRST (only stage that trades
+    // time against detail). If a tight time limit cannot be met even at 0.65,
+    // test 0.60 so subsequent tone/color/flow tuning optimizes faithfully at 0.60.
     // -----------------------------------------------------------------------
-    refineCoordinate(
-        'densityScale',
-        isMultiPen ? [0.90, 1.15, 1.40] : [0.85, 1.05, 1.20, 1.35, 1.50],
-        'Tuning line density',
-    );
+    const densityGrid = isMultiPen
+        ? (hasTimeLimit ? [0.65, 0.90, 1.15, 1.40] : [0.90, 1.15, 1.40])
+        : (hasTimeLimit ? [0.65, 0.85, 1.05, 1.25, 1.45] : [0.85, 1.05, 1.20, 1.35, 1.50]);
+    refineCoordinate('densityScale', densityGrid, 'Tuning line density', rankDensity);
+    if (
+        hasTimeLimit &&
+        lockedParams.densityScale === undefined &&
+        estSeconds(currentBest) > effectiveTimeLimitSec &&
+        currentBest.params.densityScale > 0.6
+    ) {
+        refineCoordinate('densityScale', [0.6], 'Checking minimum density', rankDensity);
+    }
+
+    // -----------------------------------------------------------------------
+    // Stage 1B: Tone Curve, Detail, Color Saturation (pure perceptual quality!)
+    // -----------------------------------------------------------------------
     refineCoordinate(
         'gamma',
         isMultiPen ? [0.80, 1.00, 1.25] : [0.7, 0.9, 1.1, 1.3, 1.6],
@@ -729,7 +769,7 @@ export function optimizeCopperplateFlow(
             'Checking highlight glints',
             false,
         );
-        if (rankCandidate(ev) < rankCandidate(currentBest)) currentBest = ev;
+        if (rankQuality(ev) < rankQuality(currentBest)) currentBest = ev;
     }
 
     // -----------------------------------------------------------------------
@@ -756,7 +796,7 @@ export function optimizeCopperplateFlow(
         if (lockedParams.densityScale === undefined) {
             const d = currentBest.params.densityScale;
             const localD = [roundStep(d - 0.1, 0.05, 0.6, 1.5), roundStep(d + 0.1, 0.05, 0.6, 1.5)];
-            refineCoordinate('densityScale', localD, 'Polishing density');
+            refineCoordinate('densityScale', localD, 'Polishing density', rankDensity);
         }
         if (lockedParams.gamma === undefined) {
             const g = currentBest.params.gamma;
@@ -798,6 +838,7 @@ export function optimizeCopperplateFlow(
             .sort((a, b) => a.score.total - b.score.total)[0] ?? null;
 
     // Smooth density backoff if verified finalist exceeds time or ESP32 byte budget.
+    // Only densityScale steps down — faithful tone, color, and flow settings stay intact.
     const bestOverallVerified = verified.slice().sort((a, b) => a.score.total - b.score.total)[0];
     const needsBackoff =
         !winner ||
@@ -837,29 +878,39 @@ export function optimizeCopperplateFlow(
         }
     }
 
+    let lightestVerified: CandidateEval | null = null;
     if (!winner && lockedParams.densityScale === undefined) {
-        const lightest = evaluateCandidate(
+        lightestVerified = evaluateCandidate(
             { ...currentBest.params, densityScale: 0.6 },
             'Checking fastest fallback',
             true,
         );
-        verified.push(lightest);
-        if (fitsBudget(lightest)) winner = lightest;
+        verified.push(lightestVerified);
+        if (fitsBudget(lightestVerified)) winner = lightestVerified;
     }
 
     if (!winner) {
-        const byteOk = verified.filter((ev) => ev.commandBytes <= effectiveMaxBytes);
-        const pool = byteOk.length > 0 ? byteOk : verified;
-        winner = pool.reduce((a, b) => (b.seconds < a.seconds ? b : a));
+        // Time limit is physically unattainable even at minimum density (0.6).
+        // Prefer the faithful high-quality render at minimum density (within byte limit)
+        // rather than picking a bleached low-ink candidate.
+        if (lightestVerified && lightestVerified.commandBytes <= effectiveMaxBytes) {
+            winner = lightestVerified;
+        } else {
+            const byteOk = verified.filter((ev) => ev.commandBytes <= effectiveMaxBytes);
+            const pool = byteOk.length > 0 ? byteOk : verified;
+            const minDensity = pool.reduce((m, ev) => Math.min(m, ev.params.densityScale), Infinity);
+            const atMinDensity = pool.filter((ev) => ev.params.densityScale <= minDensity + 0.05);
+            winner = atMinDensity.reduce((a, b) => (b.score.total < a.score.total ? b : a));
+        }
     }
 
     if (!winner.exactVerified || (!winner.generatedMono && !winner.generatedMulti)) {
         winner = evaluateCandidate(winner.params, 'Finalizing render', true);
     }
 
-    const limitedByBudget = allEvals.some(
-        (ev) => !fitsBudget(ev) && ev.score.total < winner!.score.total - 0.005,
-    );
+    const limitedByBudget =
+        !fitsBudget(winner) ||
+        allEvals.some((ev) => !fitsBudget(ev) && ev.score.total < winner!.score.total - 0.005);
 
     // Build up to 3 strictly verified, strictly in-budget Pareto alternatives (fast / balanced / quality).
     const verifiedFeasible = verified.filter((ev) => ev.exactVerified && fitsBudget(ev));

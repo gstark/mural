@@ -197,6 +197,54 @@ describe('Copperplate Flow optimizer', () => {
     expect(res.seconds).toBeGreaterThan(0)
   })
 
+  it('does not bleach tone controls when an unattainable time limit clamps density to minimum', () => {
+    const img = makePortraitLikeGray(84)
+    const widthMm = 110
+    const heightMm = 110
+    const bounds = { left: 0, top: 0, right: widthMm, bottom: heightMm }
+    const source = createLinearSourceField(img, widthMm, heightMm)
+
+    const resTight = optimizeCopperplateFlow(
+      {
+        imageData: img,
+        widthMm,
+        heightMm,
+        homeX: 55,
+        homeY: 0,
+        bounds,
+        penSpec,
+        penWidthMm: 1.5,
+        machine,
+        timeLimitSec: 5,
+        maxBytes: 2500 * 1024,
+        initialParams: { whitePoint: 70, gamma: 1.8, densityScale: 0.6 },
+      },
+      source,
+    )
+
+    const resPureQualityAtMin = optimizeCopperplateFlow(
+      {
+        imageData: img,
+        widthMm,
+        heightMm,
+        homeX: 55,
+        homeY: 0,
+        bounds,
+        penSpec,
+        penWidthMm: 1.5,
+        machine,
+        timeLimitSec: null,
+        maxBytes: 2500 * 1024,
+        lockedParams: { densityScale: 0.6 },
+      },
+      source,
+    )
+
+    expect(resTight.bestParams.densityScale).toBe(0.6)
+    expect(resTight.withinTimeLimit).toBe(false)
+    expect(resTight.score.total).toBeLessThanOrEqual(resPureQualityAtMin.score.total + 0.01)
+  })
+
   it('optimizes multi-pen color Copperplate Flow and respects locked colorSaturation', () => {
     const img = makeColorScene(84)
     const widthMm = 110

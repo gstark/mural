@@ -111,6 +111,7 @@ export function CopperplateOptimize({
   disabled,
   onRunning,
   onFound,
+  onEnableUnlimited,
 }: {
   imageState: RasterImageState
   params: Record<string, RendererParamValue>
@@ -135,9 +136,12 @@ export function CopperplateOptimize({
     result?: RenderResult,
     penKitUpdates?: Partial<PenKitConfig>,
   ) => void
+  /** Optional callback to switch the optimizer time limit to Unlimited. */
+  onEnableUnlimited?: () => void
 }) {
   const [progress, setProgress] = useState<CopperplateOptimizeProgressPayload | null>(null)
   const [note, setNote] = useState<string | null>(null)
+  const [timeExceeded, setTimeExceeded] = useState(false)
   const [lastScore, setLastScore] = useState<PrintScoreBreakdown | null>(null)
   const [alternatives, setAlternatives] = useState<CopperplateOptimizeAlternative[]>([])
   const workerRef = useRef<Worker | null>(null)
@@ -168,6 +172,7 @@ export function CopperplateOptimize({
     setLastScore(null)
     setAlternatives([])
     setNote(null)
+    setTimeExceeded(false)
   }, [configKey, imageState])
 
   // Abort any in-flight decode or worker session if the screen unmounts.
@@ -200,6 +205,7 @@ export function CopperplateOptimize({
 
     setProgress({ stage: 'Preparing image', evaluations: 0, best: null })
     setNote(null)
+    setTimeExceeded(false)
     setAlternatives([])
     onRunning(true)
 
@@ -321,6 +327,7 @@ export function CopperplateOptimize({
 
       setLastScore(payload.score)
       setAlternatives(payload.alternatives.length > 1 ? payload.alternatives : [])
+      setTimeExceeded(!payload.withinTimeLimit)
       setNote(
         payload.withinTimeLimit && payload.withinByteLimit
           ? `Optimized for ${penLabel} (${payload.evaluations} tries): density ${p.densityScale}, flow ${p.flowSmoothness}, sweep ${p.backgroundAngleDeg}°, γ ${p.gamma}${satPart}, ~${formatDuration(payload.seconds)}, ${kb} KB${payload.isMultiPen ? '/pass' : ''}, structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.` +
@@ -329,7 +336,7 @@ export function CopperplateOptimize({
                   ? ' Device storage limit prevented denser engraving.'
                   : ' Longer time limit would allow denser engraving.'
                 : '')
-          : `Closest fit for ${penLabel}: ~${formatDuration(payload.seconds)}, ${kb} KB (estimated minimum for this setup is ~${formatDuration(payload.estimatedMinPossibleSec)}).`,
+          : `Best quality at minimum density (${p.densityScale}) for ${penLabel}: ~${formatDuration(payload.seconds)} exceeds your ${timeLimitMin !== null ? formatDuration(timeLimitMin * 60) : 'time'} limit — enable Unlimited time or raise the limit for fuller detail. Structure ${ssimPct}%${colorPart}, error ${pct(payload.score.total)}.`,
       )
 
       const { rendererParams, penKitUpdates } = splitCopperplateParams(payload.bestParams, payload.isMultiPen)
@@ -384,14 +391,27 @@ export function CopperplateOptimize({
         )}
       </div>
 
-      <p className="text-xs text-muted" role="status">
+      <p className={`text-xs ${timeExceeded && progress === null ? 'text-warn' : 'text-muted'}`} role="status">
         {progress !== null
           ? `${progress.stage} (eval ${progress.evaluations + 1})` +
             (progress.best
               ? ` — best so far: ~${formatDuration(progress.best.seconds)}, density ${progress.best.densityScale}, flow ${progress.best.flowSmoothness}, error ${pct(progress.best.toneError)}.`
               : '…')
           : note ??
-            `Automatically tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} for ${penLabel} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${timeLimitMin} min and device storage`}.`}
+            `Automatically tunes line density, tone curve, edge detail, flow smoothness, sweep angle${isMultiPen ? ', and color saturation' : ''} for ${penLabel} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`}
+        {timeExceeded && progress === null && timeLimitMin !== null && onEnableUnlimited && (
+          <>
+            {' '}
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={onEnableUnlimited}
+              className="underline font-medium text-marker hover:opacity-80"
+            >
+              Switch to Unlimited
+            </button>
+          </>
+        )}
       </p>
 
       {lastScore && progress === null && (
