@@ -504,7 +504,7 @@ export function VirtualBotViewport({
 
 export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
   const snap = useSyncExternalStore(virtualBot.subscribe, virtualBot.getSnapshot)
-  const [open, setOpen] = useState(true)
+  const [open, setOpen] = useState(() => (typeof window !== 'undefined' ? window.innerWidth >= 1024 : false))
   const [expanded, setExpanded] = useState(false)
 
   const statusColor =
@@ -519,15 +519,15 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
 
   if (!open) {
     return (
-      <div className="fixed bottom-3 left-3 z-40">
+      <div className="fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-30">
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-mono border bg-plaster border-line text-ink shadow-md hover:border-marker transition-colors"
+          className="inline-flex min-h-9 items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium border bg-plaster border-line text-ink shadow-md hover:border-marker transition-colors"
         >
           <span className={`w-2 h-2 rounded-full ${statusColor}`} />
           <span>Virtual Bot</span>
-          <span className="text-muted">· {activityText}</span>
+          <span className="text-muted tabular-nums">{activityText}</span>
         </button>
       </div>
     )
@@ -536,8 +536,8 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
   return (
     <aside
       aria-label="Virtual Mural bot simulator"
-      className={`fixed bottom-3 left-3 z-30 flex flex-col rounded-panel border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
-        expanded ? 'w-[min(46rem,calc(100vw-1.5rem))]' : 'w-[min(23rem,calc(100vw-1.5rem))]'
+      className={`fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 z-30 flex flex-col rounded-panel border border-line bg-plaster/95 backdrop-blur shadow-xl overflow-hidden transition-[width] duration-150 ${
+        expanded ? 'w-[min(740px,calc(100vw-1.5rem))]' : 'w-[min(380px,calc(100vw-1.5rem))]'
       }`}
     >
       {/* Header */}
@@ -545,13 +545,13 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
         <div className="flex items-center gap-2 min-w-0">
           <span className={`w-2 h-2 rounded-full shrink-0 ${statusColor}`} />
           <span className="font-semibold text-ink whitespace-nowrap">Virtual Bot</span>
-          <span className="text-muted truncate tabular-nums">· {activityText}</span>
+          <span className="text-muted truncate tabular-nums">{activityText}</span>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
             onClick={() => setExpanded((e) => !e)}
-            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-ink hover:border-marker"
+            className="min-h-8 px-2.5 py-1 rounded-control border border-line bg-plaster text-xs text-ink hover:border-marker"
             title={expanded ? 'Compact view' : 'Larger view'}
           >
             {expanded ? 'Compact' : 'Expand'}
@@ -559,7 +559,7 @@ export function VirtualBotPanel({ paperLayout, wallColor = null }: Props) {
           <button
             type="button"
             onClick={() => setOpen(false)}
-            className="px-2 py-0.5 rounded border border-line bg-plaster text-[11px] text-muted hover:text-ink"
+            className="min-h-8 px-2.5 py-1 rounded-control border border-line bg-plaster text-xs text-muted hover:text-ink"
             title="Minimize virtual bot"
           >
             Hide

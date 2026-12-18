@@ -214,16 +214,16 @@ export function PenKitPanel({
                   title={pen.color}
                 />
                 <span className="font-medium text-ink truncate min-w-0 flex-1">{pen.name}</span>
-                <span className="text-[11px] text-muted tabular-nums whitespace-nowrap">{tipLabel}</span>
+                <span className="text-xs text-muted tabular-nums whitespace-nowrap">{tipLabel}</span>
                 {pen.inkType === 'opaque' && (
-                  <span className="text-[10px] px-1 py-0.5 rounded bg-plaster border border-line text-muted">
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-plaster border border-line text-muted">
                     Opaque
                   </span>
                 )}
                 <button
                   type="button"
                   onClick={() => setDraft(isEditing ? null : draftFromPen(pen))}
-                  className="text-[11px] text-muted hover:text-ink px-1"
+                  className="min-h-9 px-2 text-xs font-medium text-muted hover:text-ink"
                   aria-label={`Edit ${pen.name}`}
                 >
                   {isEditing ? 'Close' : 'Edit'}
@@ -232,7 +232,7 @@ export function PenKitPanel({
                   type="button"
                   disabled={config.pens.length <= 1}
                   onClick={() => deletePen(pen.id)}
-                  className="text-[11px] text-muted hover:text-caution disabled:opacity-30 px-0.5"
+                  className="min-h-9 min-w-9 flex items-center justify-center text-sm text-muted hover:text-caution disabled:opacity-30"
                   aria-label={`Remove ${pen.name}`}
                 >
                   ×

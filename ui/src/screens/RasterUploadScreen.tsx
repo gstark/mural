@@ -197,15 +197,15 @@ export function RasterUploadScreen({
   return (
     <Card title="Select Raster Image" subtitle="Use high-contrast images for best results">
       {previewDataUrl && imageState ? (
-        <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.35fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
-          <div className="min-w-0 space-y-2 lg:sticky lg:top-6">
+        <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
+          <div className="min-w-0 space-y-2 lg:sticky lg:top-16">
             {paperLayout ? (
               <PaperPreviewFrame layout={paperLayout} previewUrl={previewDataUrl} alt="Image preview on paper" unit={unit} />
             ) : (
               <img
                 src={previewDataUrl}
                 alt="Image preview"
-                className="w-full rounded-[min(1vw,12px)] border border-line object-contain max-h-64 sm:max-h-80 lg:max-h-[min(58dvh,560px)]"
+                className="w-full rounded-control border border-line object-contain max-h-[min(36dvh,300px)] sm:max-h-[min(46dvh,420px)] lg:max-h-[min(70dvh,800px)]"
               />
             )}
             <p className="text-center text-xs text-muted tabular-nums">

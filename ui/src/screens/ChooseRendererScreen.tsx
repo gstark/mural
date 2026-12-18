@@ -11,23 +11,25 @@ interface Props {
 export function ChooseRendererScreen({ renderers, onChoose, onBack }: Props) {
   return (
     <Card title="Choose Render Type">
-      <div className="space-y-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
         {renderers.map((r) => (
           <button
             key={r.id}
             onClick={() => onChoose(r)}
-            className="w-full rounded-control px-5 py-6 bg-well hover:bg-line border border-line hover:border-marker transition-all text-center"
+            className="w-full h-full rounded-control px-5 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-left flex flex-col justify-start"
           >
             <p className="text-base font-semibold text-ink">{r.label}</p>
             {r.description && (
-              <p className="text-sm text-muted mt-1">{r.description}</p>
+              <p className="text-sm text-muted mt-1 leading-relaxed">{r.description}</p>
             )}
           </button>
         ))}
       </div>
-      <Button variant="secondary" onClick={onBack}>
-        Back
-      </Button>
+      <div>
+        <Button variant="secondary" fullWidth={false} onClick={onBack} className="w-full sm:w-auto sm:min-w-[10rem]">
+          Back
+        </Button>
+      </div>
     </Card>
   )
 }

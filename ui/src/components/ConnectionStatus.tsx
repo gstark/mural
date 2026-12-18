@@ -5,20 +5,20 @@ import { Button } from './Button'
 const BADGE: Record<ConnectionStatus, { dot: string; label: string }> = {
   connecting: { dot: 'bg-warn animate-pulse', label: 'Connecting…' },
   online: { dot: 'bg-ok', label: 'Connected' },
-  offline: { dot: 'bg-caution', label: 'No connection' },
-  demo: { dot: 'bg-nail', label: 'Local mode (no bot)' },
+  offline: { dot: 'bg-caution', label: 'Offline' },
+  demo: { dot: 'bg-nail', label: 'Local mode' },
 }
 
-/** A small mark in the corner of every screen: is the board reachable now? */
+/** Inline status indicator shown in the top utility bar. */
 export function ConnectionBadge({ status }: { status: ConnectionStatus }) {
   const { dot, label } = BADGE[status]
   return (
     <div
       role="status"
-      className="fixed bottom-3 left-3 z-40 flex items-center gap-2 rounded-full border border-line bg-well px-3 py-1.5 text-xs font-medium text-ink"
+      className="inline-flex items-center gap-1.5 rounded-full border border-line bg-plaster px-2.5 py-1 text-xs font-medium text-ink whitespace-nowrap"
     >
-      <span className={`h-2 w-2 rounded-full ${dot}`} />
-      {label}
+      <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+      <span>{label}</span>
     </div>
   )
 }

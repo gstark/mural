@@ -58,63 +58,70 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
 
   return (
     <Card title={meta.name}>
-      <div className="bg-white rounded-control border border-line overflow-hidden">
-        <LibraryThumbnail
-          src={libraryFileUrl(meta, 'thumb.png')}
-          alt={`Preview of ${meta.name}`}
-          className="w-full max-h-56 object-contain"
-          eager
-        />
-      </div>
-      <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-muted">Saved</dt>
-        <dd className="text-ink">{formatDate(meta.created)}</dd>
-        <dt className="text-muted">Source</dt>
-        <dd className="text-ink">{meta.type === 'svg' ? 'SVG' : 'Image'}</dd>
-        {style && (
-          <>
-            <dt className="text-muted">Style</dt>
-            <dd className="text-ink">{style}</dd>
-          </>
-        )}
-        {(meta.penSpec !== undefined || meta.penWidthMm !== undefined) && (
-          <>
-            <dt className="text-muted">Pen</dt>
-            <dd className="text-ink">{formatPenSpec(meta.penSpec, meta.penWidthMm)}</dd>
-          </>
-        )}
-        {canSkipRender && (
-          <>
-            <dt className="text-muted">Ready</dt>
-            <dd className="text-ink">Cached on Mural (skips render &amp; upload)</dd>
-          </>
-        )}
-      </dl>
+      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
+        <div className="bg-paper rounded-control border border-line overflow-hidden lg:sticky lg:top-16">
+          <LibraryThumbnail
+            src={libraryFileUrl(meta, 'thumb.png')}
+            alt={`Preview of ${meta.name}`}
+            className="w-full max-h-64 sm:max-h-80 lg:max-h-[min(66dvh,680px)] object-contain"
+            eager
+          />
+        </div>
 
-      <Button onClick={() => run(() => onDraw(meta))} disabled={busy}>
-        {busy ? 'Working…' : 'Draw it with existing saved settings'}
-      </Button>
-      <Button variant="secondary" onClick={() => run(() => onEdit(meta))} disabled={busy}>
-        Edit settings
-      </Button>
-      <div className="grid grid-cols-3">
-        <Button variant="quiet" onClick={handleRename} disabled={busy} className="!px-2">
-          Rename
-        </Button>
-        <a
-          href={libraryFileUrl(meta, meta.source)}
-          download={`${meta.name}.${meta.source.split('.').pop()}`}
-          className="min-h-12 flex items-center justify-center rounded-control px-2 text-marker font-medium hover:bg-well"
-        >
-          Download
-        </a>
-        <Button variant="quiet" onClick={handleDelete} disabled={busy} className="!px-2 !text-caution">
-          Delete
-        </Button>
+        <div className="min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-8">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+            <dt className="text-muted">Saved</dt>
+            <dd className="text-ink">{formatDate(meta.created)}</dd>
+            <dt className="text-muted">Source</dt>
+            <dd className="text-ink">{meta.type === 'svg' ? 'SVG' : 'Image'}</dd>
+            {style && (
+              <>
+                <dt className="text-muted">Style</dt>
+                <dd className="text-ink">{style}</dd>
+              </>
+            )}
+            {(meta.penSpec !== undefined || meta.penWidthMm !== undefined) && (
+              <>
+                <dt className="text-muted">Pen</dt>
+                <dd className="text-ink">{formatPenSpec(meta.penSpec, meta.penWidthMm)}</dd>
+              </>
+            )}
+            {canSkipRender && (
+              <>
+                <dt className="text-muted">Ready</dt>
+                <dd className="text-ink">Cached on Mural (skips render &amp; upload)</dd>
+              </>
+            )}
+          </dl>
+
+          <div className="space-y-3">
+            <Button onClick={() => run(() => onDraw(meta))} disabled={busy}>
+              {busy ? 'Working…' : 'Draw it with existing saved settings'}
+            </Button>
+            <Button variant="secondary" onClick={() => run(() => onEdit(meta))} disabled={busy}>
+              Edit settings
+            </Button>
+            <div className="grid grid-cols-3">
+              <Button variant="quiet" onClick={handleRename} disabled={busy} className="!px-2">
+                Rename
+              </Button>
+              <a
+                href={libraryFileUrl(meta, meta.source)}
+                download={`${meta.name}.${meta.source.split('.').pop()}`}
+                className="min-h-12 flex items-center justify-center rounded-control px-2 text-marker font-medium hover:bg-well"
+              >
+                Download
+              </a>
+              <Button variant="quiet" onClick={handleDelete} disabled={busy} className="!px-2 !text-caution">
+                Delete
+              </Button>
+            </div>
+            <Button variant="quiet" onClick={onBack} disabled={busy}>
+              Back to all drawings
+            </Button>
+          </div>
+        </div>
       </div>
-      <Button variant="quiet" onClick={onBack} disabled={busy}>
-        Back to all drawings
-      </Button>
     </Card>
   )
 }

@@ -39,6 +39,7 @@ import {
   applyPaperCanvasToCommands,
   computePaperLayout,
   fitTransformToCanvas,
+  formatPaperSummary,
   generateRegistrationMarksCommands,
   type PaperConfig,
   type PaperLayout,
@@ -99,7 +100,7 @@ function flowPhase(s: BackendState): BackendState['phase'] {
 }
 
 const TOOL_BUTTON =
-  'rounded-full px-3 py-1.5 text-xs font-mono border bg-well border-line text-ink disabled:opacity-40 disabled:cursor-not-allowed'
+  'min-h-9 rounded-control px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium border bg-plaster border-line text-ink hover:border-marker transition-colors disabled:opacity-40 disabled:cursor-not-allowed'
 
 export default function App() {
   const [backendState, setBackendState] = useState<BackendState | null>(null)
@@ -485,6 +486,8 @@ export default function App() {
   }
 
   const [penOpen, setPenOpen] = useState(false)
+  const [debugOpen, setDebugOpen] = useState(false)
+  const [debugOnline, setDebugOnline] = useState(true)
 
   async function handleHomeButton() {
     try {
@@ -942,11 +945,16 @@ export default function App() {
 
   const step = stepOf(uiPhase)
   const wideScreen =
+    uiPhase === 'InputSelect' ||
+    uiPhase === 'LibraryEntry' ||
+    uiPhase === 'ChooseRenderer' ||
     uiPhase === 'DrawingPreview' ||
     uiPhase === 'RasterSelect' ||
     uiPhase === 'SvgSelect' ||
     uiPhase === 'PaperValidate' ||
+    uiPhase === 'BeginDrawing' ||
     uiPhase === 'DrawingBegan'
+  const surfaceSummary = paper ? formatPaperSummary(paper) : 'Full wall'
   const boardDistance =
     backendState?.topDistance !== undefined && backendState.topDistance > 0 ? backendState.topDistance : null
   const distance = step === 'distance' ? draftDistance : step === 'surface' ? null : boardDistance
@@ -1225,14 +1233,66 @@ export default function App() {
     if (content.current) content.current.inert = connectionLost
   }, [connectionLost])
 
+  const utilityActions = (
+    <>
+      {backendState && (
+        <>
+          <button
+            type="button"
+            onClick={handleHomeButton}
+            className={TOOL_BUTTON}
+            disabled={
+              backendState.drawing ||
+              backendState.tracing ||
+              !(backendState.topDistance && backendState.topDistance > 0) ||
+              backendState.phase === 'RetractBelts' ||
+              backendState.phase === 'ExtendToHome'
+            }
+            title="Home Mural"
+          >
+            Home
+          </button>
+          {backendState.pusherPen && (
+            <button
+              type="button"
+              onClick={() => setPenOpen(true)}
+              className={TOOL_BUTTON}
+              disabled={backendState.drawing || backendState.tracing}
+              title="Pen controls and load wizard"
+            >
+              Pen
+            </button>
+          )}
+        </>
+      )}
+      <button
+        type="button"
+        aria-expanded={debugOpen}
+        onClick={() => setDebugOpen((o) => !o)}
+        className={`min-h-9 rounded-control px-2.5 sm:px-3 py-1.5 text-xs sm:text-sm font-medium border transition-colors ${
+          debugOpen && !debugOnline
+            ? 'bg-caution border-caution text-marker-ink'
+            : debugOpen
+              ? 'bg-marker border-marker text-marker-ink'
+              : 'bg-plaster border-line text-ink hover:border-marker'
+        }`}
+      >
+        Debug
+      </button>
+    </>
+  )
+
   return (
-    <div className="min-h-dvh bg-wall">
+    <div className={`min-h-dvh bg-wall ${debugOpen ? 'pb-[45vh]' : ''}`}>
       <div ref={content}>
         {step ? (
           <StepFrame
             step={step}
             distance={distance}
+            surfaceSummary={surfaceSummary}
             wide={wideScreen}
+            statusBadge={!connectionLost ? <ConnectionBadge status={connection} /> : undefined}
+            utilityActions={utilityActions}
             onGoBack={uiPhase === 'UploadProgress' || uiPhase === 'DrawingBegan' ? undefined : handleGoBack}
           >
             {currentScreen}
@@ -1248,39 +1308,7 @@ export default function App() {
         >
           Mural
         </a>
-        <DebugPanel
-          actions={
-            backendState && (
-              <>
-                <button
-                  onClick={handleHomeButton}
-                  className={TOOL_BUTTON}
-                  disabled={
-                    backendState.drawing ||
-                    backendState.tracing ||
-                    !(backendState.topDistance && backendState.topDistance > 0) ||
-                    backendState.phase === 'RetractBelts' ||
-                    backendState.phase === 'ExtendToHome'
-                  }
-                  title="Home Mural"
-                >
-                  Home
-                </button>
-                {backendState.pusherPen && (
-                  <button
-                    onClick={() => setPenOpen(true)}
-                    className={TOOL_BUTTON}
-                    disabled={backendState.drawing || backendState.tracing}
-                    title="Pen controls and load wizard"
-                  >
-                    Pen
-                  </button>
-                )}
-              </>
-            )
-          }
-        />
-        {!connectionLost && !isMockMode() && <ConnectionBadge status={connection} />}
+        <DebugPanel open={debugOpen} onClose={() => setDebugOpen(false)} onOnlineChange={setDebugOnline} />
         {isMockMode() && uiPhase !== 'DrawingBegan' && (
           <VirtualBotPanel paperLayout={virtualPaperLayout} wallColor={virtualWallColor} />
         )}

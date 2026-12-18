@@ -76,12 +76,12 @@ export function PaperValidateScreen({ state, paper, onPaperChange, onPrintRegist
       <div
         className={
           layout
-            ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)] lg:gap-8 lg:items-start'
+            ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_460px] lg:gap-8 lg:items-start'
             : 'max-w-lg mx-auto w-full space-y-5'
         }
       >
         {layout && (
-          <div className="min-w-0 space-y-3 lg:order-2 lg:sticky lg:top-6 lg:border-l lg:border-line lg:pl-7">
+          <div className="min-w-0 space-y-3 lg:order-2 lg:sticky lg:top-16 lg:border-l lg:border-line lg:pl-7">
             <div className="flex items-center justify-between gap-2">
               <span className="text-sm font-medium text-ink">Move pen to corner</span>
               {layout.hasInsetCanvas && (

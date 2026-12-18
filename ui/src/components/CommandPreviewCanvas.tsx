@@ -376,7 +376,8 @@ export function CommandPreviewCanvas({
   }, [])
 
   const overviewSize = useMemo(() => {
-    const maxDim = 960
+    const isWide = typeof window !== 'undefined' && window.innerWidth >= 1024
+    const maxDim = isWide ? 1440 : 960
     const aspect = widthMm / Math.max(1, heightMm)
     if (aspect >= 1) {
       return { w: maxDim, h: Math.max(1, Math.round(maxDim / aspect)) }
@@ -458,7 +459,7 @@ export function CommandPreviewCanvas({
       return
     }
 
-    const modalMax = 1100
+    const modalMax = typeof window !== 'undefined' && window.innerWidth >= 1024 ? 1600 : 1100
     const aspect = widthMm / Math.max(1, heightMm)
     const outW = aspect >= 1 ? modalMax : Math.max(1, Math.round(modalMax * aspect))
     const outH = aspect >= 1 ? Math.max(1, Math.round(modalMax / aspect)) : modalMax
@@ -560,12 +561,12 @@ export function CommandPreviewCanvas({
 
       {/* Main preview frame */}
       {paperLayout && !contextActive ? (
-        <div className="flex flex-col items-center gap-2 rounded-[min(1vw,12px)] border border-line bg-well/60 px-3 pt-4 pb-3">
+        <div className="flex flex-col items-center gap-2 rounded-control border border-line bg-well/60 px-3 pt-4 pb-3 [--preview-max-h:min(28dvh,230px)] sm:[--preview-max-h:min(42dvh,380px)] lg:[--preview-max-h:min(70dvh,800px)]">
           <div
             className="relative bg-white border-[1.5px] border-ink/75 shadow-sm max-w-full"
             style={{
               aspectRatio: `${paperLayout.paperWidth} / ${paperLayout.paperHeight}`,
-              width: `min(100%, calc(min(48dvh, 450px) * ${paperLayout.paperWidth / paperLayout.paperHeight}))`,
+              width: `min(100%, calc(var(--preview-max-h) * ${paperLayout.paperWidth / paperLayout.paperHeight}))`,
             }}
           >
             {(() => {
@@ -632,7 +633,7 @@ export function CommandPreviewCanvas({
         </div>
       ) : (
         <div
-          className="relative w-full max-h-64 sm:max-h-80 lg:max-h-[min(52dvh,500px)] overflow-hidden rounded-[min(1vw,12px)] border border-line bg-plaster"
+          className="relative w-full max-h-[min(28dvh,230px)] sm:max-h-[min(42dvh,380px)] lg:max-h-[min(70dvh,820px)] overflow-hidden rounded-control border border-line bg-plaster"
           style={{ aspectRatio: `${widthMm} / ${heightMm}`, ...wallStyle }}
         >
           {showOriginal && sourceUrl ? (
@@ -683,7 +684,7 @@ export function CommandPreviewCanvas({
                   setShowOriginal(false)
                   setMode(tab.id)
                 }}
-                className={`px-2 py-1 rounded-[5px] font-medium transition-colors ${
+                className={`min-h-9 px-2.5 py-1.5 rounded-control font-medium transition-colors ${
                   active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                 }`}
               >
@@ -699,7 +700,7 @@ export function CommandPreviewCanvas({
               type="button"
               aria-pressed={showOriginal}
               onClick={() => setShowOriginal((v) => !v)}
-              className={`px-2 py-1 rounded-control border text-xs font-medium transition-colors ${
+              className={`min-h-9 px-2.5 py-1.5 rounded-control border text-xs font-medium transition-colors ${
                 showOriginal
                   ? 'bg-marker border-marker text-marker-ink'
                   : 'bg-well border-line text-ink hover:border-marker'
@@ -716,7 +717,7 @@ export function CommandPreviewCanvas({
               setPanCenter({ x: 0.5, y: 0.5 })
               setEnlarged(true)
             }}
-            className="px-2 py-1 rounded-control border border-line bg-well text-ink font-medium hover:border-marker disabled:opacity-40"
+            className="min-h-9 px-2.5 py-1.5 rounded-control border border-line bg-well text-ink font-medium hover:border-marker disabled:opacity-40"
           >
             1:1 Close-up
           </button>
@@ -890,11 +891,11 @@ export function CommandPreviewCanvas({
           role="dialog"
           aria-modal="true"
           aria-label="Drawing preview close-up"
-          className="fixed inset-0 z-50 bg-ink/70 flex flex-col items-center justify-center p-3 gap-2"
+          className="fixed inset-0 z-50 bg-ink/70 flex flex-col items-center justify-center p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] gap-2"
           onClick={() => setEnlarged(false)}
         >
           <div
-            className="flex flex-wrap items-center justify-between gap-2 w-full max-w-5xl rounded-lg bg-plaster border border-line px-3 py-2 text-xs"
+            className="flex flex-wrap items-center justify-between gap-2 w-full max-w-[96vw] rounded-panel bg-plaster border border-line px-3 py-2 text-xs"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center gap-1.5">
@@ -953,7 +954,7 @@ export function CommandPreviewCanvas({
           </div>
 
           <div
-            className="relative flex-1 w-full max-w-5xl flex items-center justify-center overflow-hidden rounded-lg bg-plaster border border-line"
+            className="relative flex-1 w-full max-w-[96vw] flex items-center justify-center overflow-hidden rounded-panel bg-plaster border border-line"
             onClick={(e) => e.stopPropagation()}
           >
             <canvas

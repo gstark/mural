@@ -362,6 +362,8 @@ export function BeginDrawingScreen({
     [multiPassJob, commandBytes],
   )
 
+  const hasPreview = Boolean(previewDataUrl && !isRegistrationMarks)
+
   return (
     <Card
       title={
@@ -381,6 +383,29 @@ export function BeginDrawingScreen({
               : 'The drawing is on Mural and checked. Stay near the wall for the first lines.'
       }
     >
+      <div
+        className={
+          hasPreview
+            ? 'space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_440px] xl:grid-cols-[minmax(0,1fr)_500px] lg:gap-8 lg:items-start'
+            : 'max-w-2xl mx-auto w-full space-y-4'
+        }
+      >
+        {hasPreview && previewDataUrl && (
+          <div className="min-w-0 space-y-3 lg:sticky lg:top-16">
+            <div className="rounded-control border border-line bg-well/60 p-3 flex items-center justify-center">
+              <img
+                src={previewDataUrl}
+                alt={jobName ? `Preview of ${jobName}` : 'Drawing preview'}
+                className="w-full max-h-[min(36dvh,280px)] lg:max-h-[min(66dvh,740px)] object-contain rounded-control bg-paper border border-line"
+              />
+            </div>
+            {jobName && (
+              <p className="text-center text-xs text-muted truncate">{jobName}</p>
+            )}
+          </div>
+        )}
+
+        <div className={hasPreview ? 'min-w-0 space-y-4 lg:border-l lg:border-line lg:pl-8' : 'space-y-4'}>
       {isMultiPass && multiPassJob && activeLayer && (
         <PassPenBanner
           job={multiPassJob}
@@ -609,6 +634,8 @@ export function BeginDrawingScreen({
       <Button variant="quiet" onClick={handleReset} disabled={controlsDisabled}>
         Start over
       </Button>
+        </div>
+      </div>
     </Card>
   )
 }

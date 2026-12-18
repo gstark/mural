@@ -81,7 +81,7 @@ export function WallDiagram({ step, distance, compact = false }: Props) {
   return (
     <svg
       viewBox={`0 0 ${W} ${H}`}
-      className={`w-full h-auto block ${compact ? 'max-h-[180px] lg:max-h-[120px]' : 'max-h-[200px]'}`}
+      className={`w-full h-auto block ${compact ? 'max-h-[112px] sm:max-h-[140px]' : 'max-h-[124px] sm:max-h-[168px]'}`}
       role="img"
       aria-label={label}
     >

@@ -128,25 +128,26 @@ export function DrawingSelectScreen({
         </button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button variant="secondary" onClick={onNewSvg}>
-          New SVG
-        </Button>
-        <Button variant="secondary" onClick={onNewImage}>
-          New image
-        </Button>
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:shrink-0">
+          <Button variant="secondary" fullWidth={false} onClick={onNewSvg} className="w-full sm:w-auto">
+            New SVG
+          </Button>
+          <Button variant="secondary" fullWidth={false} onClick={onNewImage} className="w-full sm:w-auto">
+            New image
+          </Button>
+        </div>
+        {entries !== null && entries.length > 6 && (
+          <input
+            type="search"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+            placeholder="Filter by name"
+            aria-label="Filter saved drawings by name"
+            className="w-full sm:flex-1 rounded-control bg-well border border-line px-4 py-3 text-ink placeholder:text-muted"
+          />
+        )}
       </div>
-
-      {entries !== null && entries.length > 6 && (
-        <input
-          type="search"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder="Filter by name"
-          aria-label="Filter saved drawings by name"
-          className="w-full rounded-control bg-well border border-line px-4 py-3 text-ink placeholder:text-muted"
-        />
-      )}
 
       {entries === null && <p className="text-muted">Loading saved drawings…</p>}
       {entries !== null && entries.length === 0 && (
@@ -157,7 +158,7 @@ export function DrawingSelectScreen({
       {entries !== null && entries.length > 0 && shown.length === 0 && <p className="text-muted">No drawing matches.</p>}
 
       {shown.length > 0 && (
-        <ul className="grid grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Saved drawings">
+        <ul className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3 sm:gap-4" aria-label="Saved drawings">
           {shown.map((meta) => (
             <li key={meta.id}>
               <button

@@ -432,7 +432,7 @@ export function DrawingBeganScreen({
         />
       )}
       {status ? (
-        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,1fr)] lg:gap-8 lg:items-start">
+        <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,1fr)_400px] xl:grid-cols-[minmax(0,1fr)_440px] lg:gap-8 lg:items-start">
           <div className="min-w-0 order-2 lg:order-1 space-y-2.5">
             {isMockMode() && (
               <div className="flex items-center justify-between gap-2">
@@ -463,7 +463,7 @@ export function DrawingBeganScreen({
               <VirtualBotViewport
                 paperLayout={paperLayout}
                 wallColor={wallColor}
-                heightClass="h-[min(56dvh,460px)]"
+                heightClass="h-[min(50dvh,420px)] lg:h-[min(68dvh,760px)]"
                 showHeader
               />
             ) : (
@@ -577,7 +577,7 @@ function DrawingMap({
   return (
     <svg
       viewBox={`${-pad} ${-pad} ${status.width + 2 * pad} ${height + pad + padBottom}`}
-      className="w-full rounded-control border border-line bg-wall"
+      className="w-full max-h-[min(68dvh,780px)] rounded-control border border-line bg-wall"
       role="img"
       aria-label={`Pen at ${Math.round(status.x)} mm from the left and ${Math.round(status.y)} mm from the top`}
     >

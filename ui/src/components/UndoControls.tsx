@@ -20,7 +20,7 @@ export function UndoControls({
         onClick={onUndo}
         disabled={disabled || !canUndo}
         title="Undo last change (Cmd/Ctrl+Z)"
-        className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-control border border-line bg-well text-xs font-medium text-ink hover:border-marker disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+        className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-control border border-line bg-well text-xs font-medium text-ink hover:border-marker disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
       >
         <svg
           viewBox="0 0 16 16"
@@ -43,7 +43,7 @@ export function UndoControls({
           onClick={onRedo}
           disabled={disabled}
           title="Redo change (Cmd/Ctrl+Shift+Z)"
-          className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-control border border-line bg-well text-xs font-medium text-ink hover:border-marker disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          className="inline-flex min-h-9 items-center gap-1.5 px-3 py-1.5 rounded-control border border-line bg-well text-xs font-medium text-ink hover:border-marker disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
         >
           <svg
             viewBox="0 0 16 16"

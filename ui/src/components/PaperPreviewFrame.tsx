@@ -35,12 +35,12 @@ export function PaperPreviewFrame({
   const badgeAbove = topPct >= 10
 
   return (
-    <div className="flex flex-col items-center gap-2 rounded-[min(1vw,12px)] border border-line bg-well/60 px-3 pt-4 pb-3">
+    <div className="flex flex-col items-center gap-2 rounded-control border border-line bg-well/60 px-3 pt-4 pb-3 [--paper-preview-max-h:min(36dvh,300px)] sm:[--paper-preview-max-h:min(46dvh,420px)] lg:[--paper-preview-max-h:min(68dvh,760px)]">
       <div
         className="relative bg-white border-[1.5px] border-ink/75 shadow-sm max-w-full"
         style={{
           aspectRatio: `${layout.paperWidth} / ${layout.paperHeight}`,
-          width: `min(100%, calc(min(48dvh, 430px) * ${layout.paperWidth / layout.paperHeight}))`,
+          width: `min(100%, calc(var(--paper-preview-max-h) * ${layout.paperWidth / layout.paperHeight}))`,
         }}
       >
         {/* Printable drawing area inside the paper sheet */}
@@ -105,7 +105,7 @@ export function PaperRangeEditor({
         <div
           role="group"
           aria-label="Measurement units"
-          className="inline-flex rounded-control border border-line bg-well p-0.5 text-[11px]"
+          className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs"
         >
           {PAPER_UNITS.map((u) => (
             <button
@@ -116,7 +116,7 @@ export function PaperRangeEditor({
                 savePaperUnit(u)
                 onUnitChange(u)
               }}
-              className={`px-2 py-0.5 rounded-control font-medium transition-colors ${
+              className={`min-h-8 px-2.5 py-1 rounded-control font-medium transition-colors ${
                 unit === u ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
               }`}
             >

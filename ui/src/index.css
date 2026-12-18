@@ -54,6 +54,17 @@
   }
 }
 
+html {
+  font-size: 100%;
+}
+
+/* Desktop (1024px+): scale the default root type size to 150% so controls stay readable from the wall. */
+@media (min-width: 1024px) {
+  html {
+    font-size: 150%;
+  }
+}
+
 body {
   @apply bg-wall text-ink font-sans antialiased;
 }
