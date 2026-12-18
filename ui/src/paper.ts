@@ -211,10 +211,184 @@ export function findPresetForPaper(presets: PaperPreset[], paper: PaperConfig): 
   )
 }
 
+export type PaperOrientation = 'landscape' | 'portrait'
+
+export interface DrawAreaPreset {
+  id: string
+  label: string
+  orientation: PaperOrientation
+  mode: 'margin' | 'custom'
+  /** Margin [mm] when mode === 'margin'. */
+  marginMm: number
+  /** Custom sub-region [mm] when mode === 'custom'. */
+  drawArea?: PaperDrawArea | null
+  /** Optional paper preset ID this custom drawing area was created for (null/undefined = any paper). */
+  paperPresetId?: string | null
+  /** True for built-in defaults that work on every sheet. */
+  builtIn?: boolean
+}
+
+const DEFAULT_MARGIN_MM = 15
+
+export const DEFAULT_DRAW_AREA_PRESETS: DrawAreaPreset[] = [
+  {
+    id: 'area-landscape-margin',
+    label: 'Landscape (standard margin)',
+    orientation: 'landscape',
+    mode: 'margin',
+    marginMm: DEFAULT_MARGIN_MM,
+    builtIn: true,
+  },
+  {
+    id: 'area-portrait-margin',
+    label: 'Portrait (standard margin)',
+    orientation: 'portrait',
+    mode: 'margin',
+    marginMm: DEFAULT_MARGIN_MM,
+    builtIn: true,
+  },
+  {
+    id: 'area-landscape-full',
+    label: 'Landscape (full sheet)',
+    orientation: 'landscape',
+    mode: 'margin',
+    marginMm: 0,
+    builtIn: true,
+  },
+  {
+    id: 'area-portrait-full',
+    label: 'Portrait (full sheet)',
+    orientation: 'portrait',
+    mode: 'margin',
+    marginMm: 0,
+    builtIn: true,
+  },
+]
+
+const DRAW_AREA_PRESETS_STORAGE_KEY = 'muralDrawAreaPresets'
+
+function isDrawAreaPreset(value: unknown): value is DrawAreaPreset {
+  if (typeof value !== 'object' || value === null) return false
+  const d = value as Record<string, unknown>
+  if (
+    typeof d.id !== 'string' ||
+    d.id.trim().length === 0 ||
+    typeof d.label !== 'string' ||
+    d.label.trim().length === 0 ||
+    (d.orientation !== 'landscape' && d.orientation !== 'portrait') ||
+    (d.mode !== 'margin' && d.mode !== 'custom') ||
+    typeof d.marginMm !== 'number' ||
+    !Number.isFinite(d.marginMm) ||
+    d.marginMm < 0 ||
+    d.marginMm > 1000
+  ) {
+    return false
+  }
+  if (d.mode === 'custom') {
+    if (typeof d.drawArea !== 'object' || d.drawArea === null) return false
+    const a = d.drawArea as Record<string, unknown>
+    if (
+      typeof a.widthMm !== 'number' ||
+      !Number.isFinite(a.widthMm) ||
+      a.widthMm < 10 ||
+      typeof a.heightMm !== 'number' ||
+      !Number.isFinite(a.heightMm) ||
+      a.heightMm < 10
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+export function loadDrawAreaPresets(): DrawAreaPreset[] {
+  try {
+    const raw = localStorage.getItem(DRAW_AREA_PRESETS_STORAGE_KEY)
+    if (!raw) return DEFAULT_DRAW_AREA_PRESETS.map((p) => ({ ...p }))
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      const valid = parsed.filter(isDrawAreaPreset)
+      if (valid.length > 0) return valid
+    }
+  } catch {
+    // Fall back to defaults on corrupt or unavailable storage.
+  }
+  return DEFAULT_DRAW_AREA_PRESETS.map((p) => ({ ...p }))
+}
+
+export function saveDrawAreaPresets(presets: DrawAreaPreset[]): void {
+  try {
+    localStorage.setItem(DRAW_AREA_PRESETS_STORAGE_KEY, JSON.stringify(presets))
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function createDrawAreaPreset(input: {
+  label: string
+  orientation: PaperOrientation
+  mode: 'margin' | 'custom'
+  marginMm: number
+  drawArea?: PaperDrawArea | null
+  paperPresetId?: string | null
+  unit: PaperUnit
+}): DrawAreaPreset {
+  const id = `area-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  const orientLabel = input.orientation === 'landscape' ? 'Landscape' : 'Portrait'
+  const fallbackLabel =
+    input.mode === 'custom' && input.drawArea
+      ? `${orientLabel} (${formatDimensions(input.drawArea.widthMm, input.drawArea.heightMm, input.unit)})`
+      : input.marginMm <= 0
+        ? `${orientLabel} (full sheet)`
+        : `${orientLabel} (${formatMeasurement(input.marginMm, input.unit)} margin)`
+  return {
+    id,
+    label: input.label.trim() || fallbackLabel,
+    orientation: input.orientation,
+    mode: input.mode,
+    marginMm: cleanDecimal(Math.max(0, input.marginMm)),
+    drawArea: input.mode === 'custom' && input.drawArea ? { ...input.drawArea } : null,
+    paperPresetId: input.paperPresetId ?? null,
+  }
+}
+
+/** Applies a DrawAreaPreset onto a base PaperConfig, orienting the sheet and clamping the draw region. */
+export function applyDrawAreaPreset(basePaper: PaperConfig, areaPreset: DrawAreaPreset): PaperConfig {
+  const isLandscape = areaPreset.orientation === 'landscape'
+  const w = isLandscape ? Math.max(basePaper.widthMm, basePaper.heightMm) : Math.min(basePaper.widthMm, basePaper.heightMm)
+  const h = isLandscape ? Math.min(basePaper.widthMm, basePaper.heightMm) : Math.max(basePaper.widthMm, basePaper.heightMm)
+  const maxSafeMargin = Math.max(0, Math.min(w, h) / 2 - 5)
+  const marginMm = areaPreset.mode === 'margin' ? cleanDecimal(Math.min(areaPreset.marginMm, maxSafeMargin)) : 0
+  return clampPaperDrawArea({
+    ...basePaper,
+    widthMm: cleanDecimal(w),
+    heightMm: cleanDecimal(h),
+    marginMm,
+    drawArea: areaPreset.mode === 'custom' && areaPreset.drawArea ? { ...areaPreset.drawArea } : null,
+  })
+}
+
+/** Filters drawing area presets applicable to the given paper sheet (universal + matching/fitting custom ones). */
+export function drawAreaPresetsForPaper(presets: DrawAreaPreset[], basePaper: PaperConfig): DrawAreaPreset[] {
+  const maxW = Math.max(basePaper.widthMm, basePaper.heightMm)
+  const minH = Math.min(basePaper.widthMm, basePaper.heightMm)
+  return presets.filter((p) => {
+    if (!p.paperPresetId) {
+      if (p.mode === 'custom' && p.drawArea) {
+        const sheetW = p.orientation === 'landscape' ? maxW : minH
+        const sheetH = p.orientation === 'landscape' ? minH : maxW
+        return p.drawArea.widthMm <= sheetW + 0.5 && p.drawArea.heightMm <= sheetH + 0.5
+      }
+      return true
+    }
+    return basePaper.presetId === p.paperPresetId
+  })
+}
+
 export const DEFAULT_PAPER: PaperConfig = {
   widthMm: Math.round(22 * MM_PER_INCH * 10) / 10,
   heightMm: Math.round(28 * MM_PER_INCH * 10) / 10,
-  marginMm: 15,
+  marginMm: DEFAULT_MARGIN_MM,
   topOffsetMm: 0,
   presetId: 'poster-22x28',
 }

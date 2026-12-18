@@ -1,12 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  applyDrawAreaPreset,
   applyPaperCanvasToCommands,
   clampPaperDrawArea,
   cleanDecimal,
   computePaperLayout,
+  createDrawAreaPreset,
   createPaperPreset,
+  DEFAULT_DRAW_AREA_PRESETS,
   DEFAULT_PAPER,
   DEFAULT_REGISTRATION_MARK_MM,
+  drawAreaPresetsForPaper,
   evaluatePaperKinematics,
   findPresetForPaper,
   fitTransformToCanvas,
@@ -18,6 +22,7 @@ import {
   formatUnitValue,
   generateRegistrationMarksCommands,
   isPaperConfig,
+  loadDrawAreaPresets,
   loadPaperPresets,
   loadSavedPaperUnit,
   MM_PER_INCH,
@@ -27,6 +32,7 @@ import {
   orientPaperConfig,
   PAPER_PRESETS,
   resolvePaperDrawBox,
+  saveDrawAreaPresets,
   savePaperPresets,
   savePaperUnit,
   secondaryUnitFor,
@@ -538,6 +544,55 @@ describe('paper preset definitions', () => {
         topOffsetMm: 0,
       })
       expect(matchedByOrientation?.id).toBe(custom.id)
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: orig })
+    }
+  })
+
+  it('creates, persists, filters, and applies drawing area presets', () => {
+    const store = new Map<string, string>()
+    const orig = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    })
+    try {
+      const defaults = loadDrawAreaPresets()
+      expect(defaults.length).toBe(DEFAULT_DRAW_AREA_PRESETS.length)
+
+      const mat = createDrawAreaPreset({
+        label: '16" × 20" mat',
+        orientation: 'portrait',
+        mode: 'custom',
+        marginMm: 0,
+        drawArea: { widthMm: 16 * MM_PER_INCH, heightMm: 20 * MM_PER_INCH },
+        paperPresetId: 'poster-22x28',
+        unit: 'in',
+      })
+      saveDrawAreaPresets([...defaults, mat])
+      const reloaded = loadDrawAreaPresets()
+
+      const for22x28 = drawAreaPresetsForPaper(reloaded, DEFAULT_PAPER)
+      expect(for22x28.some((p) => p.id === mat.id)).toBe(true)
+
+      const forA2 = drawAreaPresetsForPaper(reloaded, {
+        widthMm: 420,
+        heightMm: 594,
+        marginMm: 15,
+        topOffsetMm: 0,
+        presetId: 'iso-a2',
+      })
+      expect(forA2.some((p) => p.id === mat.id)).toBe(false)
+
+      const applied = applyDrawAreaPreset(DEFAULT_PAPER, mat)
+      expect(applied.widthMm).toBeCloseTo(22 * MM_PER_INCH, 0)
+      expect(applied.heightMm).toBeCloseTo(28 * MM_PER_INCH, 0)
+      expect(applied.drawArea?.widthMm).toBeCloseTo(16 * MM_PER_INCH, 1)
+      expect(applied.drawArea?.heightMm).toBeCloseTo(20 * MM_PER_INCH, 1)
     } finally {
       Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: orig })
     }

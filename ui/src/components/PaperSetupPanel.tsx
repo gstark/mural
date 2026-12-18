@@ -47,8 +47,6 @@ interface Props {
   hideModeToggle?: boolean
   /** Hide the Portrait / Landscape toggle when the parent screen provides orientation action buttons */
   hideOrientationToggle?: boolean
-  /** Open the "New paper size" modal automatically when this panel mounts */
-  autoOpenNewModal?: boolean
   /** Notify parent when the measurement unit changes */
   onUnitChange?: (unit: PaperUnit) => void
 }
@@ -752,21 +750,16 @@ export function PaperSetupPanel({
   safeYFraction = 0.25,
   hideModeToggle = false,
   hideOrientationToggle = false,
-  autoOpenNewModal = false,
   onUnitChange,
 }: Props) {
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
   const [presets, setPresets] = useState<PaperPreset[]>(loadPaperPresets)
-  const [editorMode, setEditorMode] = useState<'edit' | 'new' | null>(autoOpenNewModal ? 'new' : null)
+  const [editorMode, setEditorMode] = useState<'edit' | 'new' | null>(null)
   const [editorId, setEditorId] = useState<string | null>(null)
   const [editorName, setEditorName] = useState('')
   const [editorUnit, setEditorUnit] = useState<PaperUnit>(unit)
-  const [editorWidth, setEditorWidth] = useState(() =>
-    autoOpenNewModal ? formatUnitValue(paper?.widthMm ?? DEFAULT_PAPER.widthMm, unit) : '',
-  )
-  const [editorHeight, setEditorHeight] = useState(() =>
-    autoOpenNewModal ? formatUnitValue(paper?.heightMm ?? DEFAULT_PAPER.heightMm, unit) : '',
-  )
+  const [editorWidth, setEditorWidth] = useState('')
+  const [editorHeight, setEditorHeight] = useState('')
   const [editorError, setEditorError] = useState<string | null>(null)
   const [dropEdited, setDropEdited] = useState(false)
   const [undoStack, setUndoStack] = useState<(PaperConfig | null)[]>([])
