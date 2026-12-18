@@ -310,7 +310,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
               ? ` — best so far: ~${formatDuration(progress.best.seconds)}, spacing ${progress.best.lineSpacing} mm, error ${pct(progress.best.toneError)}.`
               : '…')
           : note ??
-            `Automatically tunes spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts for your ${formatPenSpec(penSpec)} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${timeLimitMin} min and device storage`}.`}
+            `Automatically tunes spacing, amplitude, pitch density, modulation, scan angle, tone curve, detail boost, and highlight lifts for your ${formatPenSpec(penSpec)} ${timeLimitMin === null ? 'with no time limit (within device storage)' : `within ${formatDuration(timeLimitMin * 60)} and device storage`}.`}
       </p>
 
       {lastScore && progress === null && (

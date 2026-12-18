@@ -267,12 +267,13 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const [commandsText, setCommandsText] = useState<string | null>(null)
   const [simulating, setSimulating] = useState(false)
   const [optimizing, setOptimizing] = useState(false)
+  const [mobilePreviewOpen, setMobilePreviewOpen] = useState(true)
   const isCopperplate = renderer.id === 'copperplateFlow'
   const timeLimitKey = isCopperplate ? 'muralCopperplateTimeLimitMin' : 'muralTimeLimitMin'
   const unlimitedKey = isCopperplate ? 'muralCopperplateTimeLimitUnlimited' : 'muralTimeLimitUnlimited'
-  const timeLimitMax = isCopperplate ? 720 : 240
-  const timeLimitMinBound = isCopperplate ? 30 : 10
-  const timeLimitStep = isCopperplate ? 30 : 10
+  const timeLimitMax = 1440
+  const timeLimitMinBound = 15
+  const timeLimitStep = 15
   const [timeLimitMin, setTimeLimitMin] = useState<number>(() => {
     const raw = localStorage.getItem(timeLimitKey)
     const parsed = raw ? parseInt(raw, 10) : (isCopperplate ? 240 : 60)
@@ -282,7 +283,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   })
   const [unlimitedTime, setUnlimitedTime] = useState<boolean>(() => {
     const raw = localStorage.getItem(unlimitedKey)
-    if (raw === null) return isCopperplate
+    if (raw === null) return true
     return raw === 'true'
   })
   useEffect(() => {
@@ -724,96 +725,115 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   const activeStyleMeta = PEN_STYLE_OPTIONS.find((o) => o.value === penSpec.style)
   const hasMultiLayers = Boolean(result?.layers && result.layers.length > 0)
 
+  const acceptDisabled = !result || !commandsText || busy || exceedsStorage
+
   return (
-    <Card title="Drawing preview">
-      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1.25fr)_minmax(22rem,1fr)] xl:grid-cols-[minmax(0,1.35fr)_minmax(24rem,1fr)] lg:gap-8 lg:items-start">
-        {/* Preview column — sticky on desktop so slider edits are visible live without scrolling */}
-        <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
-          <CommandPreviewCanvas
-            commands={result?.commands ?? null}
-            layers={result?.layers ?? null}
-            widthMm={previewWidth}
-            heightMm={previewHeight}
-            penSpec={penSpec}
-            wallColor={wallColor}
-            sourceUrl={sourceCompareUrl}
-            rendering={isRendering}
-            contextActive={contextActive}
-            paperLayout={paperLayout}
-            onPreviewDataUrl={handlePreviewDataUrl}
-            onPreviewBusyChange={handlePreviewBusy}
-            onPreviewError={handlePreviewError}
-            onDownloadLayer={handleDownloadLayer}
-            contextSlot={(url, pBusy, onEnlarge) =>
-              url ? (
-                <div
-                  className={`absolute inset-0 flex items-center justify-center ${pBusy ? 'cursor-wait' : 'cursor-zoom-in'}`}
-                  style={{ ...hatchStyle, containerType: 'size' }}
-                  onClick={onEnlarge}
-                >
-                  <div
-                    className="relative"
-                    style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
-                  >
-                    {paperLayout && (
-                      <div className="absolute bg-white border-[1.5px] border-ink/75 shadow-sm pointer-events-none" style={contextPaperStyle} />
-                    )}
-                    <div className="absolute overflow-hidden pointer-events-none" style={contextDrawingStyle}>
-                      <img
-                        src={url}
-                        alt="Render preview in wall context"
-                        className={`block w-full h-auto transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
-                      />
-                    </div>
+    <Card title={editingName ? `${editingName} (${renderer.label})` : `Drawing preview: ${renderer.label}`}>
+      <div className="space-y-5 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,1fr)_420px] xl:grid-cols-[minmax(0,1fr)_480px] 2xl:grid-cols-[minmax(0,1fr)_540px] lg:gap-8 lg:items-start">
+        {/* Preview column — sticky preview on phones (collapsible) and sticky column on desktop */}
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-16">
+          <div className="sticky top-12 z-20 -mx-4 px-4 py-2 bg-plaster/95 backdrop-blur border-b border-line sm:-mx-6 sm:px-6 lg:static lg:mx-0 lg:px-0 lg:py-0 lg:bg-transparent lg:backdrop-blur-none lg:border-b-0">
+            <div className="flex items-center justify-between gap-2 lg:hidden mb-1.5">
+              <span className="text-xs font-medium text-muted">
+                {busy ? 'Updating preview…' : 'Live preview'}
+              </span>
+              <button
+                type="button"
+                aria-expanded={mobilePreviewOpen}
+                onClick={() => setMobilePreviewOpen((o) => !o)}
+                className="min-h-8 px-2 text-xs font-medium text-marker hover:underline"
+              >
+                {mobilePreviewOpen ? 'Hide preview' : 'Show preview'}
+              </button>
+            </div>
+            <div className={mobilePreviewOpen ? '' : 'hidden lg:block'}>
+              <CommandPreviewCanvas
+                commands={result?.commands ?? null}
+                layers={result?.layers ?? null}
+                widthMm={previewWidth}
+                heightMm={previewHeight}
+                penSpec={penSpec}
+                wallColor={wallColor}
+                sourceUrl={sourceCompareUrl}
+                rendering={isRendering}
+                contextActive={contextActive}
+                paperLayout={paperLayout}
+                onPreviewDataUrl={handlePreviewDataUrl}
+                onPreviewBusyChange={handlePreviewBusy}
+                onPreviewError={handlePreviewError}
+                onDownloadLayer={handleDownloadLayer}
+                contextSlot={(url, pBusy, onEnlarge) =>
+                  url ? (
                     <div
-                      className={`absolute border-[1.5px] border-dashed pointer-events-none z-10 ${
-                        paperLayout ? 'border-marker' : 'border-line'
-                      }`}
-                      style={contextDrawingStyle}
-                    />
-                    {paperLayout && (
-                      <>
+                      className={`absolute inset-0 flex items-center justify-center ${pBusy ? 'cursor-wait' : 'cursor-zoom-in'}`}
+                      style={{ ...hatchStyle, containerType: 'size' }}
+                      onClick={onEnlarge}
+                    >
+                      <div
+                        className="relative"
+                        style={{ aspectRatio: `${topDist} / ${ctxTotalH}`, width: `min(100cqw, calc(100cqh * ${topDist! / ctxTotalH}))`, ...wallStyle }}
+                      >
+                        {paperLayout && (
+                          <div className="absolute bg-white border-[1.5px] border-ink/75 shadow-sm pointer-events-none" style={contextPaperStyle} />
+                        )}
+                        <div className="absolute overflow-hidden pointer-events-none" style={contextDrawingStyle}>
+                          <img
+                            src={url}
+                            alt="Render preview in wall context"
+                            className={`block w-full h-auto transition-opacity duration-150 ${pBusy ? 'opacity-40' : 'opacity-100'}`}
+                          />
+                        </div>
                         <div
-                          className={`absolute z-20 pointer-events-none -translate-x-1/2 ${
-                            ctxDrawingTopPct - ctxBoxTopPct >= 6 ? '-translate-y-[calc(100%+3px)]' : 'translate-y-1'
+                          className={`absolute border-[1.5px] border-dashed pointer-events-none z-10 ${
+                            paperLayout ? 'border-marker' : 'border-line'
                           }`}
-                          style={{ left: `${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`, top: `${ctxDrawingTopPct}%` }}
-                        >
-                          <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
+                          style={contextDrawingStyle}
+                        />
+                        {paperLayout && (
+                          <>
+                            <div
+                              className={`absolute z-20 pointer-events-none -translate-x-1/2 ${
+                                ctxDrawingTopPct - ctxBoxTopPct >= 6 ? '-translate-y-[calc(100%+3px)]' : 'translate-y-1'
+                              }`}
+                              style={{ left: `${ctxDrawingLeftPct + ctxDrawingWidthPct / 2}%`, top: `${ctxDrawingTopPct}%` }}
+                            >
+                              <DrawPillBadge label={drawBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
+                            </div>
+                            <div
+                              className="absolute z-20 pointer-events-none -translate-x-1/2 translate-y-1"
+                              style={{ left: `${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`, top: `${ctxBoxTopPct + ctxBoxHeightPct}%` }}
+                            >
+                              <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
+                            </div>
+                          </>
+                        )}
+                        <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
+                        <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
+                        <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
+                        <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
+                        <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxBoxTopPct}%` }} />
+                        <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxBoxTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
+                        <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxBoxLeftPct}%`, top: `${ctxMidYPct}%` }} />
+                        <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
+                        {!paperLayout && (
+                          <>
+                            <DimLabel left={`${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`} top={`max(calc(${ctxBoxTopPct}% - 9px), 25px)`}>{fmtMm(ctxBoxW)}</DimLabel>
+                            <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxBoxTopPct}%`, height: `${ctxBoxHeightPct}%` }} />
+                            <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxBoxH)}</DimLabel>
+                          </>
+                        )}
+                      </div>
+                      {pBusy && (
+                        <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
+                          <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
                         </div>
-                        <div
-                          className="absolute z-20 pointer-events-none -translate-x-1/2 translate-y-1"
-                          style={{ left: `${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`, top: `${ctxBoxTopPct + ctxBoxHeightPct}%` }}
-                        >
-                          <PaperPillBadge label={paperBadgeLabel(paperLayout, paperUnit)} className="text-[10px] px-1.5 py-0.5" />
-                        </div>
-                      </>
-                    )}
-                    <div className="absolute w-2.5 h-2.5 rounded-full bg-nail -translate-x-1/2 -translate-y-1/2" style={{ left: '0%', top: '0%' }} />
-                    <div className="absolute w-2.5 h-2.5 rounded-full bg-nail translate-x-1/2 -translate-y-1/2" style={{ right: '0%', top: '0%' }} />
-                    <div className={`${dimLineClass} border-t`} style={{ left: 0, right: 0, top: 0 }} />
-                    <DimLabel left="50%" top="2px" centerY={false}>{fmtMm(topDist!)}</DimLabel>
-                    <div className={`${dimLineClass} border-l`} style={{ left: `${ctxLeftGapXPct}%`, top: 0, height: `${ctxBoxTopPct}%` }} />
-                    <DimLabel left={`min(${ctxLeftGapXPct}%, calc(50% - 60px))`} top={`max(${ctxBoxTopPct / 2}%, 8px)`}>{fmtMm(ctxOffsetY)}</DimLabel>
-                    <div className={`${dimLineClass} border-t`} style={{ left: 0, width: `${ctxBoxLeftPct}%`, top: `${ctxMidYPct}%` }} />
-                    <DimLabel left={`${ctxLeftGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxOffsetX)}</DimLabel>
-                    {!paperLayout && (
-                      <>
-                        <DimLabel left={`${ctxBoxLeftPct + ctxBoxWidthPct / 2}%`} top={`max(calc(${ctxBoxTopPct}% - 9px), 25px)`}>{fmtMm(ctxBoxW)}</DimLabel>
-                        <div className={`${dimLineClass} border-l`} style={{ left: `${ctxRightGapXPct}%`, top: `${ctxBoxTopPct}%`, height: `${ctxBoxHeightPct}%` }} />
-                        <DimLabel left={`${ctxRightGapXPct}%`} top={`${ctxMidYPct}%`}>{fmtMm(ctxBoxH)}</DimLabel>
-                      </>
-                    )}
-                  </div>
-                  {pBusy && (
-                    <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-20">
-                      <div className="w-8 h-8 border-2 border-line border-t-marker rounded-full animate-spin" />
+                      )}
                     </div>
-                  )}
-                </div>
-              ) : null
-            }
-          />
+                  ) : null
+                }
+              />
+            </div>
+          </div>
 
           {/* Status row: progress, error, or metrics */}
           <div className="flex min-h-[2.5rem] flex-col justify-center">
@@ -888,7 +908,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         <div className="min-w-0 space-y-5 border-t border-line pt-4 lg:border-t-0 lg:pt-0 lg:border-l lg:border-line lg:pl-8">
           {/* History toolbar */}
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium uppercase tracking-wider text-muted">Controls</span>
+            <span className="text-sm font-medium text-ink">Settings</span>
             <UndoControls
               canUndo={undoStack.length > 0}
               onUndo={handleUndo}
@@ -901,11 +921,11 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           {/* Physical Pen Tip & Style Card */}
           <div className={`space-y-3 ${optimizing ? 'opacity-40 pointer-events-none' : ''}`}>
         <div className="space-y-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-medium text-ink">
               {isMultiPenActive ? 'Pen kit & colors' : 'Pen tip style'}
             </span>
-            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-[11px]" role="group" aria-label="Surface absorbency">
+            <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs" role="group" aria-label="Surface absorbency">
               {SURFACE_OPTIONS.map((surf) => {
                 const active = penSpec.surface === surf.value
                 return (
@@ -915,7 +935,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     aria-pressed={active}
                     disabled={optimizing}
                     onClick={() => handleSurfaceChange(surf.value)}
-                    className={`px-2 py-0.5 rounded-[5px] font-medium transition-colors ${
+                    className={`min-h-8 px-2.5 py-1 rounded-control font-medium transition-colors ${
                       active ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -944,7 +964,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                         handlePenKitChange({ ...penKit, multiPenEnabled: opt.multi })
                       }
                     }}
-                    className={`py-1.5 rounded-[6px] font-medium transition-colors ${
+                    className={`min-h-9 py-1.5 rounded-control font-medium transition-colors ${
                       active ? 'bg-marker text-marker-ink shadow-sm' : 'text-muted hover:text-ink'
                     }`}
                   >
@@ -963,7 +983,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             />
           ) : (
             <>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5" role="group" aria-label="Pen tip style">
+              <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Pen tip style">
                 {PEN_STYLE_OPTIONS.map((opt) => {
                   const active = penSpec.style === opt.value
                   return (
@@ -973,7 +993,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       aria-pressed={active}
                       disabled={optimizing}
                       onClick={() => handlePenStyleChange(opt.value)}
-                      className={`px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
+                      className={`min-h-9 px-2.5 py-1.5 rounded-control text-xs font-medium border transition-colors ${
                         active
                           ? 'bg-marker border-marker text-marker-ink'
                           : 'bg-well border-line text-ink hover:border-marker'
@@ -1015,7 +1035,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                     aria-pressed={active}
                     disabled={optimizing}
                     onClick={() => handlePenWidthChange(preset)}
-                    className={`px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                    className={`min-h-9 px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
                       active
                         ? 'bg-marker border-marker text-marker-ink'
                         : 'bg-well border-line text-ink hover:border-marker'
@@ -1056,7 +1076,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
 
             <div className="flex items-center justify-between gap-2 pt-0.5">
               <span className="text-xs text-muted">Ink color</span>
-              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+              <div className="flex items-center gap-1 flex-wrap justify-end">
                 {QUICK_INK_SWATCHES.slice(0, 7).map((sw) => {
                   const active = (penSpec.color ?? DEFAULT_INK_COLOR).toLowerCase() === sw.color.toLowerCase()
                   return (
@@ -1067,11 +1087,15 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                       aria-label={`Ink color ${sw.name}`}
                       aria-pressed={active}
                       onClick={() => updatePenSpec({ ...penSpec, color: sw.color })}
-                      className={`w-4 h-4 rounded-full border transition-transform ${
-                        active ? 'ring-2 ring-marker scale-110 border-white' : 'border-ink/25 hover:scale-105'
-                      }`}
-                      style={{ backgroundColor: sw.color }}
-                    />
+                      className="flex h-8 w-8 items-center justify-center rounded-full"
+                    >
+                      <span
+                        className={`block w-5 h-5 rounded-full border transition-transform ${
+                          active ? 'ring-2 ring-marker scale-110 border-white' : 'border-ink/25 hover:scale-105'
+                        }`}
+                        style={{ backgroundColor: sw.color }}
+                      />
+                    </button>
                   )
                 })}
                 <input
@@ -1079,7 +1103,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                   aria-label="Custom ink color"
                   value={penSpec.color ?? DEFAULT_INK_COLOR}
                   onChange={(e) => updatePenSpec({ ...penSpec, color: e.target.value })}
-                  className="w-5 h-5 rounded cursor-pointer border border-line bg-plaster p-0"
+                  className="w-8 h-8 rounded-control cursor-pointer border border-line bg-plaster p-0.5"
                 />
               </div>
             </div>
@@ -1170,7 +1194,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="optimizerTimeLimit" className="text-sm text-muted">
-                  Optimizer time limit (min)
+                  Optimizer time limit
                 </label>
                 <div className="flex items-center gap-3">
                   <label className="flex items-center gap-1.5 text-xs text-muted hover:text-ink cursor-pointer select-none">
@@ -1185,7 +1209,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                   <span className="text-sm font-semibold text-ink min-w-[4.5rem] text-right">
                     {unlimitedTime
                       ? 'Unlimited'
-                      : timeLimitMin >= 60 && isCopperplate
+                      : timeLimitMin >= 60
                         ? `${Math.floor(timeLimitMin / 60)}h${timeLimitMin % 60 ? ` ${timeLimitMin % 60}m` : ''}`
                         : `${timeLimitMin} min`}
                   </span>
@@ -1200,7 +1224,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
                 value={timeLimitMin}
                 disabled={unlimitedTime}
                 onChange={(e) => setTimeLimitMin(Number(e.target.value))}
-                className={`w-full h-2 sm:h-2.5 rounded-full accent-marker ${
+                className={`w-full h-[8px] rounded-full accent-marker ${
                   unlimitedTime ? 'opacity-40 cursor-not-allowed' : 'cursor-pointer'
                 }`}
               />
@@ -1213,7 +1237,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
               : undefined
             if (param.type === 'row') {
               return (
-                <div key={idx} className={`grid grid-cols-1 gap-4 ${param.items.length === 3 ? 'sm:grid-cols-3' : 'sm:grid-cols-2'}`}>
+                <div key={idx} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 2xl:grid-cols-2 gap-4">
                   {param.items.map((item) => (
                     <div key={item.id} className={item.type === 'checkbox' ? 'min-w-0 flex items-end pb-1' : 'min-w-0'}>
                       {renderLeaf(item, params, handleParamChange, lockOptions)}
@@ -1275,7 +1299,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
       </label>}
 
       <div className="space-y-3 pt-1">
-        <Button onClick={handleAccept} disabled={!result || !commandsText || busy || exceedsStorage}>
+        <Button onClick={handleAccept} disabled={acceptDisabled}>
           Accept
         </Button>
         {isMockMode() && (
@@ -1288,6 +1312,29 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         </Button>
       </div>
         </div>
+      </div>
+
+      {/* Sticky mobile bottom summary + primary action bar */}
+      <div className="lg:hidden sticky bottom-0 z-20 -mx-4 sm:-mx-6 px-4 sm:px-6 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] bg-plaster/95 backdrop-blur border-t border-line flex items-center justify-between gap-3">
+        <div className="min-w-0 text-xs text-muted tabular-nums">
+          {exceedsStorage ? (
+            <p className="font-medium text-caution">Exceeds storage ({commandsKb} KB)</p>
+          ) : busy ? (
+            <p className="font-medium text-ink">{optimizing ? 'Optimizing…' : 'Rendering…'}</p>
+          ) : (
+            <>
+              <p className="font-medium text-ink truncate">
+                {drawingSec !== null ? `About ${formatDuration(drawingSec)}` : 'Ready to send'}
+              </p>
+              {commandsKb !== null && (
+                <p className="truncate">{commandsKb} KB</p>
+              )}
+            </>
+          )}
+        </div>
+        <Button fullWidth={false} onClick={handleAccept} disabled={acceptDisabled} className="shrink-0 px-6">
+          Accept
+        </Button>
       </div>
 
       {simulating && wallCommands && topDist && (
