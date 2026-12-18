@@ -213,7 +213,8 @@ class LiveInkCanvas {
     private readonly corePx: number;
     private readonly invFeatherPx: number;
     private readonly totalRPx: number;
-    private scratchCov: Float32Array;
+    private readonly scratchCov: Float32Array;
+    private dirtyIdx: Int32Array;
 
     constructor(gw: number, gh: number, pxPerMm: number, physics: PenPhysics) {
         this.gw = gw;
@@ -232,7 +233,8 @@ class LiveInkCanvas {
         this.corePx = Math.max(0, trueHalfPx - 0.5 * featherPx);
         this.invFeatherPx = 1 / Math.max(1e-4, featherPx);
         this.totalRPx = this.corePx + featherPx;
-        this.scratchCov = new Float32Array(256 * 256);
+        this.scratchCov = new Float32Array(gw * gh);
+        this.dirtyIdx = new Int32Array(4096);
     }
 
     computeReflectance(): Float32Array {
@@ -253,36 +255,15 @@ class LiveInkCanvas {
         if (len < 2) return;
         const ppm = this.pxPerMm;
         const r = this.totalRPx;
-        let minX = Infinity;
-        let maxX = -Infinity;
-        let minY = Infinity;
-        let maxY = -Infinity;
-        for (let i = 0; i < len; i++) {
-            const px = xs[i] * ppm;
-            const py = ys[i] * ppm;
-            if (px < minX) minX = px;
-            if (px > maxX) maxX = px;
-            if (py < minY) minY = py;
-            if (py > maxY) maxY = py;
-        }
-
-        const ix0 = Math.max(0, Math.floor(minX - r - 1));
-        const ix1 = Math.min(this.gw - 1, Math.ceil(maxX + r + 1));
-        const iy0 = Math.max(0, Math.floor(minY - r - 1));
-        const iy1 = Math.min(this.gh - 1, Math.ceil(maxY + r + 1));
-        if (ix1 < ix0 || iy1 < iy0) return;
-
-        const bw = ix1 - ix0 + 1;
-        const bh = iy1 - iy0 + 1;
-        const boxArea = bw * bh;
-        if (this.scratchCov.length < boxArea) {
-            this.scratchCov = new Float32Array(Math.max(boxArea, this.scratchCov.length * 2));
-        }
-        const localCov = this.scratchCov;
-        localCov.fill(0, 0, boxArea);
-
+        const rSq = r * r;
         const corePx = this.corePx;
+        const coreSq = corePx * corePx;
         const invF = this.invFeatherPx;
+        const gw = this.gw;
+        const gh = this.gh;
+        const localCov = this.scratchCov;
+        let dirty = this.dirtyIdx;
+        let dirtyCount = 0;
 
         for (let k = 0; k < len - 1; k++) {
             const ax = xs[k] * ppm;
@@ -292,30 +273,47 @@ class LiveInkCanvas {
             const dx = bx - ax;
             const dy = by - ay;
             const len2 = dx * dx + dy * dy;
+            const invLen2 = len2 > 1e-6 ? 1 / len2 : 0;
 
-            const sx0 = Math.max(ix0, Math.floor(Math.min(ax, bx) - r));
-            const sx1 = Math.min(ix1, Math.ceil(Math.max(ax, bx) + r));
-            const sy0 = Math.max(iy0, Math.floor(Math.min(ay, by) - r));
-            const sy1 = Math.min(iy1, Math.ceil(Math.max(ay, by) + r));
+            const sx0 = Math.max(0, Math.floor((ax < bx ? ax : bx) - r));
+            const sx1 = Math.min(gw - 1, Math.ceil((ax > bx ? ax : bx) + r));
+            const sy0 = Math.max(0, Math.floor((ay < by ? ay : by) - r));
+            const sy1 = Math.min(gh - 1, Math.ceil((ay > by ? ay : by) + r));
             if (sx1 < sx0 || sy1 < sy0) continue;
 
             for (let iy = sy0; iy <= sy1; iy++) {
                 const pyRel = iy + 0.5 - ay;
-                const lRow = (iy - iy0) * bw;
+                const gRow = iy * gw;
                 for (let ix = sx0; ix <= sx1; ix++) {
                     const pxRel = ix + 0.5 - ax;
-                    const t = len2 > 1e-6 ? Math.max(0, Math.min(1, (pxRel * dx + pyRel * dy) / len2)) : 0;
-                    const dist = Math.hypot(pxRel - t * dx, pyRel - t * dy);
-                    if (dist >= r) continue;
+                    let t = invLen2 > 0 ? (pxRel * dx + pyRel * dy) * invLen2 : 0;
+                    if (t < 0) t = 0;
+                    else if (t > 1) t = 1;
+                    const ex = pxRel - t * dx;
+                    const ey = pyRel - t * dy;
+                    const distSq = ex * ex + ey * ey;
+                    if (distSq >= rSq) continue;
                     let cov: number;
-                    if (dist <= corePx) {
+                    if (distSq <= coreSq) {
                         cov = 1;
                     } else {
-                        const u = (dist - corePx) * invF;
+                        const u = (Math.sqrt(distSq) - corePx) * invF;
                         cov = u >= 1 ? 0 : 1 - u * u * (3 - 2 * u);
                     }
-                    const li = lRow + (ix - ix0);
-                    if (cov > localCov[li]) localCov[li] = cov;
+                    const gi = gRow + ix;
+                    const prev = localCov[gi];
+                    if (cov > prev) {
+                        if (prev === 0) {
+                            if (dirtyCount >= dirty.length) {
+                                const grown = new Int32Array(dirty.length * 2);
+                                grown.set(dirty);
+                                dirty = grown;
+                                this.dirtyIdx = grown;
+                            }
+                            dirty[dirtyCount++] = gi;
+                        }
+                        localCov[gi] = cov;
+                    }
                 }
             }
         }
@@ -324,18 +322,13 @@ class LiveInkCanvas {
         const invLog = this.invLog1ma;
         const passes = this.physicalPasses;
         const dose = this.opticalDose;
-        const gw = this.gw;
 
-        for (let iy = iy0; iy <= iy1; iy++) {
-            const gRow = iy * gw;
-            const lRow = (iy - iy0) * bw;
-            for (let ix = ix0; ix <= ix1; ix++) {
-                const c = localCov[lRow + (ix - ix0)];
-                if (c <= 0) continue;
-                const gi = gRow + ix;
-                passes[gi] += c;
-                dose[gi] += c >= 1 ? 1 : Math.log(Math.max(1e-6, 1 - alpha * c)) * invLog;
-            }
+        for (let d = 0; d < dirtyCount; d++) {
+            const gi = dirty[d];
+            const c = localCov[gi];
+            localCov[gi] = 0;
+            passes[gi] += c;
+            dose[gi] += c >= 1 ? 1 : Math.log(Math.max(1e-6, 1 - alpha * c)) * invLog;
         }
     }
 }
@@ -405,6 +398,29 @@ export function dilateMask3x3(mask: Uint8Array, w: number, h: number): Uint8Arra
     return out;
 }
 
+export interface CopperplateStructure {
+    gw: number;
+    gh: number;
+    pxPerMm: number;
+    rawLuma: Float32Array;
+    blurFine: Float32Array;
+    blurMed: Float32Array;
+    tx: Float32Array;
+    ty: Float32Array;
+    ridge: Float32Array;
+    salience: Float32Array;
+    opaqueMask: Uint8Array;
+}
+
+export interface CopperplateGenerateOptions {
+    /** Reusable structure-tensor analysis from computeCopperplateStructure (same flowSmoothness & backgroundAngleDeg). */
+    precomputedStructure?: CopperplateStructure;
+    /** Skip TSP travel optimization and cubic Bezier fitting during optimizer search. */
+    fastDraft?: boolean;
+    /** Optional cap on the internal working grid dimension (defaults to 1400). */
+    maxGridPx?: number;
+}
+
 interface AnalyzedFields {
     gw: number;
     gh: number;
@@ -419,14 +435,17 @@ interface AnalyzedFields {
     opaqueMask: Uint8Array;
 }
 
-function analyzeImageFields(
+export function computeCopperplateStructure(
     source: LinearSourceField,
-    physics: PenPhysics,
-    params: CopperplateFlowParams,
-): AnalyzedFields {
-    const { widthMm, heightMm } = params;
+    widthMm: number,
+    heightMm: number,
+    bounds: ScoreBounds,
+    flowSmoothness: number,
+    backgroundAngleDeg: number,
+    maxGridPx = 1400,
+): CopperplateStructure {
     const maxDim = Math.max(widthMm, heightMm, 1);
-    const pxPerMm = Math.max(1.0, Math.min(2.0, 1400 / maxDim));
+    const pxPerMm = Math.max(1.0, Math.min(2.0, maxGridPx / maxDim));
     const gw = Math.max(8, Math.round(widthMm * pxPerMm));
     const gh = Math.max(8, Math.round(heightMm * pxPerMm));
     const n = gw * gh;
@@ -436,10 +455,10 @@ function analyzeImageFields(
     const opaqueMask = new Uint8Array(n);
     const cellMm = 1 / pxPerMm;
 
-    const bLeft = params.bounds.left;
-    const bRight = params.bounds.right;
-    const bTop = params.bounds.top;
-    const bBottom = params.bounds.bottom;
+    const bLeft = bounds.left;
+    const bRight = bounds.right;
+    const bTop = bounds.top;
+    const bBottom = bounds.bottom;
 
     for (let iy = 0; iy < gh; iy++) {
         const y0 = iy * cellMm;
@@ -472,7 +491,7 @@ function analyzeImageFields(
     gaussianBlurInPlace(blurMed, gw, gh, 5.5 * pxPerMm);
 
     // 1. Generalized multi-scale Structure Tensor (Edge Tangent Flow)
-    const smoothScale = Math.max(0.5, Math.min(2.0, params.flowSmoothness));
+    const smoothScale = Math.max(0.5, Math.min(2.0, flowSmoothness));
 
     // Fine gradient for sharp subject detail
     const lumaFine = rawLuma.slice();
@@ -561,7 +580,7 @@ function analyzeImageFields(
     }
 
     // Blend double-angle tensor components with graceful fallback sweep in low-coherence areas
-    const priorAngle = (params.backgroundAngleDeg * Math.PI) / 180;
+    const priorAngle = (backgroundAngleDeg * Math.PI) / 180;
     const cos2Prior = -Math.cos(2 * priorAngle);
     const sin2Prior = -Math.sin(2 * priorAngle);
 
@@ -616,6 +635,27 @@ function analyzeImageFields(
     for (let i = 0; i < n; i++) {
         ridge[i] = Math.max(0, Math.min(1, (blurRidge[i] - blurNarrow[i]) * 5.0));
     }
+
+    return { gw, gh, pxPerMm, rawLuma, blurFine, blurMed, tx, ty, ridge, salience, opaqueMask };
+}
+
+function analyzeImageFields(
+    source: LinearSourceField,
+    physics: PenPhysics,
+    params: CopperplateFlowParams,
+    options?: CopperplateGenerateOptions,
+): AnalyzedFields {
+    const structure = options?.precomputedStructure ?? computeCopperplateStructure(
+        source,
+        params.widthMm,
+        params.heightMm,
+        params.bounds,
+        params.flowSmoothness,
+        params.backgroundAngleDeg,
+        options?.maxGridPx ?? 1400,
+    );
+    const { gw, gh, pxPerMm, rawLuma, blurFine, blurMed, tx, ty, ridge, salience, opaqueMask } = structure;
+    const n = gw * gh;
 
     // Tone mapping: apply brightness, contrast, blackPoint/whitePoint, local detail boost, gamma
     const bp = Math.max(0, Math.min(0.95, params.blackPoint));
@@ -923,6 +963,52 @@ export function fmtCoord(v: number): string {
     return Object.is(r, -0) ? '0' : String(r);
 }
 
+/** Fast iterative Douglas-Peucker polyline simplification for draft optimizer evaluation. */
+export function simplifyPolylineRdp(pts: Pt[], epsMm: number): Pt[] {
+    const n = pts.length;
+    if (n <= 2) return pts;
+    const epsSq = epsMm * epsMm;
+    const keep = new Uint8Array(n);
+    keep[0] = 1;
+    keep[n - 1] = 1;
+    const stack: number[] = [0, n - 1];
+    while (stack.length > 0) {
+        const end = stack.pop()!;
+        const start = stack.pop()!;
+        const ax = pts[start].x;
+        const ay = pts[start].y;
+        const dx = pts[end].x - ax;
+        const dy = pts[end].y - ay;
+        const lenSq = dx * dx + dy * dy;
+        let maxD = -1;
+        let maxIdx = -1;
+        for (let i = start + 1; i < end; i++) {
+            const px = pts[i].x - ax;
+            const py = pts[i].y - ay;
+            let dSq: number;
+            if (lenSq < 1e-12) {
+                dSq = px * px + py * py;
+            } else {
+                const t = Math.max(0, Math.min(1, (px * dx + py * dy) / lenSq));
+                const ex = px - t * dx;
+                const ey = py - t * dy;
+                dSq = ex * ex + ey * ey;
+            }
+            if (dSq > maxD) {
+                maxD = dSq;
+                maxIdx = i;
+            }
+        }
+        if (maxD > epsSq && maxIdx >= 0) {
+            keep[maxIdx] = 1;
+            stack.push(start, maxIdx, maxIdx, end);
+        }
+    }
+    const out: Pt[] = [];
+    for (let i = 0; i < n; i++) if (keep[i]) out.push(pts[i]);
+    return out;
+}
+
 // ---------------------------------------------------------------------------
 // Core Generator
 // ---------------------------------------------------------------------------
@@ -932,9 +1018,10 @@ export function generateCopperplateFlow(
     physics: PenPhysics,
     params: CopperplateFlowParams,
     updateStatus: updateStatusFn = () => {},
+    options?: CopperplateGenerateOptions,
 ): GeneratedCopperplateFlow {
     updateStatus(COPPERPLATE_STEPS[0], 0);
-    const fields = analyzeImageFields(source, physics, params);
+    const fields = analyzeImageFields(source, physics, params, options);
     const {
         gw, gh, pxPerMm: ppm,
         targetRefl, targetCov, tx, ty, ridge, salience, brightHighlight, opaqueMask,
@@ -1225,7 +1312,10 @@ export function generateCopperplateFlow(
         return minCov >= 0.72;
     };
 
-    const ordered = orderStrokesOptimized(allStrokes, params.homeX, params.homeY, canJoin, joinDarkMm);
+    const fastDraft = options?.fastDraft === true;
+    const ordered = fastDraft
+        ? allStrokes.filter((s) => s.length >= 2)
+        : orderStrokesOptimized(allStrokes, params.homeX, params.homeY, canJoin, joinDarkMm);
 
     let borderStrokeIdx = -1;
     if (params.plateBorder) {
@@ -1318,6 +1408,11 @@ export function generateCopperplateFlow(
         if (i === borderStrokeIdx) {
             for (let k = 1; k < st.length; k++) {
                 moveTo(st[k].x, st[k].y);
+            }
+        } else if (fastDraft) {
+            const simp = simplifyPolylineRdp(st, 0.18);
+            for (let k = 1; k < simp.length; k++) {
+                moveTo(simp[k].x, simp[k].y);
             }
         } else {
             let maxSal = 0;

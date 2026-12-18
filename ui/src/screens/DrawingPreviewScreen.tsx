@@ -17,6 +17,7 @@ import { Button } from '../components/Button'
 import { DrawingSimulation } from '../components/DrawingSimulation'
 import { buildStitchedMultiPassSimulation } from '../multiPass'
 import { ZigZagOptimize } from '../components/ZigZagOptimize'
+import { CopperplateOptimize } from '../components/CopperplateOptimize'
 import { RenderProgressView } from '../components/RenderProgressView'
 import { CommandPreviewCanvas } from '../components/CommandPreviewCanvas'
 import { PenKitPanel } from '../components/PenKitPanel'
@@ -279,8 +280,9 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
   useEffect(() => {
     localStorage.setItem('muralTimeLimitUnlimited', String(unlimitedTime))
   }, [unlimitedTime])
+  const supportsOptimize = renderer.id === 'rasterZigZag' || renderer.id === 'copperplateFlow'
   const [lockedIds, setLockedIds] = useState<Set<string>>(() => {
-    if (renderer.id !== 'rasterZigZag') return new Set()
+    if (!supportsOptimize) return new Set()
     try {
       const raw = localStorage.getItem(`muralParamLocks_${renderer.id}`)
       if (raw) {
@@ -524,14 +526,20 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
     updatePenSpec({ ...penSpec, surface })
   }
 
-  function handleOptimized(found: Record<string, RendererParamValue>, optimizedResult?: RenderResult) {
+  function handleOptimized(
+    found: Record<string, RendererParamValue>,
+    optimizedResult?: RenderResult,
+    penKitUpdates?: Partial<PenKitConfig>,
+  ) {
     const clean = renderer.id === 'rasterZigZag' ? normalizeZigZagParams(found) : found
+    const nextKit = penKitUpdates ? normalizePenKitConfig({ ...penKit, ...penKitUpdates }) : penKit
     pushUndoSnapshot({ params, penSpec, penKit })
     setParams(clean)
+    if (penKitUpdates) setPenKit(nextKit)
     if (optimizedResult) {
       adoptResult(optimizedResult)
     } else {
-      triggerRender(clean, penSpec, penKit)
+      triggerRender(clean, penSpec, nextKit)
     }
   }
 
@@ -1091,6 +1099,24 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         />
       )}
 
+      {renderer.id === 'copperplateFlow' && imageState && topDist && (
+        <CopperplateOptimize
+          imageState={imageState}
+          params={params}
+          penSpec={penSpec}
+          penKit={penKit}
+          state={state}
+          topDistance={topDist}
+          paperLayout={paperLayout}
+          drawSpeed={drawSpeed}
+          timeLimitMin={unlimitedTime ? null : timeLimitMin}
+          lockedIds={lockedIds}
+          disabled={busy}
+          onRunning={setOptimizing}
+          onFound={handleOptimized}
+        />
+      )}
+
       {/* Renderer parameter sliders */}
       <fieldset disabled={optimizing} className={`space-y-5 min-w-0 ${optimizing ? 'opacity-40' : ''}`}>
         <div className="flex items-center justify-between gap-3">
@@ -1106,7 +1132,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
             </label>
           )}
           <div className="flex items-center gap-3 ml-auto">
-            {renderer.id === 'rasterZigZag' && lockedIds.size > 0 && (
+            {supportsOptimize && lockedIds.size > 0 && (
               <button
                 type="button"
                 onClick={handleUnlockAll}
@@ -1126,7 +1152,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
         </div>
 
         <div className="space-y-4">
-          {renderer.id === 'rasterZigZag' && imageState && topDist && (
+          {supportsOptimize && imageState && topDist && (
             <div className="space-y-1">
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="optimizerTimeLimit" className="text-sm text-muted">
@@ -1164,7 +1190,7 @@ export function DrawingPreviewScreen({ state, svgState, imageState, renderer, on
           )}
 
           {renderer.params.map((param, idx) => {
-            const lockOptions = renderer.id === 'rasterZigZag'
+            const lockOptions = supportsOptimize
               ? { lockedIds, onToggleLock: handleToggleLock }
               : undefined
             if (param.type === 'row') {

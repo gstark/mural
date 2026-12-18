@@ -40,6 +40,7 @@ import {
     fmtCoord,
     orderStrokesOptimized,
     sampleVec,
+    simplifyPolylineRdp,
     sobelGradients,
     traceStreamline,
 } from './copperplateFlow';
@@ -89,7 +90,8 @@ class LiveRgbInkCanvas {
     readonly curG: Float32Array;
     readonly curB: Float32Array;
     readonly physicalPasses: Float32Array;
-    private scratchCov: Float32Array;
+    private readonly scratchCov: Float32Array;
+    private dirtyIdx: Int32Array;
 
     constructor(gw: number, gh: number, pxPerMm: number) {
         this.gw = gw;
@@ -103,10 +105,18 @@ class LiveRgbInkCanvas {
         this.curG.fill(1);
         this.curB.fill(1);
         this.physicalPasses = new Float32Array(n);
-        this.scratchCov = new Float32Array(256 * 256);
+        this.scratchCov = new Float32Array(n);
+        this.dirtyIdx = new Int32Array(4096);
     }
 
-    addStroke(xs: Float32Array, ys: Float32Array, len: number, physics: PenPhysics) {
+    addStroke(
+        xs: Float32Array,
+        ys: Float32Array,
+        len: number,
+        physics: PenPhysics,
+        combinedPasses?: Float32Array,
+        scaleShared = 1,
+    ) {
         if (len < 2) return;
         const ppm = this.pxPerMm;
         const alpha = physics.singlePassOpacity;
@@ -119,34 +129,11 @@ class LiveRgbInkCanvas {
         const maxCorePx = Math.max(0, maxHalfPx - 0.5 * featherPx);
         const maxRPx = maxCorePx + featherPx;
         const invF = 1 / Math.max(1e-4, featherPx);
-
-        let minX = Infinity;
-        let maxX = -Infinity;
-        let minY = Infinity;
-        let maxY = -Infinity;
-        for (let i = 0; i < len; i++) {
-            const px = xs[i] * ppm;
-            const py = ys[i] * ppm;
-            if (px < minX) minX = px;
-            if (px > maxX) maxX = px;
-            if (py < minY) minY = py;
-            if (py > maxY) maxY = py;
-        }
-
-        const ix0 = Math.max(0, Math.floor(minX - maxRPx - 1));
-        const ix1 = Math.min(this.gw - 1, Math.ceil(maxX + maxRPx + 1));
-        const iy0 = Math.max(0, Math.floor(minY - maxRPx - 1));
-        const iy1 = Math.min(this.gh - 1, Math.ceil(maxY + maxRPx + 1));
-        if (ix1 < ix0 || iy1 < iy0) return;
-
-        const bw = ix1 - ix0 + 1;
-        const bh = iy1 - iy0 + 1;
-        const boxArea = bw * bh;
-        if (this.scratchCov.length < boxArea) {
-            this.scratchCov = new Float32Array(Math.max(boxArea, this.scratchCov.length * 2));
-        }
+        const gw = this.gw;
+        const gh = this.gh;
         const localCov = this.scratchCov;
-        localCov.fill(0, 0, boxArea);
+        let dirty = this.dirtyIdx;
+        let dirtyCount = 0;
 
         for (let k = 0; k < len - 1; k++) {
             const ax = xs[k] * ppm;
@@ -156,6 +143,7 @@ class LiveRgbInkCanvas {
             const dx = bx - ax;
             const dy = by - ay;
             const len2 = dx * dx + dy * dy;
+            const invLen2 = len2 > 1e-6 ? 1 / len2 : 0;
 
             let segCorePx = maxCorePx;
             let segRPx = maxRPx;
@@ -165,30 +153,48 @@ class LiveRgbInkCanvas {
                 segCorePx = Math.max(0, segHalfPx - 0.5 * featherPx);
                 segRPx = segCorePx + featherPx;
             }
+            const segRSq = segRPx * segRPx;
+            const segCoreSq = segCorePx * segCorePx;
 
-            const sx0 = Math.max(ix0, Math.floor(Math.min(ax, bx) - segRPx));
-            const sx1 = Math.min(ix1, Math.ceil(Math.max(ax, bx) + segRPx));
-            const sy0 = Math.max(iy0, Math.floor(Math.min(ay, by) - segRPx));
-            const sy1 = Math.min(iy1, Math.ceil(Math.max(ay, by) + segRPx));
+            const sx0 = Math.max(0, Math.floor((ax < bx ? ax : bx) - segRPx));
+            const sx1 = Math.min(gw - 1, Math.ceil((ax > bx ? ax : bx) + segRPx));
+            const sy0 = Math.max(0, Math.floor((ay < by ? ay : by) - segRPx));
+            const sy1 = Math.min(gh - 1, Math.ceil((ay > by ? ay : by) + segRPx));
             if (sx1 < sx0 || sy1 < sy0) continue;
 
             for (let iy = sy0; iy <= sy1; iy++) {
                 const pyRel = iy + 0.5 - ay;
-                const lRow = (iy - iy0) * bw;
+                const gRow = iy * gw;
                 for (let ix = sx0; ix <= sx1; ix++) {
                     const pxRel = ix + 0.5 - ax;
-                    const t = len2 > 1e-6 ? Math.max(0, Math.min(1, (pxRel * dx + pyRel * dy) / len2)) : 0;
-                    const dist = Math.hypot(pxRel - t * dx, pyRel - t * dy);
-                    if (dist >= segRPx) continue;
+                    let t = invLen2 > 0 ? (pxRel * dx + pyRel * dy) * invLen2 : 0;
+                    if (t < 0) t = 0;
+                    else if (t > 1) t = 1;
+                    const ex = pxRel - t * dx;
+                    const ey = pyRel - t * dy;
+                    const distSq = ex * ex + ey * ey;
+                    if (distSq >= segRSq) continue;
                     let cov: number;
-                    if (dist <= segCorePx) {
+                    if (distSq <= segCoreSq) {
                         cov = 1;
                     } else {
-                        const u = (dist - segCorePx) * invF;
+                        const u = (Math.sqrt(distSq) - segCorePx) * invF;
                         cov = u >= 1 ? 0 : 1 - u * u * (3 - 2 * u);
                     }
-                    const li = lRow + (ix - ix0);
-                    if (cov > localCov[li]) localCov[li] = cov;
+                    const gi = gRow + ix;
+                    const prev = localCov[gi];
+                    if (cov > prev) {
+                        if (prev === 0) {
+                            if (dirtyCount >= dirty.length) {
+                                const grown = new Int32Array(dirty.length * 2);
+                                grown.set(dirty);
+                                dirty = grown;
+                                this.dirtyIdx = grown;
+                            }
+                            dirty[dirtyCount++] = gi;
+                        }
+                        localCov[gi] = cov;
+                    }
                 }
             }
         }
@@ -199,21 +205,21 @@ class LiveRgbInkCanvas {
         const curG = this.curG;
         const curB = this.curB;
         const passes = this.physicalPasses;
-        const gw = this.gw;
 
-        for (let iy = iy0; iy <= iy1; iy++) {
-            const gRow = iy * gw;
-            const lRow = (iy - iy0) * bw;
-            for (let ix = ix0; ix <= ix1; ix++) {
-                const c = localCov[lRow + (ix - ix0)];
-                if (c <= 0) continue;
-                const gi = gRow + ix;
-                passes[gi] += c;
-                const optD = c >= 1 ? 1 : Math.log(Math.max(1e-6, 1 - alpha * c)) * invLog1ma;
-                curR[gi] = applyInkDose(curR[gi], inkR, log1ma, optD, inkType);
-                curG[gi] = applyInkDose(curG[gi], inkG, log1ma, optD, inkType);
-                curB[gi] = applyInkDose(curB[gi], inkB, log1ma, optD, inkType);
+        for (let d = 0; d < dirtyCount; d++) {
+            const gi = dirty[d];
+            const c = localCov[gi];
+            localCov[gi] = 0;
+            const nextP = passes[gi] + c;
+            passes[gi] = nextP;
+            if (combinedPasses) {
+                const s = nextP * scaleShared;
+                if (s > combinedPasses[gi]) combinedPasses[gi] = s;
             }
+            const optD = c >= 1 ? 1 : Math.log(Math.max(1e-6, 1 - alpha * c)) * invLog1ma;
+            curR[gi] = applyInkDose(curR[gi], inkR, log1ma, optD, inkType);
+            curG[gi] = applyInkDose(curG[gi], inkG, log1ma, optD, inkType);
+            curB[gi] = applyInkDose(curB[gi], inkB, log1ma, optD, inkType);
         }
     }
 }
@@ -242,15 +248,45 @@ interface ColorAnalyzedFields {
     opaqueMask: Uint8Array;
 }
 
-function analyzeColorFields(
+export interface ColorStructure {
+    gw: number;
+    gh: number;
+    pxPerMm: number;
+    rawR: Float32Array;
+    rawG: Float32Array;
+    rawB: Float32Array;
+    rawLuma: Float32Array;
+    blurFine: Float32Array;
+    blurMed: Float32Array;
+    uBase: Float32Array;
+    vBase: Float32Array;
+    priorWeight: Float32Array;
+    ridge: Float32Array;
+    salience: Float32Array;
+    opaqueMask: Uint8Array;
+}
+
+export interface MultiPenGenerateOptions {
+    /** Reusable Di Zenzo color structure analysis (same flowSmoothness & finestWidthMm). */
+    precomputedStructure?: ColorStructure;
+    /** Skip TSP travel optimization and cubic Bezier fitting during optimizer search. */
+    fastDraft?: boolean;
+    /** Optional cap on the internal working grid dimension (defaults to 1300). */
+    maxGridPx?: number;
+}
+
+export function computeColorStructure(
     source: LinearSourceField,
     finestWidthMm: number,
-    params: MultiPenCopperplateParams,
-): ColorAnalyzedFields {
-    const { widthMm, heightMm } = params;
+    widthMm: number,
+    heightMm: number,
+    bounds: ScoreBounds,
+    flowSmoothness: number,
+    maxGridPx = 1300,
+): ColorStructure {
     const maxDim = Math.max(widthMm, heightMm, 1);
     const fineBoost = finestWidthMm <= 0.6 ? 2.2 : 2.0;
-    const pxPerMm = Math.max(1.0, Math.min(fineBoost, 1300 / maxDim));
+    const pxPerMm = Math.max(1.0, Math.min(fineBoost, maxGridPx / maxDim));
     const gw = Math.max(8, Math.round(widthMm * pxPerMm));
     const gh = Math.max(8, Math.round(heightMm * pxPerMm));
     const n = gw * gh;
@@ -264,10 +300,10 @@ function analyzeColorFields(
     const opaqueMask = new Uint8Array(n);
     const cellMm = 1 / pxPerMm;
 
-    const bLeft = params.bounds.left;
-    const bRight = params.bounds.right;
-    const bTop = params.bounds.top;
-    const bBottom = params.bounds.bottom;
+    const bLeft = bounds.left;
+    const bRight = bounds.right;
+    const bTop = bounds.top;
+    const bBottom = bounds.bottom;
 
     for (let iy = 0; iy < gh; iy++) {
         const y0 = iy * cellMm;
@@ -310,7 +346,7 @@ function analyzeColorFields(
     gaussianBlurInPlace(blurMed, gw, gh, 5.5 * pxPerMm);
 
     // Di Zenzo multi-scale color structure tensor (L + OKLab chroma a, b)
-    const smoothScale = Math.max(0.5, Math.min(2.0, params.flowSmoothness));
+    const smoothScale = Math.max(0.5, Math.min(2.0, flowSmoothness));
 
     const lumaFine = rawLuma.slice();
     gaussianBlurInPlace(lumaFine, gw, gh, 1.1 * pxPerMm);
@@ -438,6 +474,35 @@ function analyzeColorFields(
     for (let i = 0; i < n; i++) {
         ridge[i] = Math.max(0, Math.min(1, (blurRidge[i] - blurNarrow[i]) * 5.0));
     }
+
+    return {
+        gw, gh, pxPerMm,
+        rawR, rawG, rawB, rawLuma, blurFine, blurMed,
+        uBase, vBase, priorWeight, ridge, salience, opaqueMask,
+    };
+}
+
+function analyzeColorFields(
+    source: LinearSourceField,
+    finestWidthMm: number,
+    params: MultiPenCopperplateParams,
+    options?: MultiPenGenerateOptions,
+): ColorAnalyzedFields {
+    const structure = options?.precomputedStructure ?? computeColorStructure(
+        source,
+        finestWidthMm,
+        params.widthMm,
+        params.heightMm,
+        params.bounds,
+        params.flowSmoothness,
+        options?.maxGridPx ?? 1300,
+    );
+    const {
+        gw, gh, pxPerMm,
+        rawR, rawG, rawB, rawLuma, blurFine, blurMed,
+        uBase, vBase, priorWeight, ridge, salience, opaqueMask,
+    } = structure;
+    const n = gw * gh;
 
     // Luminance-preserving tone mapping + OKLab saturation control
     const bp = Math.max(0, Math.min(0.95, params.blackPoint));
@@ -1104,6 +1169,7 @@ function emitLayerCommands(
     gh: number,
     ppm: number,
     addPlateBorder: boolean,
+    fastDraft = false,
 ): {
     commands: string[];
     distance: number;
@@ -1113,7 +1179,9 @@ function emitLayerCommands(
     strokeCount: number;
     exceedsByteLimit: boolean;
 } {
-    const ordered = orderStrokesOptimized(strokes, params.homeX, params.homeY, canJoin, joinDarkMm);
+    const ordered = fastDraft
+        ? strokes.filter((s) => s.length >= 2)
+        : orderStrokesOptimized(strokes, params.homeX, params.homeY, canJoin, joinDarkMm);
 
     let borderStrokeIdx = -1;
     if (addPlateBorder) {
@@ -1203,6 +1271,9 @@ function emitLayerCommands(
         }
         if (i === borderStrokeIdx) {
             for (let k = 1; k < st.length; k++) moveTo(st[k].x, st[k].y);
+        } else if (fastDraft) {
+            const simp = simplifyPolylineRdp(st, 0.18);
+            for (let k = 1; k < simp.length; k++) moveTo(simp[k].x, simp[k].y);
         } else {
             let maxSal = 0;
             for (let k = 0; k < st.length; k += 3) {
@@ -1254,11 +1325,12 @@ export function generateMultiPenCopperplateFlow(
     availableSpecs: PenSpec[],
     params: MultiPenCopperplateParams,
     updateStatus: updateStatusFn = () => {},
+    options?: MultiPenGenerateOptions,
 ): GeneratedMultiPenCopperplate {
     updateStatus(COPPERPLATE_COLOR_STEPS[0], 0);
     const resolvedSpecs = availableSpecs.length > 0 ? availableSpecs : [resolvePenPhysics().spec];
     const finestWidthMm = resolvedSpecs.reduce((m, s) => Math.min(m, s.tipWidthMm), 5.0);
-    const fields = analyzeColorFields(source, finestWidthMm, params);
+    const fields = analyzeColorFields(source, finestWidthMm, params, options);
     const {
         gw, gh, pxPerMm: ppm,
         targetR, targetG, targetB, targetL, targetA, targetBOk,
@@ -1568,30 +1640,29 @@ export function generateMultiPenCopperplateFlow(
         const ownPasses = new Float32Array(n);
         const ownMaxPasses = Math.min(1.65, physics.maxPasses * 0.62);
 
+        // Combined pass guard: stop if EITHER this layer exceeds its own limit OR shared paper soak is reached
+        const combinedPasses = new Float32Array(n);
+        const scaleShared = ownMaxPasses / Math.max(0.5, sharedSoakCap);
+        for (let i = 0; i < n; i++) {
+            combinedPasses[i] = canvas.physicalPasses[i] * scaleShared;
+        }
+
         const commitStroke = (len: number, enqueue: boolean) => {
             grid.addStroke(outX, outY, len, strokeId);
-            canvas.addStroke(outX, outY, len, physics);
+            canvas.addStroke(outX, outY, len, physics, combinedPasses, scaleShared);
             for (let i = 0; i < len; i++) {
                 const gx = Math.max(0, Math.min(gw - 1, Math.floor(outX[i] * ppm)));
                 const gy = Math.max(0, Math.min(gh - 1, Math.floor(outY[i] * ppm)));
-                ownPasses[gy * gw + gx] += 0.9;
+                const gi = gy * gw + gx;
+                const op = ownPasses[gi] + 0.9;
+                ownPasses[gi] = op;
+                if (op > combinedPasses[gi]) combinedPasses[gi] = op;
             }
             const pts: Pt[] = new Array(len);
             for (let i = 0; i < len; i++) pts[i] = { x: outX[i], y: outY[i] };
             layerStrokes.push(pts);
             if (enqueue) enqueuePerp(outX, outY, len, 5);
         };
-
-        // Combined pass guard: stop if EITHER this layer exceeds its own limit OR shared paper soak is reached
-        const combinedPasses = new Float32Array(n);
-        const syncCombinedPasses = () => {
-            const scaleShared = ownMaxPasses / Math.max(0.5, sharedSoakCap);
-            for (let i = 0; i < n; i++) {
-                const s = canvas.physicalPasses[i] * scaleShared;
-                combinedPasses[i] = ownPasses[i] > s ? ownPasses[i] : s;
-            }
-        };
-        syncCombinedPasses();
 
         // PASS 1: Salient structural & strong color-core seeds
         const ss1 = Math.max(2, Math.round(Math.max(1.4, wEff * 2.2) * ppm));
@@ -1630,7 +1701,6 @@ export function generateMultiPenCopperplateFlow(
             const mp = salience[gi] > 0.25 ? minSalientPts : Math.max(4, minStrokePts - 2);
             if (len >= mp) {
                 commitStroke(len, true);
-                if (layerStrokes.length % 12 === 0) syncCombinedPasses();
             }
         }
 
@@ -1657,13 +1727,11 @@ export function generateMultiPenCopperplateFlow(
                 const mp = salience[gi] > 0.30 ? minSalientPts : minPts;
                 if (len >= mp) {
                     commitStroke(len, true);
-                    if (layerStrokes.length % 16 === 0) syncCombinedPasses();
                 }
             }
         };
 
         drainQueue(minStrokePts, stopRatio, 0.88, ownMaxPasses);
-        syncCombinedPasses();
 
         // PASS 2b/2c: Live RGB OKLab Residual Seam & Island Filling (against passGoal through pass k)
         const seamRounds = [
@@ -1730,10 +1798,8 @@ export function generateMultiPenCopperplateFlow(
                 if (len >= mp) {
                     commitStroke(len, cfg.prop);
                     if (cfg.prop) drainQueue(cfg.minL, cfg.stopR, cfg.sepM, ownMaxPasses);
-                    if (layerStrokes.length % 12 === 0) syncCombinedPasses();
                 }
             }
-            syncCombinedPasses();
         }
 
         if (layerStrokes.length > 0) {
@@ -1833,6 +1899,7 @@ export function generateMultiPenCopperplateFlow(
             gh,
             ppm,
             addBorder,
+            options?.fastDraft === true,
         );
 
         layers.push({

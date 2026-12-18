@@ -13,6 +13,7 @@ import { resolvePenPhysics } from './penModel';
 import { renderFiniteCurve, FINITE_CURVE_STEPS } from './finiteCurve';
 import { renderCopperplateFlow, COPPERPLATE_STEPS } from './copperplateFlow';
 import { COPPERPLATE_COLOR_STEPS } from './copperplateColor';
+import { optimizeCopperplateFlow } from './copperplateOptimizer';
 import { RASTER_STYLE_STEPS, renderRasterStyle } from './rasterStyles';
 import { svgSteps } from "./toCommands";
 import { RESULT_STEP } from "./toSvgJson";
@@ -61,6 +62,8 @@ self.onmessage = async (e: MessageEvent<any>) => {
         await renderFiniteCurveRequest(e.data);
     } else if (isRenderCopperplateFlowRequest(e.data)) {
         renderCopperplateFlowRequest(e.data);
+    } else if (isOptimizeCopperplateFlowRequest(e.data)) {
+        runOptimizeCopperplate(e.data);
     } else if (isRenderRasterStyleRequest(e.data)) {
         postResult(renderRasterStyle(e.data, progressReporter(RASTER_STYLE_STEPS)));
     } else {
@@ -310,6 +313,68 @@ function renderCopperplateFlowRequest(request: RequestTypes.RenderCopperplateFlo
     postResult(renderCopperplateFlow(request, progressReporter(steps)));
 }
 
+function runOptimizeCopperplate(request: RequestTypes.OptimizeCopperplateFlowRequest) {
+    const result = optimizeCopperplateFlow({
+        imageData: request.imageData,
+        widthMm: request.widthMm,
+        heightMm: request.heightMm,
+        homeX: request.homeX,
+        homeY: request.homeY,
+        bounds: {
+            left: request.imageLeft,
+            top: request.imageTop,
+            right: request.imageRight,
+            bottom: request.imageBottom,
+        },
+        penSpec: request.penSpec,
+        penWidthMm: request.penWidthMm,
+        penSpecs: request.penSpecs,
+        penSelectionMode: request.penSelectionMode,
+        maxPens: request.maxPens,
+        colorSaturation: request.colorSaturation,
+        machine: request.machine,
+        timeLimitSec: request.timeLimitSec,
+        maxBytes: request.maxBytes,
+        viewingDistanceM: request.viewingDistanceM,
+        initialParams: request.initialParams,
+        lockedParams: request.lockedParams,
+        onProgress: (progress) => {
+            self.postMessage({
+                type: 'optimizeProgress',
+                payload: progress,
+            });
+        },
+    });
+
+    self.postMessage({
+        type: 'optimizeResult',
+        payload: {
+            bestParams: result.bestParams,
+            isMultiPen: result.isMultiPen,
+            renderResult: {
+                commands: result.commands,
+                svgJson: '',
+                distance: result.distance,
+                drawDistance: result.drawDistance,
+                penLiftCount: result.penLiftCount,
+                layers: result.generatedMulti?.layers,
+                toneError: result.score.total,
+                scoreBreakdown: result.score,
+                commandBytes: result.commandBytes,
+                exceedsByteLimit: result.exceedsByteLimit,
+            },
+            score: result.score,
+            seconds: result.seconds,
+            withinTimeLimit: result.withinTimeLimit,
+            withinByteLimit: result.withinByteLimit,
+            limitedByBudget: result.limitedByBudget,
+            evaluations: result.evaluations,
+            estimatedMinPossibleSec: result.estimatedMinPossibleSec,
+            alternatives: result.alternatives,
+        },
+    });
+}
+
 function isVectorizeRequest(obj: any): obj is RequestTypes.VectorizeRequest {
     return typeof obj === 'object' && obj !== null
         && obj.type === 'vectorize'
@@ -339,6 +404,25 @@ function isRenderRasterZigZagRequest(obj: any): obj is RequestTypes.RenderRaster
         && typeof obj.imageTop === 'number'
         && typeof obj.imageRight === 'number'
         && typeof obj.imageBottom === 'number';
+}
+
+function isOptimizeCopperplateFlowRequest(obj: any): obj is RequestTypes.OptimizeCopperplateFlowRequest {
+    return typeof obj === 'object' && obj !== null && obj.type === 'optimizeCopperplateFlow'
+        && typeof obj.imageData === 'object' && obj.imageData !== null
+        && typeof obj.widthMm === 'number' && Number.isFinite(obj.widthMm) && obj.widthMm > 0
+        && typeof obj.heightMm === 'number' && Number.isFinite(obj.heightMm) && obj.heightMm > 0
+        && typeof obj.homeX === 'number' && Number.isFinite(obj.homeX)
+        && typeof obj.homeY === 'number' && Number.isFinite(obj.homeY)
+        && typeof obj.penWidthMm === 'number' && Number.isFinite(obj.penWidthMm) && obj.penWidthMm > 0
+        && (obj.timeLimitSec === null || (typeof obj.timeLimitSec === 'number' && Number.isFinite(obj.timeLimitSec) && obj.timeLimitSec > 0))
+        && typeof obj.maxBytes === 'number' && Number.isFinite(obj.maxBytes) && obj.maxBytes > 0
+        && typeof obj.imageLeft === 'number' && Number.isFinite(obj.imageLeft)
+        && typeof obj.imageTop === 'number' && Number.isFinite(obj.imageTop)
+        && typeof obj.imageRight === 'number' && Number.isFinite(obj.imageRight)
+        && typeof obj.imageBottom === 'number' && Number.isFinite(obj.imageBottom)
+        && typeof obj.machine === 'object' && obj.machine !== null
+        && typeof obj.machine.topDistance === 'number' && Number.isFinite(obj.machine.topDistance) && obj.machine.topDistance > 0
+        && typeof obj.machine.drawSpeed === 'number' && Number.isFinite(obj.machine.drawSpeed) && obj.machine.drawSpeed > 0;
 }
 
 function isOptimizeRasterZigZagRequest(obj: any): obj is RequestTypes.OptimizeRasterZigZagRequest {
@@ -405,6 +489,25 @@ function isRenderCopperplateFlowRequest(obj: any): obj is RequestTypes.RenderCop
         && typeof obj.imageTop === 'number'
         && typeof obj.imageRight === 'number'
         && typeof obj.imageBottom === 'number';
+}
+
+function isOptimizeCopperplateFlowRequest(obj: any): obj is RequestTypes.OptimizeCopperplateFlowRequest {
+    return typeof obj === 'object' && obj !== null && obj.type === 'optimizeCopperplateFlow'
+        && typeof obj.imageData === 'object' && obj.imageData !== null
+        && typeof obj.widthMm === 'number' && Number.isFinite(obj.widthMm) && obj.widthMm > 0
+        && typeof obj.heightMm === 'number' && Number.isFinite(obj.heightMm) && obj.heightMm > 0
+        && typeof obj.homeX === 'number' && Number.isFinite(obj.homeX)
+        && typeof obj.homeY === 'number' && Number.isFinite(obj.homeY)
+        && typeof obj.penWidthMm === 'number' && Number.isFinite(obj.penWidthMm) && obj.penWidthMm > 0
+        && (obj.timeLimitSec === null || (typeof obj.timeLimitSec === 'number' && Number.isFinite(obj.timeLimitSec) && obj.timeLimitSec > 0))
+        && typeof obj.maxBytes === 'number' && Number.isFinite(obj.maxBytes) && obj.maxBytes > 0
+        && typeof obj.imageLeft === 'number' && Number.isFinite(obj.imageLeft)
+        && typeof obj.imageTop === 'number' && Number.isFinite(obj.imageTop)
+        && typeof obj.imageRight === 'number' && Number.isFinite(obj.imageRight)
+        && typeof obj.imageBottom === 'number' && Number.isFinite(obj.imageBottom)
+        && typeof obj.machine === 'object' && obj.machine !== null
+        && typeof obj.machine.topDistance === 'number' && Number.isFinite(obj.machine.topDistance) && obj.machine.topDistance > 0
+        && typeof obj.machine.drawSpeed === 'number' && Number.isFinite(obj.machine.drawSpeed) && obj.machine.drawSpeed > 0;
 }
 
 const RASTER_STYLES = ['spiral', 'hatch', 'edges', 'contours'];

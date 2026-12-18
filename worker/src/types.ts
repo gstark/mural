@@ -29,6 +29,7 @@ import type { PenSpec } from './penModel';
 import type { ZigZagModulation } from './inkCoverage';
 import type { MachineTimingConfig } from './timing';
 import type { OptimizedZigZagParams } from './zigZagOptimizer';
+import type { OptimizedCopperplateParams } from './copperplateOptimizer';
 import type { ViewportMm } from './commandRasterizer';
 
 export type RasterStyleOptions = SpiralOptions | HatchOptions | EdgeOptions | ContourOptions;
@@ -212,6 +213,32 @@ export namespace RequestTypes {
         colorSaturation?: number,
         maxBytes?: number,
         skipSvgJson?: boolean,
+        imageLeft: number,
+        imageTop: number,
+        imageRight: number,
+        imageBottom: number,
+    }
+
+    export type OptimizeCopperplateFlowRequest = {
+        type: 'optimizeCopperplateFlow',
+        imageData: ImageData,
+        widthMm: number,
+        heightMm: number,
+        homeX: number,
+        homeY: number,
+        penWidthMm: number,
+        penSpec?: Partial<PenSpec>,
+        penSpecs?: Partial<PenSpec>[],
+        penSelectionMode?: 'auto' | 'all',
+        maxPens?: number,
+        colorSaturation?: number,
+        machine: MachineTimingConfig,
+        /** Drawing time limit in seconds, or null for unlimited time. */
+        timeLimitSec: number | null,
+        maxBytes: number,
+        viewingDistanceM?: number,
+        initialParams?: Partial<OptimizedCopperplateParams>,
+        lockedParams?: Partial<OptimizedCopperplateParams>,
         imageLeft: number,
         imageTop: number,
         imageRight: number,
