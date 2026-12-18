@@ -126,7 +126,7 @@ export interface PaperPreset {
   label: string
   widthMm: number
   heightMm: number
-  unit: 'in' | 'mm'
+  unit: PaperUnit
 }
 
 export const PAPER_PRESETS: PaperPreset[] = [
@@ -136,6 +136,80 @@ export const PAPER_PRESETS: PaperPreset[] = [
   { id: 'iso-a2', label: 'A2 (420 × 594 mm)', widthMm: 420, heightMm: 594, unit: 'mm' },
   { id: 'iso-a1', label: 'A1 (594 × 841 mm)', widthMm: 594, heightMm: 841, unit: 'mm' },
 ]
+
+const PAPER_PRESETS_STORAGE_KEY = 'muralPaperPresets'
+
+function isPaperPreset(value: unknown): value is PaperPreset {
+  if (typeof value !== 'object' || value === null) return false
+  const p = value as Record<string, unknown>
+  return (
+    typeof p.id === 'string' &&
+    p.id.trim().length > 0 &&
+    typeof p.label === 'string' &&
+    p.label.trim().length > 0 &&
+    typeof p.widthMm === 'number' &&
+    Number.isFinite(p.widthMm) &&
+    p.widthMm >= 50 &&
+    p.widthMm <= 5000 &&
+    typeof p.heightMm === 'number' &&
+    Number.isFinite(p.heightMm) &&
+    p.heightMm >= 50 &&
+    p.heightMm <= 5000 &&
+    isPaperUnit(p.unit)
+  )
+}
+
+export function loadPaperPresets(): PaperPreset[] {
+  try {
+    const raw = localStorage.getItem(PAPER_PRESETS_STORAGE_KEY)
+    if (!raw) return PAPER_PRESETS.map((p) => ({ ...p }))
+    const parsed = JSON.parse(raw)
+    if (Array.isArray(parsed)) {
+      const valid = parsed.filter(isPaperPreset)
+      if (valid.length > 0) return valid
+    }
+  } catch {
+    // Fall back to defaults on corrupt or unavailable storage.
+  }
+  return PAPER_PRESETS.map((p) => ({ ...p }))
+}
+
+export function savePaperPresets(presets: PaperPreset[]): void {
+  try {
+    localStorage.setItem(PAPER_PRESETS_STORAGE_KEY, JSON.stringify(presets))
+  } catch {
+    // Ignore storage errors (private browsing / full storage)
+  }
+}
+
+export function createPaperPreset(label: string, widthMm: number, heightMm: number, unit: PaperUnit): PaperPreset {
+  const id = `paper-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`
+  const cleanW = cleanDecimal(widthMm)
+  const cleanH = cleanDecimal(heightMm)
+  return {
+    id,
+    label: label.trim() || `${formatMeasurement(cleanW, unit)} × ${formatMeasurement(cleanH, unit)}`,
+    widthMm: cleanW,
+    heightMm: cleanH,
+    unit,
+  }
+}
+
+export function findPresetForPaper(presets: PaperPreset[], paper: PaperConfig): PaperPreset | null {
+  if (paper.presetId) {
+    const byId = presets.find((p) => p.id === paper.presetId)
+    if (byId) return byId
+  }
+  const minP = Math.min(paper.widthMm, paper.heightMm)
+  const maxP = Math.max(paper.widthMm, paper.heightMm)
+  return (
+    presets.find((p) => {
+      const minQ = Math.min(p.widthMm, p.heightMm)
+      const maxQ = Math.max(p.widthMm, p.heightMm)
+      return Math.abs(minP - minQ) < 0.6 && Math.abs(maxP - maxQ) < 0.6
+    }) ?? null
+  )
+}
 
 export const DEFAULT_PAPER: PaperConfig = {
   widthMm: Math.round(22 * MM_PER_INCH * 10) / 10,

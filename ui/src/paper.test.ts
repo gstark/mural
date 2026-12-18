@@ -4,9 +4,11 @@ import {
   clampPaperDrawArea,
   cleanDecimal,
   computePaperLayout,
+  createPaperPreset,
   DEFAULT_PAPER,
   DEFAULT_REGISTRATION_MARK_MM,
   evaluatePaperKinematics,
+  findPresetForPaper,
   fitTransformToCanvas,
   formatDimensions,
   formatDual,
@@ -16,13 +18,16 @@ import {
   formatUnitValue,
   generateRegistrationMarksCommands,
   isPaperConfig,
+  loadPaperPresets,
   loadSavedPaperUnit,
   MM_PER_INCH,
   mmToUnit,
   optimalPinDistance,
   optimalTopOffsetMm,
   orientPaperConfig,
+  PAPER_PRESETS,
   resolvePaperDrawBox,
+  savePaperPresets,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
@@ -500,5 +505,41 @@ describe('custom draw area within paper', () => {
 
     const kin = evaluatePaperKinematics({ ...valid, topOffsetMm: insetDrop }, 1100)
     expect(kin.maxLoad).toBeLessThanOrEqual(0.86)
+  })
+})
+
+describe('paper preset definitions', () => {
+  it('creates, persists, edits, and matches paper presets across orientations', () => {
+    const store = new Map<string, string>()
+    const orig = globalThis.localStorage
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => store.set(k, v),
+        removeItem: (k: string) => store.delete(k),
+      },
+    })
+    try {
+      const defaults = loadPaperPresets()
+      expect(defaults.length).toBe(PAPER_PRESETS.length)
+
+      const custom = createPaperPreset('11" × 14" Bristol', 11 * MM_PER_INCH, 14 * MM_PER_INCH, 'in')
+      expect(custom.label).toBe('11" × 14" Bristol')
+      savePaperPresets([...defaults, custom])
+
+      const reloaded = loadPaperPresets()
+      expect(reloaded.some((p) => p.id === custom.id)).toBe(true)
+
+      const matchedByOrientation = findPresetForPaper(reloaded, {
+        widthMm: 14 * MM_PER_INCH,
+        heightMm: 11 * MM_PER_INCH,
+        marginMm: 10,
+        topOffsetMm: 0,
+      })
+      expect(matchedByOrientation?.id).toBe(custom.id)
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: orig })
+    }
   })
 })

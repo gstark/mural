@@ -1,30 +1,38 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { UndoControls } from './UndoControls'
 import { drawBadgeLabel, paperBadgeLabel, SvgPillBadge } from './PaperSizeBadges'
+import { Button } from './Button'
+import { SegmentedControl } from './SegmentedControl'
+import { Sheet } from './Sheet'
+import { showConfirm } from './AlertModal'
 import {
   clampPaperDrawArea,
   cleanDecimal,
   clonePaperConfig,
   computePaperLayout,
+  createPaperPreset,
   DEFAULT_PAPER,
   evaluatePaperKinematics,
+  findPresetForPaper,
   formatDimensions,
   formatDual,
   formatMeasurement,
   formatUnitValue,
+  loadPaperPresets,
   loadSavedPaperUnit,
   mmToUnit,
   optimalTopOffsetMm,
   orientPaperConfig,
-  PAPER_PRESETS,
   PAPER_UNITS,
   resolvePaperDrawBox,
+  savePaperPresets,
   savePaperUnit,
   secondaryUnitFor,
   unitToMm,
   type PaperConfig,
   type PaperKinematicsSummary,
   type PaperLayout,
+  type PaperPreset,
   type PaperUnit,
 } from '../paper'
 
@@ -39,6 +47,8 @@ interface Props {
   hideModeToggle?: boolean
   /** Hide the Portrait / Landscape toggle when the parent screen provides orientation action buttons */
   hideOrientationToggle?: boolean
+  /** Open the "New paper size" modal automatically when this panel mounts */
+  autoOpenNewModal?: boolean
   /** Notify parent when the measurement unit changes */
   onUnitChange?: (unit: PaperUnit) => void
 }
@@ -742,9 +752,22 @@ export function PaperSetupPanel({
   safeYFraction = 0.25,
   hideModeToggle = false,
   hideOrientationToggle = false,
+  autoOpenNewModal = false,
   onUnitChange,
 }: Props) {
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
+  const [presets, setPresets] = useState<PaperPreset[]>(loadPaperPresets)
+  const [editorMode, setEditorMode] = useState<'edit' | 'new' | null>(autoOpenNewModal ? 'new' : null)
+  const [editorId, setEditorId] = useState<string | null>(null)
+  const [editorName, setEditorName] = useState('')
+  const [editorUnit, setEditorUnit] = useState<PaperUnit>(unit)
+  const [editorWidth, setEditorWidth] = useState(() =>
+    autoOpenNewModal ? formatUnitValue(paper?.widthMm ?? DEFAULT_PAPER.widthMm, unit) : '',
+  )
+  const [editorHeight, setEditorHeight] = useState(() =>
+    autoOpenNewModal ? formatUnitValue(paper?.heightMm ?? DEFAULT_PAPER.heightMm, unit) : '',
+  )
+  const [editorError, setEditorError] = useState<string | null>(null)
   const [dropEdited, setDropEdited] = useState(false)
   const [undoStack, setUndoStack] = useState<(PaperConfig | null)[]>([])
   const [redoStack, setRedoStack] = useState<(PaperConfig | null)[]>([])
@@ -826,16 +849,19 @@ export function PaperSetupPanel({
   }
 
   const isLandscape = paper ? paper.widthMm > paper.heightMm : false
+  const activePreset = useMemo(() => (paper ? findPresetForPaper(presets, paper) : null), [presets, paper])
 
-  function selectPreset(presetId: string) {
-    if (presetId === 'custom') {
-      applyChange({ ...(paper ? clonePaperConfig(paper) : { ...DEFAULT_PAPER }), presetId: 'custom' })
-      return
-    }
-    const preset = PAPER_PRESETS.find((p) => p.id === presetId)
-    if (!preset) return
-    const w = isLandscape ? Math.max(preset.widthMm, preset.heightMm) : Math.min(preset.widthMm, preset.heightMm)
-    const h = isLandscape ? Math.min(preset.widthMm, preset.heightMm) : Math.max(preset.widthMm, preset.heightMm)
+  function applyPresetToPaper(preset: PaperPreset, keepOrientation = true) {
+    const w = keepOrientation
+      ? isLandscape
+        ? Math.max(preset.widthMm, preset.heightMm)
+        : Math.min(preset.widthMm, preset.heightMm)
+      : preset.widthMm
+    const h = keepOrientation
+      ? isLandscape
+        ? Math.min(preset.widthMm, preset.heightMm)
+        : Math.max(preset.widthMm, preset.heightMm)
+      : preset.heightMm
     applyChange(
       withAutoDrop(
         clampPaperDrawArea({
@@ -848,6 +874,98 @@ export function PaperSetupPanel({
         }),
       ),
     )
+  }
+
+  function selectPreset(presetId: string) {
+    const preset = presets.find((p) => p.id === presetId)
+    if (!preset) return
+    applyPresetToPaper(preset, true)
+  }
+
+  function openEditModal() {
+    if (!paper) return
+    const target = activePreset
+    const modalUnit = unit
+    setEditorMode('edit')
+    setEditorId(target?.id ?? null)
+    setEditorName(target?.label ?? formatDimensions(paper.widthMm, paper.heightMm, modalUnit))
+    setEditorUnit(modalUnit)
+    setEditorWidth(formatUnitValue(target ? target.widthMm : paper.widthMm, modalUnit))
+    setEditorHeight(formatUnitValue(target ? target.heightMm : paper.heightMm, modalUnit))
+    setEditorError(null)
+  }
+
+  function openNewModal() {
+    const modalUnit = unit
+    const baseW = paper?.widthMm ?? DEFAULT_PAPER.widthMm
+    const baseH = paper?.heightMm ?? DEFAULT_PAPER.heightMm
+    setEditorMode('new')
+    setEditorId(null)
+    setEditorName('')
+    setEditorUnit(modalUnit)
+    setEditorWidth(formatUnitValue(baseW, modalUnit))
+    setEditorHeight(formatUnitValue(baseH, modalUnit))
+    setEditorError(null)
+  }
+
+  function handleEditorUnitChange(nextUnit: PaperUnit) {
+    const parsedW = parseFloat(editorWidth)
+    const parsedH = parseFloat(editorHeight)
+    if (Number.isFinite(parsedW) && parsedW > 0) {
+      setEditorWidth(formatUnitValue(unitToMm(parsedW, editorUnit), nextUnit))
+    }
+    if (Number.isFinite(parsedH) && parsedH > 0) {
+      setEditorHeight(formatUnitValue(unitToMm(parsedH, editorUnit), nextUnit))
+    }
+    setEditorUnit(nextUnit)
+  }
+
+  function handleSavePaperPreset(e: React.FormEvent) {
+    e.preventDefault()
+    const rawW = parseFloat(editorWidth)
+    const rawH = parseFloat(editorHeight)
+    if (!Number.isFinite(rawW) || !Number.isFinite(rawH)) {
+      setEditorError('Enter valid numeric width and height values.')
+      return
+    }
+    const widthMm = cleanDecimal(unitToMm(rawW, editorUnit))
+    const heightMm = cleanDecimal(unitToMm(rawH, editorUnit))
+    if (widthMm < 50 || widthMm > 5000 || heightMm < 50 || heightMm > 5000) {
+      setEditorError(
+        `Sheet dimensions must be between ${formatMeasurement(50, editorUnit)} and ${formatMeasurement(5000, editorUnit)}.`,
+      )
+      return
+    }
+    const label = editorName.trim() || formatDimensions(widthMm, heightMm, editorUnit)
+
+    if (editorMode === 'edit' && editorId) {
+      const updatedPreset: PaperPreset = { id: editorId, label, widthMm, heightMm, unit: editorUnit }
+      const nextPresets = presets.map((p) => (p.id === editorId ? updatedPreset : p))
+      setPresets(nextPresets)
+      savePaperPresets(nextPresets)
+      applyPresetToPaper(updatedPreset, false)
+    } else {
+      const created = createPaperPreset(label, widthMm, heightMm, editorUnit)
+      const nextPresets = [...presets, created]
+      setPresets(nextPresets)
+      savePaperPresets(nextPresets)
+      applyPresetToPaper(created, false)
+    }
+    setEditorMode(null)
+  }
+
+  async function handleDeletePaperPreset() {
+    if (!editorId || presets.length <= 1) return
+    const target = presets.find((p) => p.id === editorId)
+    if (!target) return
+    if (!(await showConfirm(`Delete "${target.label}" from your paper sizes?`, { confirmLabel: 'Delete', danger: true }))) {
+      return
+    }
+    const nextPresets = presets.filter((p) => p.id !== editorId)
+    setPresets(nextPresets)
+    savePaperPresets(nextPresets)
+    if (nextPresets[0]) applyPresetToPaper(nextPresets[0], true)
+    setEditorMode(null)
   }
 
   function setOrientation(landscape: boolean) {
@@ -919,76 +1037,68 @@ export function PaperSetupPanel({
             />
           </div>
 
-          <div className={hideOrientationToggle ? '' : 'grid grid-cols-[1fr_auto] gap-2 items-end'}>
-            <label className="block space-y-1">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
+            <label className="block min-w-0 space-y-1">
               <span className="text-xs text-muted">Paper size</span>
               <select
-                value={paper.presetId ?? 'custom'}
+                value={activePreset?.id ?? '__unsaved__'}
                 onChange={(e) => selectPreset(e.target.value)}
-                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm"
+                className="w-full min-h-10 bg-well border border-line text-ink rounded-control px-3 py-2 text-sm"
               >
-                {PAPER_PRESETS.map((p) => (
+                {!activePreset && (
+                  <option value="__unsaved__" disabled>
+                    {formatDimensions(paper.widthMm, paper.heightMm, unit)}
+                  </option>
+                )}
+                {presets.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.label}
                   </option>
                 ))}
-                <option value="custom">Custom size</option>
               </select>
             </label>
-            {!hideOrientationToggle && (
-              <div className="inline-flex rounded-control border border-line bg-well p-0.5 text-xs h-[38px] items-center">
-                <button
-                  type="button"
-                  onClick={() => setOrientation(false)}
-                  className={`px-2.5 py-1.5 rounded-control font-medium ${
-                    !isLandscape ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  Portrait
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setOrientation(true)}
-                  className={`px-2.5 py-1.5 rounded-control font-medium ${
-                    isLandscape ? 'bg-marker text-marker-ink' : 'text-muted hover:text-ink'
-                  }`}
-                >
-                  Landscape
-                </button>
+
+            <div className="min-w-0 space-y-1">
+              <span className="block text-xs text-muted">Sheet dimensions</span>
+              <div className="flex min-h-10 items-center justify-between gap-2 rounded-control border border-line bg-well/40 px-3 py-1">
+                <span className="text-sm font-medium text-ink tabular-nums truncate">
+                  {formatDimensions(paper.widthMm, paper.heightMm, unit)}
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={openEditModal}
+                    className="min-h-8 rounded-control border border-line bg-plaster px-2.5 py-1 text-xs font-medium text-ink hover:border-marker transition-colors"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNewModal}
+                    className="min-h-8 rounded-control border border-line bg-plaster px-2.5 py-1 text-xs font-medium text-ink hover:border-marker transition-colors"
+                  >
+                    New
+                  </button>
+                </div>
               </div>
-            )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <DimensionInput
-              label="Sheet width"
-              valueMm={paper.widthMm}
-              unit={unit}
-              minMm={50}
-              maxMm={5000}
-              onChangeMm={(mm) =>
-                applyChange(
-                  topDistance && topDistance > 0
-                    ? withAutoDrop(clampPaperDrawArea({ ...paper, widthMm: mm, presetId: 'custom' }))
-                    : clampPaperDrawArea({ ...paper, widthMm: mm, presetId: 'custom' }),
-                )
-              }
-            />
-            <DimensionInput
-              label="Sheet height"
-              valueMm={paper.heightMm}
-              unit={unit}
-              minMm={50}
-              maxMm={5000}
-              onChangeMm={(mm) =>
-                applyChange(
-                  topDistance && topDistance > 0
-                    ? withAutoDrop(clampPaperDrawArea({ ...paper, heightMm: mm, presetId: 'custom' }))
-                    : clampPaperDrawArea({ ...paper, heightMm: mm, presetId: 'custom' }),
-                )
-              }
-            />
-          </div>
+          {!hideOrientationToggle && (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted">Orientation</span>
+              <SegmentedControl
+                ariaLabel="Paper orientation"
+                size="sm"
+                value={isLandscape ? 'landscape' : 'portrait'}
+                options={[
+                  { value: 'portrait', label: 'Portrait' },
+                  { value: 'landscape', label: 'Landscape' },
+                ]}
+                onChange={(next) => setOrientation(next === 'landscape')}
+              />
+            </div>
+          )}
 
           <PaperDrawAreaControls
             paper={paper}
@@ -1031,6 +1141,92 @@ export function PaperSetupPanel({
 
           {layout && <PaperPlacementInstructions layout={layout} unit={unit} kinematics={kinematics} />}
         </div>
+      )}
+
+      {editorMode && (
+        <Sheet
+          title={editorMode === 'edit' ? 'Edit paper size' : 'New paper size'}
+          onClose={() => setEditorMode(null)}
+        >
+          <form onSubmit={handleSavePaperPreset} className="bg-plaster border border-line rounded-panel p-4 sm:p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-muted">Units</span>
+              <SegmentedControl
+                ariaLabel="Paper definition units"
+                size="sm"
+                value={editorUnit}
+                options={PAPER_UNITS.map((u) => ({ value: u, label: u }))}
+                onChange={handleEditorUnitChange}
+              />
+            </div>
+
+            <label className="block space-y-1">
+              <span className="text-sm text-muted">Name</span>
+              <input
+                type="text"
+                value={editorName}
+                onChange={(e) => setEditorName(e.target.value)}
+                placeholder={`e.g. 11" × 14" Bristol`}
+                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm placeholder:text-muted"
+              />
+            </label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <label className="block space-y-1">
+                <span className="text-sm text-muted">Width ({editorUnit})</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={editorWidth}
+                  onChange={(e) => {
+                    setEditorWidth(e.target.value)
+                    setEditorError(null)
+                  }}
+                  className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
+                />
+              </label>
+              <label className="block space-y-1">
+                <span className="text-sm text-muted">Height ({editorUnit})</span>
+                <input
+                  type="number"
+                  inputMode="decimal"
+                  step="any"
+                  value={editorHeight}
+                  onChange={(e) => {
+                    setEditorHeight(e.target.value)
+                    setEditorError(null)
+                  }}
+                  className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
+                />
+              </label>
+            </div>
+
+            {editorError && (
+              <p className="text-xs text-caution" role="alert">
+                {editorError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setEditorMode(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">{editorMode === 'edit' ? 'Save paper' : 'Add paper'}</Button>
+            </div>
+
+            {editorMode === 'edit' && editorId && presets.length > 1 && (
+              <Button
+                type="button"
+                variant="quiet"
+                onClick={() => void handleDeletePaperPreset()}
+                className="!text-caution"
+              >
+                Delete paper size
+              </Button>
+            )}
+          </form>
+        </Sheet>
       )}
     </div>
   )

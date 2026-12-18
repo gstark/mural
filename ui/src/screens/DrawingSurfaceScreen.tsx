@@ -4,6 +4,7 @@ import { Button } from '../components/Button'
 import { PaperPlacementInstructions, PaperSetupPanel } from '../components/PaperSetupPanel'
 import { DrawPillBadge, PaperPillBadge } from '../components/PaperSizeBadges'
 import {
+  cleanDecimal,
   computePaperLayout,
   DEFAULT_PAPER,
   evaluatePaperKinematics,
@@ -11,10 +12,12 @@ import {
   formatDual,
   formatPaperSize,
   formatPaperSummary,
+  loadPaperPresets,
   loadSavedPaperUnit,
   orientPaperConfig,
   resolvePaperDrawBox,
   type PaperConfig,
+  type PaperPreset,
   type PaperUnit,
 } from '../paper'
 import { formatPenSpec } from '../penWidth'
@@ -85,8 +88,111 @@ function OrientationIcon({
   )
 }
 
-// Step 1: pick Full wall or Paper before setting the pin distance, or import an offline .mural.zip
-// archive to preset the wall, upload commands, and jump straight to homing.
+function WallConfigIcon({ wallColor, hasPaper = false }: { wallColor?: string; hasPaper?: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 36 36"
+      className="w-9 h-9 shrink-0"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x={2}
+        y={4}
+        width={32}
+        height={28}
+        rx={4}
+        fill={wallColor || 'rgb(var(--wall))'}
+        className="stroke-line"
+        strokeWidth={1.5}
+      />
+      {/* Two mounting nails */}
+      <circle cx={8} cy={9.5} r={2} className="fill-nail" />
+      <circle cx={28} cy={9.5} r={2} className="fill-nail" />
+      {/* Belts */}
+      <line x1={8} y1={9.5} x2={18} y2={16} className="stroke-nail/60" strokeWidth={1.2} />
+      <line x1={28} y1={9.5} x2={18} y2={16} className="stroke-nail/60" strokeWidth={1.2} />
+      {hasPaper ? (
+        <rect
+          x={11.5}
+          y={15}
+          width={13}
+          height={13}
+          rx={1.2}
+          className="fill-paper stroke-ink/75"
+          strokeWidth={1.2}
+        />
+      ) : (
+        <rect
+          x={8}
+          y={15}
+          width={20}
+          height={13}
+          rx={1.5}
+          className="fill-marker/10 stroke-marker"
+          strokeWidth={1.2}
+          strokeDasharray="3 2"
+        />
+      )}
+    </svg>
+  )
+}
+
+function PaperPresetIcon({ widthMm, heightMm }: { widthMm: number; heightMm: number }) {
+  const aspect = widthMm / Math.max(1, heightMm)
+  const maxBox = 24
+  const w = aspect >= 1 ? maxBox : Math.max(12, Math.round(maxBox * aspect))
+  const h = aspect >= 1 ? Math.max(12, Math.round(maxBox / aspect)) : maxBox
+  const x = (36 - w) / 2
+  const y = (36 - h) / 2
+  const pad = 3
+  return (
+    <svg
+      viewBox="0 0 36 36"
+      className="w-9 h-9 shrink-0"
+      fill="none"
+      aria-hidden="true"
+    >
+      <rect
+        x={x}
+        y={y}
+        width={w}
+        height={h}
+        rx={2}
+        className="fill-paper stroke-ink/75"
+        strokeWidth={1.5}
+      />
+      <rect
+        x={x + pad}
+        y={y + pad}
+        width={Math.max(4, w - pad * 2)}
+        height={Math.max(4, h - pad * 2)}
+        rx={1}
+        className="fill-marker/10 stroke-marker"
+        strokeWidth={1.2}
+        strokeDasharray="2.5 2"
+      />
+    </svg>
+  )
+}
+
+function PlusIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="w-5 h-5 shrink-0 text-marker"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      aria-hidden="true"
+    >
+      <path d="M12 5v14M5 12h14" />
+    </svg>
+  )
+}
+
+// Step 1: pick a saved wall, a paper definition, a new configuration, or import an offline .mural.zip.
 export function DrawingSurfaceScreen({
   paper,
   initialPhase = 'choose',
@@ -97,8 +203,10 @@ export function DrawingSurfaceScreen({
   onImportJob,
 }: Props) {
   const [phase, setPhase] = useState<'choose' | 'paper' | 'import'>(initialPhase)
+  const [openNewPaperModal, setOpenNewPaperModal] = useState(false)
   const [draftPaper, setDraftPaper] = useState<PaperConfig>(() => paper ?? { ...DEFAULT_PAPER })
   const [unit, setUnit] = useState<PaperUnit>(loadSavedPaperUnit)
+  const [paperPresets, setPaperPresets] = useState<PaperPreset[]>(loadPaperPresets)
   const [savedPlaces, setSavedPlaces] = useState<Place[]>([])
   const [applyingPlaceId, setApplyingPlaceId] = useState<string | null>(null)
   const [placeError, setPlaceError] = useState<string | null>(null)
@@ -107,6 +215,12 @@ export function DrawingSurfaceScreen({
   const [importing, setImporting] = useState(false)
   const [dragging, setDragging] = useState(false)
   const fileInputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    if (phase === 'choose') {
+      setPaperPresets(loadPaperPresets())
+    }
+  }, [phase])
 
   useEffect(() => {
     let cancelled = false
@@ -119,6 +233,20 @@ export function DrawingSurfaceScreen({
       cancelled = true
     }
   }, [])
+
+  function openPaperPreset(preset: PaperPreset) {
+    const next: PaperConfig = {
+      widthMm: cleanDecimal(preset.widthMm),
+      heightMm: cleanDecimal(preset.heightMm),
+      marginMm: DEFAULT_PAPER.marginMm,
+      topOffsetMm: 0,
+      presetId: preset.id,
+    }
+    setDraftPaper(next)
+    setOpenNewPaperModal(false)
+    onDraftPaperChange?.(next)
+    setPhase('paper')
+  }
 
   async function handleQuickSelectPlace(p: Place) {
     if (!onSelectSavedPlace) return
@@ -270,6 +398,7 @@ export function DrawingSurfaceScreen({
           topDistance={null}
           hideModeToggle
           hideOrientationToggle
+          autoOpenNewModal={openNewPaperModal}
           onUnitChange={setUnit}
         />
         <div className="grid grid-cols-2 gap-3 pt-1">
@@ -311,6 +440,7 @@ export function DrawingSurfaceScreen({
         <Button
           variant="secondary"
           onClick={() => {
+            setOpenNewPaperModal(false)
             onDraftPaperChange?.(null)
             setPhase('choose')
           }}
@@ -324,17 +454,13 @@ export function DrawingSurfaceScreen({
   return (
     <Card
       title="Where will Mural draw?"
-      subtitle={
-        savedPlaces.length > 0
-          ? 'Pick a saved wall to jump right in, or set up a new surface.'
-          : 'Draw on the whole wall, or on a sheet of paper taped to it.'
-      }
+      subtitle="Pick a wall or paper definition, or create a new configuration."
     >
       {savedPlaces.length > 0 && onSelectSavedPlace && (
         <div className="space-y-2.5">
-          <p className="text-sm font-medium text-ink">Saved walls</p>
-          <div className="space-y-2">
-            {savedPlaces.slice(0, 4).map((p) => {
+          <p className="text-sm font-medium text-ink">Walls</p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {savedPlaces.map((p) => {
               const busy = applyingPlaceId === p.id
               return (
                 <button
@@ -342,15 +468,16 @@ export function DrawingSurfaceScreen({
                   type="button"
                   disabled={applyingPlaceId !== null}
                   onClick={() => void handleQuickSelectPlace(p)}
-                  className="w-full min-h-14 rounded-control px-4 py-3 bg-well hover:bg-line border border-line hover:border-marker transition-colors flex items-center justify-between gap-3 text-left disabled:opacity-50"
+                  className="w-full min-h-14 rounded-control px-3.5 py-3 bg-well hover:bg-line border border-line hover:border-marker transition-colors flex items-center gap-3 text-left disabled:opacity-50"
                 >
-                  <span className="min-w-0">
+                  <WallConfigIcon wallColor={p.wallColor} hasPaper={Boolean(p.paper)} />
+                  <span className="min-w-0 flex-1">
                     <span className="block font-semibold text-ink truncate">{p.name}</span>
                     <span className="block text-xs text-muted truncate">
-                      {p.paper ? `Paper: ${formatPaperSummary(p.paper, unit)}` : 'Full wall'}
+                      {p.paper ? formatPaperSummary(p.paper, unit) : 'Full wall'}
                     </span>
                   </span>
-                  <span className="text-sm font-medium text-ink tabular-nums whitespace-nowrap">
+                  <span className="text-xs sm:text-sm font-medium text-ink tabular-nums whitespace-nowrap shrink-0">
                     {busy ? 'Setting…' : `${p.distance} mm`}
                   </span>
                 </button>
@@ -361,33 +488,59 @@ export function DrawingSurfaceScreen({
         </div>
       )}
 
-      <div className={savedPlaces.length > 0 ? 'pt-3 border-t border-line space-y-2.5' : 'space-y-3'}>
-        {savedPlaces.length > 0 && <p className="text-sm font-medium text-ink">New setup</p>}
+      <div className={savedPlaces.length > 0 ? 'pt-3 border-t border-line space-y-2.5' : 'space-y-2.5'}>
+        <p className="text-sm font-medium text-ink">Paper</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {paperPresets.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              disabled={applyingPlaceId !== null}
+              onClick={() => openPaperPreset(preset)}
+              className="w-full min-h-14 rounded-control px-3.5 py-3 bg-well hover:bg-line border border-line hover:border-marker transition-colors flex items-center gap-3 text-left disabled:opacity-50"
+            >
+              <PaperPresetIcon widthMm={preset.widthMm} heightMm={preset.heightMm} />
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold text-ink truncate">{preset.label}</span>
+                <span className="block text-xs text-muted tabular-nums truncate">
+                  {formatDimensions(preset.widthMm, preset.heightMm, unit)}
+                </span>
+              </span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="pt-3 border-t border-line space-y-2.5">
+        <p className="text-sm font-medium text-ink">New configuration</p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <button
             type="button"
             disabled={applyingPlaceId !== null}
             onClick={onChooseWall}
-            className="w-full rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-left disabled:opacity-50"
+            className="w-full min-h-14 rounded-control px-3.5 py-3 bg-well/60 hover:bg-well border border-dashed border-line hover:border-marker transition-colors flex items-center gap-3 text-left disabled:opacity-50"
           >
-            <p className="text-base font-semibold text-ink">Full wall</p>
-            <p className="text-xs sm:text-sm text-muted mt-1">Draw across Mural&apos;s full safe width</p>
+            <PlusIcon />
+            <span className="min-w-0">
+              <span className="block font-semibold text-ink">New wall configuration</span>
+              <span className="block text-xs text-muted">Set nail spacing for full wall</span>
+            </span>
           </button>
           <button
             type="button"
             disabled={applyingPlaceId !== null}
             onClick={() => {
+              setOpenNewPaperModal(true)
               onDraftPaperChange?.(draftPaper)
               setPhase('paper')
             }}
-            className="w-full rounded-control px-4 py-5 bg-well hover:bg-line border border-line hover:border-marker transition-all text-left disabled:opacity-50"
+            className="w-full min-h-14 rounded-control px-3.5 py-3 bg-well/60 hover:bg-well border border-dashed border-line hover:border-marker transition-colors flex items-center gap-3 text-left disabled:opacity-50"
           >
-            <p className="text-base font-semibold text-ink">Paper</p>
-            <p className="text-xs sm:text-sm text-muted mt-1">
-              {paper
-                ? `Choose sheet size (last used ${formatPaperSummary(paper, unit)})`
-                : 'Choose sheet size, orientation, and nail spacing'}
-            </p>
+            <PlusIcon />
+            <span className="min-w-0">
+              <span className="block font-semibold text-ink">New paper configuration</span>
+              <span className="block text-xs text-muted">Define a custom sheet size</span>
+            </span>
           </button>
         </div>
       </div>

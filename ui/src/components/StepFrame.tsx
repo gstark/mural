@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import { STEPS, type StepKey } from '../routes'
-import { WallDiagram } from './WallDiagram'
 
 const SETUP_STEPS: { key: StepKey; name: string }[] = STEPS.slice(0, 4)
 const STUDIO_STEPS: { key: StepKey; name: string }[] = STEPS.slice(4)
@@ -32,8 +31,8 @@ export function canGoBack(target: StepKey, current: StepKey): boolean {
   return t < c && target !== 'home'
 }
 
-// Top utility bar + either the 4-step setup wizard header (with WallDiagram) or a compact studio
-// workspace header once Mural is homed, aligned to the same container width as the screen body.
+// Top utility bar + either the 4-step setup wizard header or a compact studio workspace header
+// once Mural is homed, aligned to the same container width as the screen body.
 export function StepFrame({
   step,
   distance,
@@ -65,13 +64,8 @@ export function StepFrame({
 
       <main className={`w-full mx-auto flex-1 px-3 sm:px-6 pt-3 sm:pt-4 pb-8 sm:pb-10 space-y-3 sm:space-y-4 ${containerMax}`}>
         {inSetup ? (
-          <div className="max-w-xl mx-auto space-y-2.5 sm:space-y-3">
-            <div className="max-w-md mx-auto">
-              <WallDiagram step={step} distance={distance} compact />
-            </div>
-
-            <nav aria-label="Setup steps">
-              <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
+          <nav aria-label="Setup steps">
+            <ol className="grid grid-cols-4 gap-1.5 sm:gap-2">
                 {SETUP_STEPS.map((s, i) => {
                   const back = Boolean(onGoBack && canGoBack(s.key, step))
                   const current = i === setupIndex
@@ -115,9 +109,8 @@ export function StepFrame({
                     </li>
                   )
                 })}
-              </ol>
-            </nav>
-          </div>
+            </ol>
+          </nav>
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-line/70 pb-2.5">
             <nav aria-label="Drawing workflow">
