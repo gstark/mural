@@ -1,7 +1,38 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type PointerEvent } from 'react'
 import { Button } from './Button'
 import { Sheet } from './Sheet'
 import { formatDuration } from '../hooks/useDrawingTime'
+
+export type FeedbackIssue = 'tooDark' | 'tooLight' | 'harshLines' | 'moreDetail' | 'colorOff'
+
+export interface FeedbackRegion {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
+export interface OptimizeFeedback {
+  region?: FeedbackRegion | null
+  issues: FeedbackIssue[]
+}
+
+export interface OptimizerRunRequest {
+  overrideTimeLimitMin?: number | null
+  feedback?: OptimizeFeedback | null
+}
+
+const FEEDBACK_ISSUE_OPTIONS: ReadonlyArray<{ id: FeedbackIssue; label: string; colorOnly?: boolean }> = [
+  { id: 'tooDark', label: 'Too dark / heavy' },
+  { id: 'tooLight', label: 'Too light / washed out' },
+  { id: 'harshLines', label: 'Harsh / striped lines' },
+  { id: 'moreDetail', label: 'Needs sharper detail' },
+  { id: 'colorOff', label: 'Colors look off', colorOnly: true },
+]
+
+function issueLabel(id: FeedbackIssue): string {
+  return FEEDBACK_ISSUE_OPTIONS.find((o) => o.id === id)?.label ?? id
+}
 
 export interface OptimizerScoreMetrics {
   total: number
@@ -213,20 +244,22 @@ function formatTimeLimit(min: number, unlimited: boolean): string {
 interface OptimizerSummaryProps {
   running: boolean
   disabled?: boolean
+  supportsColorFeedback?: boolean
   options: OptimizerOptionsConfig
   progress: OptimizerProgressInfo | null
   result: OptimizerResultInfo | null
   presets: OptimizerPresetItem[]
-  onRun: (overrideTimeLimitMin?: number | null) => void
+  onRun: (req?: OptimizerRunRequest) => void
   onCancel: () => void
   onSelectPreset: (index: number) => void
   onSessionStart?: () => void
 }
 
-/** Auto-optimize trigger button plus modal dialog for options, live progress bar, and result verdict. */
+/** Auto-optimize trigger button plus modal dialog for options, live progress bar, result verdict, and area feedback. */
 export function OptimizerSummary({
   running,
   disabled = false,
+  supportsColorFeedback = false,
   options,
   progress,
   result,
@@ -237,9 +270,15 @@ export function OptimizerSummary({
   onSessionStart,
 }: OptimizerSummaryProps) {
   const [dialogOpen, setDialogOpen] = useState(false)
-  const [phase, setPhase] = useState<'configure' | 'running' | 'done'>('configure')
+  const [phase, setPhase] = useState<'configure' | 'running' | 'done' | 'feedback'>('configure')
   const [cancelledNotice, setCancelledNotice] = useState(false)
   const [maxPercent, setMaxPercent] = useState(0)
+  const [feedbackRegion, setFeedbackRegion] = useState<FeedbackRegion | null>(null)
+  const [feedbackIssues, setFeedbackIssues] = useState<FeedbackIssue[]>([])
+  const [appliedFeedback, setAppliedFeedback] = useState<OptimizeFeedback | null>(null)
+  const [dragOrigin, setDragOrigin] = useState<{ x: number; y: number } | null>(null)
+  const [dragCurrent, setDragCurrent] = useState<{ x: number; y: number } | null>(null)
+  const feedbackImgRef = useRef<HTMLImageElement | null>(null)
   const wasRunningRef = useRef(false)
   const cancelledRef = useRef(false)
 
@@ -276,6 +315,9 @@ export function OptimizerSummary({
   function openConfigure() {
     onSessionStart?.()
     setCancelledNotice(false)
+    setFeedbackRegion(null)
+    setFeedbackIssues([])
+    setAppliedFeedback(null)
     setPhase('configure')
     setDialogOpen(true)
   }
@@ -287,13 +329,84 @@ export function OptimizerSummary({
     setDialogOpen(true)
   }
 
-  function handleStartRun(overrideTimeLimitMin?: number | null) {
+  function handleStartRun(req?: OptimizerRunRequest) {
     cancelledRef.current = false
     setCancelledNotice(false)
     setMaxPercent(4)
+    setAppliedFeedback(req?.feedback ?? null)
     setPhase('running')
-    onRun(overrideTimeLimitMin)
+    onRun(req)
   }
+
+  function toggleFeedbackIssue(id: FeedbackIssue) {
+    setFeedbackIssues((prev) => {
+      if (prev.includes(id)) return prev.filter((item) => item !== id)
+      const filtered =
+        id === 'tooDark'
+          ? prev.filter((item) => item !== 'tooLight')
+          : id === 'tooLight'
+            ? prev.filter((item) => item !== 'tooDark')
+            : prev
+      return [...filtered, id]
+    })
+  }
+
+  function normalizedPointerPos(e: PointerEvent<HTMLDivElement>): { x: number; y: number } | null {
+    const img = feedbackImgRef.current
+    if (!img) return null
+    const rect = img.getBoundingClientRect()
+    if (rect.width <= 0 || rect.height <= 0) return null
+    return {
+      x: Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (e.clientY - rect.top) / rect.height)),
+    }
+  }
+
+  function handleRegionPointerDown(e: PointerEvent<HTMLDivElement>) {
+    const pos = normalizedPointerPos(e)
+    if (!pos) return
+    e.currentTarget.setPointerCapture(e.pointerId)
+    setDragOrigin(pos)
+    setDragCurrent(pos)
+  }
+
+  function handleRegionPointerMove(e: PointerEvent<HTMLDivElement>) {
+    if (!dragOrigin) return
+    const pos = normalizedPointerPos(e)
+    if (pos) setDragCurrent(pos)
+  }
+
+  function finishRegionDrag(e: PointerEvent<HTMLDivElement>) {
+    if (!dragOrigin) return
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId)
+    }
+    const end = normalizedPointerPos(e) ?? dragCurrent ?? dragOrigin
+    const x0 = Math.min(dragOrigin.x, end.x)
+    const x1 = Math.max(dragOrigin.x, end.x)
+    const y0 = Math.min(dragOrigin.y, end.y)
+    const y1 = Math.max(dragOrigin.y, end.y)
+    if (x1 - x0 >= 0.03 && y1 - y0 >= 0.03) {
+      setFeedbackRegion({ x0, y0, x1, y1 })
+    }
+    setDragOrigin(null)
+    setDragCurrent(null)
+  }
+
+  const activeDrawBox: FeedbackRegion | null =
+    dragOrigin && dragCurrent
+      ? {
+          x0: Math.min(dragOrigin.x, dragCurrent.x),
+          y0: Math.min(dragOrigin.y, dragCurrent.y),
+          x1: Math.max(dragOrigin.x, dragCurrent.x),
+          y1: Math.max(dragOrigin.y, dragCurrent.y),
+        }
+      : feedbackRegion
+
+  const visibleIssueOptions = FEEDBACK_ISSUE_OPTIONS.filter(
+    (opt) => !opt.colorOnly || supportsColorFeedback,
+  )
+  const canRunFeedback = Boolean(feedbackRegion || feedbackIssues.length > 0)
 
   function handleCancelRun() {
     cancelledRef.current = true
@@ -347,10 +460,10 @@ export function OptimizerSummary({
 
       {dialogOpen && (
         <Sheet
-          title="Auto-optimize"
+          title={phase === 'feedback' ? 'Refine an area' : 'Auto-optimize'}
           onClose={handleCloseDialog}
           dismissOnBackdrop={!running}
-          size={phase === 'done' && presets.length > 1 ? 'lg' : 'md'}
+          size={phase === 'feedback' || (phase === 'done' && presets.length > 1) ? 'lg' : 'md'}
         >
           <div className="bg-plaster border border-line rounded-panel p-4 sm:p-5 space-y-4">
             {/* CONFIGURE PHASE */}
@@ -625,23 +738,159 @@ export function OptimizerSummary({
                     variant="secondary"
                     onClick={() => {
                       options.onUnlimitedChange(true)
-                      handleStartRun(null)
+                      handleStartRun({ overrideTimeLimitMin: null, feedback: appliedFeedback })
                     }}
                   >
                     Switch to Unlimited and re-run
                   </Button>
                 )}
 
+                {appliedFeedback && (appliedFeedback.region || appliedFeedback.issues.length > 0) && (
+                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-marker/40 bg-marker/10 px-3 py-2 text-xs">
+                    <span className="text-ink">
+                      <span className="font-medium">Refined</span>
+                      {appliedFeedback.region ? ' for selected area' : ''}
+                      {appliedFeedback.issues.length > 0
+                        ? `: ${appliedFeedback.issues.map(issueLabel).join(', ')}`
+                        : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFeedbackRegion(null)
+                        setFeedbackIssues([])
+                        setAppliedFeedback(null)
+                        handleStartRun({ feedback: null })
+                      }}
+                      className="text-marker font-medium hover:underline shrink-0"
+                    >
+                      Reset &amp; re-run
+                    </button>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-muted">
                   Applied to preview. Use Undo anytime to revert all optimized changes in one step.
                 </p>
 
+                <div className="space-y-2 pt-1">
+                  {result.previewUrl && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => setPhase('feedback')}
+                    >
+                      {appliedFeedback ? 'Refine area again…' : 'Not happy with an area? Refine…'}
+                    </Button>
+                  )}
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <Button type="button" variant="quiet" onClick={() => setPhase('configure')}>
+                      Options
+                    </Button>
+                    <Button type="button" onClick={handleCloseDialog}>
+                      Close
+                    </Button>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* FEEDBACK / REFINE AREA PHASE */}
+            {phase === 'feedback' && result && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted">
+                    Drag on the preview to outline a problem area, then choose what should change.
+                  </p>
+                  {feedbackRegion && (
+                    <button
+                      type="button"
+                      onClick={() => setFeedbackRegion(null)}
+                      className="text-xs font-medium text-marker hover:underline shrink-0"
+                    >
+                      Clear area
+                    </button>
+                  )}
+                </div>
+
+                {result.previewUrl && (
+                  <div className="flex justify-center rounded-control border border-line bg-well/60 p-2">
+                    <div
+                      onPointerDown={handleRegionPointerDown}
+                      onPointerMove={handleRegionPointerMove}
+                      onPointerUp={finishRegionDrag}
+                      onPointerCancel={finishRegionDrag}
+                      className="relative inline-block touch-none select-none cursor-crosshair rounded-[4px] bg-paper border border-line/80 overflow-hidden"
+                    >
+                      <img
+                        ref={feedbackImgRef}
+                        src={result.previewUrl}
+                        alt="Drag to select an area to refine"
+                        draggable={false}
+                        className="block max-h-[42vh] w-auto max-w-full object-contain pointer-events-none"
+                      />
+                      {activeDrawBox && (
+                        <div
+                          aria-hidden="true"
+                          className="absolute border-2 border-marker bg-marker/15 pointer-events-none rounded-[2px] shadow-sm"
+                          style={{
+                            left: `${activeDrawBox.x0 * 100}%`,
+                            top: `${activeDrawBox.y0 * 100}%`,
+                            width: `${(activeDrawBox.x1 - activeDrawBox.x0) * 100}%`,
+                            height: `${(activeDrawBox.y1 - activeDrawBox.y0) * 100}%`,
+                          }}
+                        />
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="text-xs font-medium text-ink">What should change?</span>
+                    <span className="text-[11px] text-muted">
+                      {feedbackRegion ? 'Applies inside selected box' : 'Applies to whole drawing'}
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {visibleIssueOptions.map((opt) => {
+                      const active = feedbackIssues.includes(opt.id)
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => toggleFeedbackIssue(opt.id)}
+                          className={`min-h-9 rounded-full border px-3 py-1.5 text-xs transition-colors ${
+                            active
+                              ? 'border-marker bg-marker text-marker-ink font-semibold'
+                              : 'border-line bg-well text-ink font-medium hover:border-marker'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+
                 <div className="grid grid-cols-2 gap-2.5 pt-1">
-                  <Button type="button" variant="secondary" onClick={() => setPhase('configure')}>
-                    Run again
+                  <Button type="button" variant="secondary" onClick={() => setPhase('done')}>
+                    Back
                   </Button>
-                  <Button type="button" onClick={handleCloseDialog}>
-                    Close
+                  <Button
+                    type="button"
+                    disabled={!canRunFeedback}
+                    onClick={() =>
+                      handleStartRun({
+                        feedback: {
+                          region: feedbackRegion,
+                          issues: feedbackIssues,
+                        },
+                      })
+                    }
+                  >
+                    Re-optimize
                   </Button>
                 </div>
               </div>

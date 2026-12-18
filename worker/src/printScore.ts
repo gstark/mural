@@ -18,6 +18,15 @@ import {
 
 export type ScoreBounds = { left: number; top: number; right: number; bottom: number };
 
+export type FeedbackIssue = 'tooDark' | 'tooLight' | 'harshLines' | 'moreDetail' | 'colorOff';
+
+export interface OptimizeFeedback {
+    /** Optional normalized [0..1] rectangle inside the drawing's bounds (omit for whole image). */
+    region?: { x0: number; y0: number; x1: number; y1: number } | null;
+    /** User-selected issues to address on the next optimization round. */
+    issues: FeedbackIssue[];
+}
+
 export interface PrintScoreBreakdown {
     /** Weighted composite perceptual error in [0, 1] (lower is better). */
     total: number;
@@ -59,6 +68,86 @@ export interface EvaluatePrintScoreOptions {
     previewMaxPx?: number;
     /** Optional callback receiving an RGBA thumbnail captured from the unblurred physical ink grid. */
     onPreview?: (preview: CapturedPrintPreview) => void;
+    /** Optional user feedback region & issue constraints to prioritize during re-optimization. */
+    feedback?: OptimizeFeedback | null;
+}
+
+interface ResolvedFeedback {
+    active: boolean;
+    hasRegion: boolean;
+    fx0: number;
+    fx1: number;
+    fy0: number;
+    fy1: number;
+    tooDark: boolean;
+    tooLight: boolean;
+    harshLines: boolean;
+    moreDetail: boolean;
+    colorOff: boolean;
+    issueCount: number;
+}
+
+function resolveFeedback(
+    feedback: OptimizeFeedback | null | undefined,
+    ix0: number,
+    ix1: number,
+    iy0: number,
+    iy1: number,
+    includeColor: boolean,
+): ResolvedFeedback {
+    const empty: ResolvedFeedback = {
+        active: false,
+        hasRegion: false,
+        fx0: ix0,
+        fx1: ix1,
+        fy0: iy0,
+        fy1: iy1,
+        tooDark: false,
+        tooLight: false,
+        harshLines: false,
+        moreDetail: false,
+        colorOff: false,
+        issueCount: 0,
+    };
+    if (!feedback) return empty;
+    const issues = new Set(feedback.issues ?? []);
+    const tooDark = issues.has('tooDark');
+    const tooLight = !tooDark && issues.has('tooLight');
+    const harshLines = issues.has('harshLines');
+    const moreDetail = issues.has('moreDetail');
+    const colorOff = includeColor && issues.has('colorOff');
+    const issueCount =
+        (tooDark ? 1 : 0) +
+        (tooLight ? 1 : 0) +
+        (harshLines ? 1 : 0) +
+        (moreDetail ? 1 : 0) +
+        (colorOff ? 1 : 0);
+
+    let hasRegion = false;
+    let fx0 = ix0;
+    let fx1 = ix1;
+    let fy0 = iy0;
+    let fy1 = iy1;
+    if (feedback.region) {
+        const r = feedback.region;
+        const rx0 = Math.max(0, Math.min(1, Math.min(r.x0, r.x1)));
+        const rx1 = Math.max(0, Math.min(1, Math.max(r.x0, r.x1)));
+        const ry0 = Math.max(0, Math.min(1, Math.min(r.y0, r.y1)));
+        const ry1 = Math.max(0, Math.min(1, Math.max(r.y0, r.y1)));
+        if (rx1 - rx0 >= 0.02 && ry1 - ry0 >= 0.02) {
+            const bw = ix1 - ix0;
+            const bh = iy1 - iy0;
+            fx0 = Math.max(ix0, Math.floor(ix0 + rx0 * bw));
+            fx1 = Math.min(ix1, Math.ceil(ix0 + rx1 * bw));
+            fy0 = Math.max(iy0, Math.floor(iy0 + ry0 * bh));
+            fy1 = Math.min(iy1, Math.ceil(iy0 + ry1 * bh));
+            if (fx1 > fx0 && fy1 > fy0) hasRegion = true;
+        }
+    }
+
+    const active = hasRegion || issueCount > 0;
+    if (!active) return empty;
+    return { active, hasRegion, fx0, fx1, fy0, fy1, tooDark, tooLight, harshLines, moreDetail, colorOff, issueCount };
 }
 
 function cropChannel(src: Float32Array, w: number, x0: number, y0: number, cw: number, ch: number): Float32Array {
@@ -156,6 +245,30 @@ function captureRgbPreview(
     return { width: pw, height: ph, rgba };
 }
 
+function computeViewingSigmas(
+    widthMm: number,
+    heightMm: number,
+    bounds: ScoreBounds,
+    viewingDistanceM?: number,
+): { sigmaNearMm: number; sigmaFarMm: number } {
+    const bw = bounds.right - bounds.left;
+    const bh = bounds.bottom - bounds.top;
+    const drawW = bw > 1 ? bw : widthMm;
+    const drawH = bh > 1 ? bh : heightMm;
+    const diagMm = Math.hypot(drawW, drawH);
+    const distM = viewingDistanceM ?? defaultViewingDistanceM(drawW, drawH);
+    const sizeFactor = Math.max(0.48, Math.min(1.0, diagMm / 650));
+    const sigmaNearMm = Math.max(
+        0.42,
+        Math.min(2.2, Math.max(0.75 * sizeFactor, Math.min(0.45 * distM, 0.0018 * diagMm + 0.55 * sizeFactor))),
+    );
+    const sigmaFarMm = Math.max(
+        0.95,
+        Math.min(5.5, Math.max(1.8 * sizeFactor, Math.min(1.15 * distM, 0.0042 * diagMm + 1.2 * sizeFactor))),
+    );
+    return { sigmaNearMm, sigmaFarMm };
+}
+
 /**
  * Evaluates the multi-scale perceptual quality of a command stream against the UNMODIFIED
  * linear-light source field using the unified PenPhysics model.
@@ -215,11 +328,13 @@ export function evaluatePrintScore(
         }
     }
 
-    // 3. Scale near & far eye filters to viewing distance / physical canvas size.
-    const distM = options.viewingDistanceM ?? defaultViewingDistanceM(widthMm, heightMm);
-    const diagMm = Math.hypot(widthMm, heightMm);
-    const sigmaNearMm = Math.max(0.75, Math.min(2.2, 0.45 * distM, 0.0018 * diagMm + 0.55));
-    const sigmaFarMm = Math.max(1.8, Math.min(5.5, 1.15 * distM, 0.0042 * diagMm + 1.2));
+    // 3. Scale near & far eye filters to viewing distance / physical drawing size.
+    const { sigmaNearMm, sigmaFarMm } = computeViewingSigmas(
+        widthMm,
+        heightMm,
+        options.bounds,
+        options.viewingDistanceM,
+    );
 
     const printFar = printNear.slice();
     const srcFar = srcNear.slice();
@@ -292,42 +407,51 @@ export function evaluatePrintScore(
     const C1 = 0.01 * 0.01;
     const C2 = 0.03 * 0.03;
     const soakLimit = physics.maxPasses;
+    const fb = resolveFeedback(options.feedback, ix0, ix1, iy0, iy1, false);
 
     let sumFar = 0;
     let sumNear = 0;
     let sumSsim = 0;
     let sumStripe = 0;
-    let smoothCount = 0;
+    let smoothWeight = 0;
     let sumHighlight = 0;
     let highlightCount = 0;
     let sumSoak = 0;
     let inkedCount = 0;
-    let count = 0;
+    let weightSum = 0;
+    let focusPenaltySum = 0;
+    let focusCount = 0;
 
     for (let iy = iy0; iy < iy1; iy++) {
         const row = iy * w;
+        const rowInFocus = fb.active && iy >= fb.fy0 && iy < fb.fy1;
         for (let ix = ix0; ix < ix1; ix++) {
             const i = row + ix;
+            const inFocus = rowInFocus && ix >= fb.fx0 && ix < fb.fx1;
+            const wPx = fb.hasRegion && inFocus ? 4.0 : 1.0;
+
             const dFar = lPrintFar[i] - lSrcFar[i];
             const dNear = lPrintNear[i] - lSrcNear[i];
-            sumFar += dFar * dFar;
-            sumNear += dNear * dNear;
+            sumFar += wPx * dFar * dFar;
+            sumNear += wPx * dNear * dNear;
 
             const mp = muP[i];
             const ms = muS[i];
             const varP = Math.max(0, p2[i] - mp * mp);
             const varS = Math.max(0, s2[i] - ms * ms);
             const covPS = ps[i] - mp * ms;
-            const ssimVal = ((2 * mp * ms + C1) * (2 * covPS + C2))
-                / ((mp * mp + ms * ms + C1) * (varP + varS + C2));
-            sumSsim += Math.max(-1, Math.min(1, ssimVal));
+            const ssimVal = Math.max(
+                -1,
+                Math.min(1, ((2 * mp * ms + C1) * (2 * covPS + C2)) / ((mp * mp + ms * ms + C1) * (varP + varS + C2))),
+            );
+            sumSsim += wPx * ssimVal;
 
             // Smooth-region excess variance at near scale catches visible scanline banding & sawtooth noise.
             const varPNear = Math.max(0, p2Near[i] - muPNear[i] * muPNear[i]);
             const varSNear = Math.max(0, s2Near[i] - muSNear[i] * muSNear[i]);
             if (varSNear < 0.004) {
-                sumStripe += Math.max(0, varPNear - varSNear);
-                smoothCount++;
+                sumStripe += wPx * Math.max(0, varPNear - varSNear);
+                smoothWeight += wPx;
             }
 
             if (lSrcFar[i] > 0.92) {
@@ -343,11 +467,30 @@ export function evaluatePrintScore(
                     sumSoak += Math.min(1, excess * excess);
                 }
             }
-            count++;
+
+            if (inFocus && fb.issueCount > 0) {
+                let p = 0;
+                if (fb.tooDark) {
+                    p += Math.max(0, lSrcFar[i] - lPrintFar[i]) * 2.4 + Math.max(0, pVal - 0.85) * 0.30;
+                }
+                if (fb.tooLight) {
+                    p += Math.max(0, lPrintFar[i] - lSrcFar[i]) * 2.4;
+                }
+                if (fb.harshLines && varSNear < 0.015) {
+                    p += Math.sqrt(Math.max(0, varPNear - varSNear)) * 4.0;
+                }
+                if (fb.moreDetail) {
+                    p += Math.max(0, 1 - ssimVal) * 1.4;
+                }
+                focusPenaltySum += p;
+                focusCount++;
+            }
+
+            weightSum += wPx;
         }
     }
 
-    if (count === 0) {
+    if (weightSum === 0) {
         return {
             total: 0,
             toneFar: 0,
@@ -361,12 +504,16 @@ export function evaluatePrintScore(
         };
     }
 
-    const toneFar = Math.sqrt(sumFar / count);
-    const toneNear = Math.sqrt(sumNear / count);
-    const ssimErr = Math.max(0, Math.min(1, 1 - sumSsim / count));
-    const stripe = smoothCount > 0 ? Math.min(1, Math.sqrt(sumStripe / smoothCount) * 2.5) : 0;
+    const toneFar = Math.sqrt(sumFar / weightSum);
+    const toneNear = Math.sqrt(sumNear / weightSum);
+    const ssimErr = Math.max(0, Math.min(1, 1 - sumSsim / weightSum));
+    const stripe = smoothWeight > 0 ? Math.min(1, Math.sqrt(sumStripe / smoothWeight) * 2.5) : 0;
     const highlight = highlightCount > 0 ? Math.sqrt(sumHighlight / highlightCount) : 0;
     const soak = inkedCount > 0 ? Math.min(1, Math.sqrt(sumSoak / inkedCount)) : 0;
+    const feedbackErr =
+        focusCount > 0 && fb.issueCount > 0
+            ? Math.min(1, focusPenaltySum / (focusCount * fb.issueCount))
+            : 0;
 
     const toneCombined = 0.6 * toneFar + 0.4 * toneNear;
     const total = Math.min(
@@ -375,7 +522,8 @@ export function evaluatePrintScore(
         0.30 * ssimErr +
         0.13 * stripe +
         0.08 * highlight +
-        0.07 * soak,
+        0.07 * soak +
+        0.28 * feedbackErr,
     );
 
     return {
@@ -516,10 +664,12 @@ export function evaluateMultiLayerPrintScore(
         }
     }
 
-    const distM = options.viewingDistanceM ?? defaultViewingDistanceM(widthMm, heightMm);
-    const diagMm = Math.hypot(widthMm, heightMm);
-    const sigmaNearMm = Math.max(0.75, Math.min(2.2, 0.45 * distM, 0.0018 * diagMm + 0.55));
-    const sigmaFarMm = Math.max(1.8, Math.min(5.5, 1.15 * distM, 0.0042 * diagMm + 1.2));
+    const { sigmaNearMm, sigmaFarMm } = computeViewingSigmas(
+        widthMm,
+        heightMm,
+        options.bounds,
+        options.viewingDistanceM,
+    );
 
     const printRFar = printRNear.slice();
     const printGFar = printGNear.slice();
@@ -543,9 +693,13 @@ export function evaluateMultiLayerPrintScore(
     gaussianBlurInPlace(srcBFar, w, h, sigmaFarMm * pxPerMm);
 
     const n = w * h;
+    const lPrintNear = new Float32Array(n);
+    const lSrcNear = new Float32Array(n);
     const lPrintFar = new Float32Array(n);
     const lSrcFar = new Float32Array(n);
     for (let i = 0; i < n; i++) {
+        lPrintNear[i] = linearToSrgb(linearRgbLuminance(printRNear[i], printGNear[i], printBNear[i]));
+        lSrcNear[i] = linearToSrgb(linearRgbLuminance(srcRNear[i], srcGNear[i], srcBNear[i]));
         lPrintFar[i] = linearToSrgb(linearRgbLuminance(printRFar[i], printGFar[i], printBFar[i]));
         lSrcFar[i] = linearToSrgb(linearRgbLuminance(srcRFar[i], srcGFar[i], srcBFar[i]));
     }
@@ -567,6 +721,21 @@ export function evaluateMultiLayerPrintScore(
     gaussianBlurInPlace(s2, w, h, ssimSigmaPx);
     gaussianBlurInPlace(ps, w, h, ssimSigmaPx);
 
+    // Near-scale luminance variance catches coarse dark-pen striping / clumping on smooth midtones (e.g. skin).
+    const nearSigmaPx = Math.max(1.2, sigmaNearMm * 2.0 * pxPerMm);
+    const muPNear = lPrintNear.slice();
+    const muSNear = lSrcNear.slice();
+    const p2Near = new Float32Array(n);
+    const s2Near = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+        p2Near[i] = lPrintNear[i] * lPrintNear[i];
+        s2Near[i] = lSrcNear[i] * lSrcNear[i];
+    }
+    gaussianBlurInPlace(muPNear, w, h, nearSigmaPx);
+    gaussianBlurInPlace(muSNear, w, h, nearSigmaPx);
+    gaussianBlurInPlace(p2Near, w, h, nearSigmaPx);
+    gaussianBlurInPlace(s2Near, w, h, nearSigmaPx);
+
     const { bounds } = options;
     const ix0 = Math.max(0, Math.floor(bounds.left * pxPerMm));
     const ix1 = Math.min(w, Math.ceil(bounds.right * pxPerMm));
@@ -575,21 +744,30 @@ export function evaluateMultiLayerPrintScore(
 
     const C1 = 0.01 * 0.01;
     const C2 = 0.03 * 0.03;
+    const fb = resolveFeedback(options.feedback, ix0, ix1, iy0, iy1, true);
 
     let sumFar = 0;
     let sumNear = 0;
     let sumColorFar = 0;
     let sumSsim = 0;
+    let sumStripe = 0;
+    let smoothWeight = 0;
     let sumHighlight = 0;
     let highlightCount = 0;
     let sumSoak = 0;
     let inkedCount = 0;
-    let count = 0;
+    let weightSum = 0;
+    let focusPenaltySum = 0;
+    let focusCount = 0;
 
     for (let iy = iy0; iy < iy1; iy++) {
         const row = iy * w;
+        const rowInFocus = fb.active && iy >= fb.fy0 && iy < fb.fy1;
         for (let ix = ix0; ix < ix1; ix++) {
             const i = row + ix;
+            const inFocus = rowInFocus && ix >= fb.fx0 && ix < fb.fx1;
+            const wPx = fb.hasRegion && inFocus ? 4.0 : 1.0;
+
             const [pLF, pAF, pBF] = linearRgbToOklab(printRFar[i], printGFar[i], printBFar[i]);
             const [sLF, sAF, sBF] = linearRgbToOklab(srcRFar[i], srcGFar[i], srcBFar[i]);
             const [pLN, pAN, pBN] = linearRgbToOklab(printRNear[i], printGNear[i], printBNear[i]);
@@ -598,18 +776,27 @@ export function evaluateMultiLayerPrintScore(
             const deFarSq = oklabDistSq(pLF, pAF, pBF, sLF, sAF, sBF);
             const deNearSq = oklabDistSq(pLN, pAN, pBN, sLN, sAN, sBN);
             const dL = lPrintFar[i] - lSrcFar[i];
-            sumFar += dL * dL;
-            sumNear += deNearSq;
-            sumColorFar += deFarSq;
+            sumFar += wPx * dL * dL;
+            sumNear += wPx * deNearSq;
+            sumColorFar += wPx * deFarSq;
 
             const mp = muP[i];
             const ms = muS[i];
             const varP = Math.max(0, p2[i] - mp * mp);
             const varS = Math.max(0, s2[i] - ms * ms);
             const covPS = ps[i] - mp * ms;
-            const ssimVal = ((2 * mp * ms + C1) * (2 * covPS + C2))
-                / ((mp * mp + ms * ms + C1) * (varP + varS + C2));
-            sumSsim += Math.max(-1, Math.min(1, ssimVal));
+            const ssimVal = Math.max(
+                -1,
+                Math.min(1, ((2 * mp * ms + C1) * (2 * covPS + C2)) / ((mp * mp + ms * ms + C1) * (varP + varS + C2))),
+            );
+            sumSsim += wPx * ssimVal;
+
+            const varPNear = Math.max(0, p2Near[i] - muPNear[i] * muPNear[i]);
+            const varSNear = Math.max(0, s2Near[i] - muSNear[i] * muSNear[i]);
+            if (varSNear < 0.0045) {
+                sumStripe += wPx * Math.max(0, varPNear - varSNear);
+                smoothWeight += wPx;
+            }
 
             if (sLF > 0.94 && Math.hypot(sAF, sBF) < 0.025) {
                 sumHighlight += deFarSq;
@@ -624,28 +811,57 @@ export function evaluateMultiLayerPrintScore(
                     sumSoak += Math.min(1, excess * excess);
                 }
             }
-            count++;
+
+            if (inFocus && fb.issueCount > 0) {
+                let p = 0;
+                if (fb.tooDark) {
+                    p += Math.max(0, lSrcFar[i] - lPrintFar[i]) * 2.4 + Math.max(0, pVal - 0.85) * 0.30;
+                }
+                if (fb.tooLight) {
+                    p += Math.max(0, lPrintFar[i] - lSrcFar[i]) * 2.4;
+                }
+                if (fb.harshLines && varSNear < 0.015) {
+                    p += Math.sqrt(Math.max(0, varPNear - varSNear)) * 4.0;
+                }
+                if (fb.moreDetail) {
+                    p += Math.max(0, 1 - ssimVal) * 1.4;
+                }
+                if (fb.colorOff) {
+                    p += Math.hypot(pAF - sAF, pBF - sBF) * 2.8;
+                }
+                focusPenaltySum += p;
+                focusCount++;
+            }
+
+            weightSum += wPx;
         }
     }
 
-    if (count === 0) {
+    if (weightSum === 0) {
         return { total: 0, toneFar: 0, toneNear: 0, ssim: 0, stripe: 0, highlight: 0, soak: 0, maxDose, soakFraction, colorError: 0 };
     }
 
-    const toneFar = Math.min(1, Math.sqrt(sumFar / count));
-    const colorError = Math.min(1, Math.sqrt(sumColorFar / count));
-    const toneNear = Math.min(1, Math.sqrt(sumNear / count));
-    const ssimErr = Math.max(0, Math.min(1, 1 - sumSsim / count));
+    const toneFar = Math.min(1, Math.sqrt(sumFar / weightSum));
+    const colorError = Math.min(1, Math.sqrt(sumColorFar / weightSum));
+    const toneNear = Math.min(1, Math.sqrt(sumNear / weightSum));
+    const ssimErr = Math.max(0, Math.min(1, 1 - sumSsim / weightSum));
+    const stripe = smoothWeight > 0 ? Math.min(1, Math.sqrt(sumStripe / smoothWeight) * 3.0) : 0;
     const highlight = highlightCount > 0 ? Math.min(1, Math.sqrt(sumHighlight / highlightCount)) : 0;
     const soak = inkedCount > 0 ? Math.min(1, Math.sqrt(sumSoak / inkedCount)) : 0;
+    const feedbackErr =
+        focusCount > 0 && fb.issueCount > 0
+            ? Math.min(1, focusPenaltySum / (focusCount * fb.issueCount))
+            : 0;
 
     const total = Math.min(
         1,
-        0.42 * (0.65 * colorError + 0.35 * toneNear) +
-        0.34 * ssimErr +
-        0.12 * toneFar +
-        0.06 * highlight +
-        0.06 * soak,
+        0.38 * (0.65 * colorError + 0.35 * toneNear) +
+        0.32 * ssimErr +
+        0.11 * toneFar +
+        0.08 * stripe +
+        0.05 * highlight +
+        0.06 * soak +
+        0.28 * feedbackErr,
     );
 
     return {
@@ -653,7 +869,7 @@ export function evaluateMultiLayerPrintScore(
         toneFar,
         toneNear,
         ssim: ssimErr,
-        stripe: 0,
+        stripe,
         highlight,
         soak,
         maxDose,

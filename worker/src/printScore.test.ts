@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { createRasterField } from './rasterField'
-import { printToneError, rasterizePrint } from './printScore'
+import { createLinearSourceField, createRasterField } from './rasterField'
+import { resolvePenPhysics } from './penModel'
+import { evaluatePrintScore, printToneError, rasterizePrint } from './printScore'
 import { renderRasterZigZag } from './zigzag'
 import type { RequestTypes } from './types'
 
@@ -64,5 +65,36 @@ describe('printToneError', () => {
     const fine = zigZag(gradient, { lineSpacing: 3, amplitude: 1.5 })
     const coarse = zigZag(gradient, { lineSpacing: 10, amplitude: 5 })
     expect(fine.toneError!).toBeLessThan(coarse.toneError!)
+  })
+
+  it('penalizes over-dark and too-light regions when user feedback constraints are given', () => {
+    const midGray = createLinearSourceField(image(SIZE, SIZE, () => 180), SIZE, SIZE)
+    const physics = resolvePenPhysics({ style: 'marker', tipWidthMm: 2.0, surface: 'paper' }, 2.0)
+
+    // Heavy ink across the top-left quadrant (much darker than mid-gray 180)
+    const heavyTopLeft: string[] = ['d1', `h${SIZE}`, 'p0']
+    for (let y = 5; y <= 55; y += 1.5) {
+      heavyTopLeft.push(`5 ${y}`, 'p1', `55 ${y}`, 'p0')
+    }
+    const empty: string[] = ['d0', `h${SIZE}`, 'p0']
+    const region = { x0: 0, y0: 0, x1: 0.5, y1: 0.5 }
+
+    const darkWithTooDark = evaluatePrintScore(heavyTopLeft, midGray, physics, {
+      bounds: BOUNDS,
+      feedback: { region, issues: ['tooDark'] },
+    })
+    const darkNoFeedback = evaluatePrintScore(heavyTopLeft, midGray, physics, {
+      bounds: BOUNDS,
+    })
+    expect(darkWithTooDark.total).toBeGreaterThan(darkNoFeedback.total)
+
+    const emptyWithTooLight = evaluatePrintScore(empty, midGray, physics, {
+      bounds: BOUNDS,
+      feedback: { region, issues: ['tooLight'] },
+    })
+    const emptyNoFeedback = evaluatePrintScore(empty, midGray, physics, {
+      bounds: BOUNDS,
+    })
+    expect(emptyWithTooLight.total).toBeGreaterThan(emptyNoFeedback.total)
   })
 })

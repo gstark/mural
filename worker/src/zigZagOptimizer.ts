@@ -16,7 +16,7 @@
 import { LinearSourceField, createLinearSourceField } from './rasterField';
 import { PenPhysics, PenSpec, resolvePenPhysics } from './penModel';
 import { ZigZagModulation } from './inkCoverage';
-import { CapturedPrintPreview, PrintScoreBreakdown, ScoreBounds, evaluatePrintScore } from './printScore';
+import { CapturedPrintPreview, OptimizeFeedback, PrintScoreBreakdown, ScoreBounds, evaluatePrintScore } from './printScore';
 import { GeneratedZigZag, generateZigZagCommands } from './zigzagCore';
 import { MachineTimingConfig, estimateDrawingSecondsFast, measureDrawingSecondsExact } from './timing';
 
@@ -81,6 +81,8 @@ export interface OptimizeZigZagOptions {
     viewingDistanceM?: number;
     /** Optional initial/locked parameter overrides (e.g. from user or agent) */
     lockedParams?: Partial<OptimizedZigZagParams>;
+    /** Optional user feedback region & issue constraints for iterative refinement. */
+    feedback?: OptimizeFeedback | null;
     onProgress?: (progress: OptimizeProgress) => void;
 }
 
@@ -178,6 +180,7 @@ export function optimizeRasterZigZag(
         maxBytes,
         viewingDistanceM,
         lockedParams = {},
+        feedback = null,
         onProgress,
     } = options;
 
@@ -326,6 +329,7 @@ export function optimizeRasterZigZag(
             viewingDistanceM,
             maxGridPx: scoreGridPx,
             maxPxPerMm: exact ? 2.0 : 1.5,
+            feedback,
             ...(exact
                 ? {
                       previewMaxPx: 360,

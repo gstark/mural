@@ -435,6 +435,17 @@ interface AnalyzedFields {
     opaqueMask: Uint8Array;
 }
 
+/**
+ * Scales spatial blur kernels and stroke-length thresholds relative to a 750 mm diagonal
+ * poster baseline so small prints (e.g. 8" x 10") preserve fine contours without smearing.
+ */
+export function drawingSizeScale(widthMm: number, heightMm: number, bounds: ScoreBounds): number {
+    const bw = bounds.right - bounds.left;
+    const bh = bounds.bottom - bounds.top;
+    const diagMm = bw > 1 && bh > 1 ? Math.hypot(bw, bh) : Math.hypot(widthMm, heightMm);
+    return Math.max(0.38, Math.min(1.35, diagMm / 750));
+}
+
 export function computeCopperplateStructure(
     source: LinearSourceField,
     widthMm: number,
@@ -444,8 +455,10 @@ export function computeCopperplateStructure(
     backgroundAngleDeg: number,
     maxGridPx = 1400,
 ): CopperplateStructure {
+    const sizeScale = drawingSizeScale(widthMm, heightMm, bounds);
     const maxDim = Math.max(widthMm, heightMm, 1);
-    const pxPerMm = Math.max(1.0, Math.min(2.0, maxGridPx / maxDim));
+    const maxPpm = sizeScale < 0.7 ? 3.0 : 2.0;
+    const pxPerMm = Math.max(1.0, Math.min(maxPpm, maxGridPx / maxDim));
     const gw = Math.max(8, Math.round(widthMm * pxPerMm));
     const gh = Math.max(8, Math.round(heightMm * pxPerMm));
     const n = gw * gh;
@@ -486,21 +499,21 @@ export function computeCopperplateStructure(
 
     // Multi-scale perceptual detail (unsharp mask in sRGB lightness)
     const blurFine = rawLuma.slice();
-    gaussianBlurInPlace(blurFine, gw, gh, 1.6 * pxPerMm);
+    gaussianBlurInPlace(blurFine, gw, gh, Math.max(0.65, 1.6 * sizeScale) * pxPerMm);
     const blurMed = rawLuma.slice();
-    gaussianBlurInPlace(blurMed, gw, gh, 5.5 * pxPerMm);
+    gaussianBlurInPlace(blurMed, gw, gh, Math.max(2.0, 5.5 * sizeScale) * pxPerMm);
 
     // 1. Generalized multi-scale Structure Tensor (Edge Tangent Flow)
     const smoothScale = Math.max(0.5, Math.min(2.0, flowSmoothness));
 
     // Fine gradient for sharp subject detail
     const lumaFine = rawLuma.slice();
-    gaussianBlurInPlace(lumaFine, gw, gh, 1.1 * pxPerMm);
+    gaussianBlurInPlace(lumaFine, gw, gh, Math.max(0.55, 1.1 * sizeScale) * pxPerMm);
     const gFine = sobelGradients(lumaFine, gw, gh);
 
     // Denoised gradient for smooth/grainy backgrounds
     const lumaBg = rawLuma.slice();
-    gaussianBlurInPlace(lumaBg, gw, gh, 3.8 * smoothScale * pxPerMm);
+    gaussianBlurInPlace(lumaBg, gw, gh, Math.max(1.6, 3.8 * sizeScale) * smoothScale * pxPerMm);
     const gBg = sobelGradients(lumaBg, gw, gh);
 
     // Measure local structure strength on denoised gradient so flat/grainy backgrounds
@@ -509,7 +522,7 @@ export function computeCopperplateStructure(
     for (let i = 0; i < n; i++) {
         bgEnergy[i] = Math.hypot(gBg.gx[i], gBg.gy[i]);
     }
-    gaussianBlurInPlace(bgEnergy, gw, gh, 8.0 * pxPerMm);
+    gaussianBlurInPlace(bgEnergy, gw, gh, Math.max(3.0, 8.0 * sizeScale) * pxPerMm);
     const p85Bg = Math.max(1e-5, approxPercentile(bgEnergy, 0.85));
 
     const jxx = new Float32Array(n);
@@ -528,7 +541,7 @@ export function computeCopperplateStructure(
     const uxx = jxx.slice();
     const uxy = jxy.slice();
     const uyy = jyy.slice();
-    const sigUltra = 2.0 * smoothScale * pxPerMm;
+    const sigUltra = Math.max(0.85, 2.0 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(uxx, gw, gh, sigUltra);
     gaussianBlurInPlace(uxy, gw, gh, sigUltra);
     gaussianBlurInPlace(uyy, gw, gh, sigUltra);
@@ -537,7 +550,7 @@ export function computeCopperplateStructure(
     const mxx = jxx.slice();
     const mxy = jxy.slice();
     const myy = jyy.slice();
-    const sigMed = 5.2 * smoothScale * pxPerMm;
+    const sigMed = Math.max(2.0, 5.2 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(mxx, gw, gh, sigMed);
     gaussianBlurInPlace(mxy, gw, gh, sigMed);
     gaussianBlurInPlace(myy, gw, gh, sigMed);
@@ -546,7 +559,7 @@ export function computeCopperplateStructure(
     const bxx = jxx.slice();
     const bxy = jxy.slice();
     const byy = jyy.slice();
-    const sigBroad = 22.0 * smoothScale * pxPerMm;
+    const sigBroad = Math.max(7.5, 22.0 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(bxx, gw, gh, sigBroad);
     gaussianBlurInPlace(bxy, gw, gh, sigBroad);
     gaussianBlurInPlace(byy, gw, gh, sigBroad);
@@ -566,7 +579,7 @@ export function computeCopperplateStructure(
         mTraceArr[i] = mt;
         mEnergySqrt[i] = Math.sqrt(mt);
     }
-    gaussianBlurInPlace(lambda2, gw, gh, 4.0 * pxPerMm);
+    gaussianBlurInPlace(lambda2, gw, gh, Math.max(1.5, 4.0 * sizeScale) * pxPerMm);
 
     const p92Lambda2 = Math.max(1e-6, approxPercentile(lambda2, 0.92));
     const p90Energy = Math.max(1e-6, approxPercentile(mEnergySqrt, 0.90));
@@ -607,13 +620,13 @@ export function computeCopperplateStructure(
     // Smooth double-angle field (tighter in high-salience detail zones, silkier elsewhere)
     const uSmooth = uRaw.slice();
     const vSmooth = vRaw.slice();
-    gaussianBlurInPlace(uSmooth, gw, gh, 2.5 * smoothScale * pxPerMm);
-    gaussianBlurInPlace(vSmooth, gw, gh, 2.5 * smoothScale * pxPerMm);
+    gaussianBlurInPlace(uSmooth, gw, gh, Math.max(1.0, 2.5 * sizeScale) * smoothScale * pxPerMm);
+    gaussianBlurInPlace(vSmooth, gw, gh, Math.max(1.0, 2.5 * sizeScale) * smoothScale * pxPerMm);
 
     const uDetail = uRaw.slice();
     const vDetail = vRaw.slice();
-    gaussianBlurInPlace(uDetail, gw, gh, 0.85 * pxPerMm);
-    gaussianBlurInPlace(vDetail, gw, gh, 0.85 * pxPerMm);
+    gaussianBlurInPlace(uDetail, gw, gh, Math.max(0.45, 0.85 * sizeScale) * pxPerMm);
+    gaussianBlurInPlace(vDetail, gw, gh, Math.max(0.45, 0.85 * sizeScale) * pxPerMm);
 
     const tx = new Float32Array(n);
     const ty = new Float32Array(n);
@@ -628,9 +641,9 @@ export function computeCopperplateStructure(
 
     // Dark crease / structural ridge detector (DoG)
     const blurNarrow = rawLuma.slice();
-    gaussianBlurInPlace(blurNarrow, gw, gh, 0.8 * pxPerMm);
+    gaussianBlurInPlace(blurNarrow, gw, gh, Math.max(0.45, 0.8 * sizeScale) * pxPerMm);
     const blurRidge = rawLuma.slice();
-    gaussianBlurInPlace(blurRidge, gw, gh, 2.6 * pxPerMm);
+    gaussianBlurInPlace(blurRidge, gw, gh, Math.max(1.1, 2.6 * sizeScale) * pxPerMm);
     const ridge = new Float32Array(n);
     for (let i = 0; i < n; i++) {
         ridge[i] = Math.max(0, Math.min(1, (blurRidge[i] - blurNarrow[i]) * 5.0));
@@ -1128,10 +1141,11 @@ export function generateCopperplateFlow(
         }
     };
 
+    const sizeScale = drawingSizeScale(params.widthMm, params.heightMm, params.bounds);
     const maxPassesGuard = Math.min(1.65, physics.maxPasses * 0.62);
     const stopRatio = 0.73;
-    const minStrokePts = Math.max(6, Math.round(10 / stepMm));
-    const minSalientPts = Math.max(3, Math.round(4 / stepMm));
+    const minStrokePts = Math.max(4, Math.round(Math.max(3.5, 10 * sizeScale) / stepMm));
+    const minSalientPts = Math.max(3, Math.round(Math.max(1.8, 4 * sizeScale) / stepMm));
     let strokeId = 0;
 
     const commitStroke = (len: number, enqueue: boolean) => {
@@ -1221,7 +1235,7 @@ export function generateCopperplateFlow(
     // PASS 2b/2c/2d: Live InkSim Residual Seam & Island Filling
     // -----------------------------------------------------------------------
     updateStatus(COPPERPLATE_STEPS[2], 0);
-    const eyeSigmaPx = 2.2 * ppm;
+    const eyeSigmaPx = Math.max(0.85, Math.min(2.4, 2.2 * sizeScale)) * ppm;
     const targetBlur = targetRefl.slice();
     gaussianBlurInPlace(targetBlur, gw, gh, eyeSigmaPx);
 

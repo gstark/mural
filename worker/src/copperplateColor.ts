@@ -37,6 +37,7 @@ import {
     Pt,
     approxPercentile,
     dilateMask3x3,
+    drawingSizeScale,
     fmtCoord,
     orderStrokesOptimized,
     sampleVec,
@@ -284,8 +285,9 @@ export function computeColorStructure(
     flowSmoothness: number,
     maxGridPx = 1300,
 ): ColorStructure {
+    const sizeScale = drawingSizeScale(widthMm, heightMm, bounds);
     const maxDim = Math.max(widthMm, heightMm, 1);
-    const fineBoost = finestWidthMm <= 0.6 ? 2.2 : 2.0;
+    const fineBoost = sizeScale < 0.7 ? (finestWidthMm <= 0.6 ? 3.2 : 2.6) : (finestWidthMm <= 0.6 ? 2.2 : 2.0);
     const pxPerMm = Math.max(1.0, Math.min(fineBoost, maxGridPx / maxDim));
     const gw = Math.max(8, Math.round(widthMm * pxPerMm));
     const gh = Math.max(8, Math.round(heightMm * pxPerMm));
@@ -341,32 +343,32 @@ export function computeColorStructure(
 
     // Multi-scale perceptual detail
     const blurFine = rawLuma.slice();
-    gaussianBlurInPlace(blurFine, gw, gh, 1.6 * pxPerMm);
+    gaussianBlurInPlace(blurFine, gw, gh, Math.max(0.65, 1.6 * sizeScale) * pxPerMm);
     const blurMed = rawLuma.slice();
-    gaussianBlurInPlace(blurMed, gw, gh, 5.5 * pxPerMm);
+    gaussianBlurInPlace(blurMed, gw, gh, Math.max(2.0, 5.5 * sizeScale) * pxPerMm);
 
     // Di Zenzo multi-scale color structure tensor (L + OKLab chroma a, b)
     const smoothScale = Math.max(0.5, Math.min(2.0, flowSmoothness));
 
     const lumaFine = rawLuma.slice();
-    gaussianBlurInPlace(lumaFine, gw, gh, 1.1 * pxPerMm);
+    gaussianBlurInPlace(lumaFine, gw, gh, Math.max(0.55, 1.1 * sizeScale) * pxPerMm);
     const gFine = sobelGradients(lumaFine, gw, gh);
 
     const aFine = rawOkA.slice();
     const bFine = rawOkB.slice();
-    gaussianBlurInPlace(aFine, gw, gh, 1.4 * pxPerMm);
-    gaussianBlurInPlace(bFine, gw, gh, 1.4 * pxPerMm);
+    gaussianBlurInPlace(aFine, gw, gh, Math.max(0.65, 1.4 * sizeScale) * pxPerMm);
+    gaussianBlurInPlace(bFine, gw, gh, Math.max(0.65, 1.4 * sizeScale) * pxPerMm);
     const gAFine = sobelGradients(aFine, gw, gh);
     const gBFine = sobelGradients(bFine, gw, gh);
 
     const lumaBg = rawLuma.slice();
-    gaussianBlurInPlace(lumaBg, gw, gh, 3.8 * smoothScale * pxPerMm);
+    gaussianBlurInPlace(lumaBg, gw, gh, Math.max(1.6, 3.8 * sizeScale) * smoothScale * pxPerMm);
     const gBg = sobelGradients(lumaBg, gw, gh);
 
     const aBg = rawOkA.slice();
     const bBg = rawOkB.slice();
-    gaussianBlurInPlace(aBg, gw, gh, 4.2 * smoothScale * pxPerMm);
-    gaussianBlurInPlace(bBg, gw, gh, 4.2 * smoothScale * pxPerMm);
+    gaussianBlurInPlace(aBg, gw, gh, Math.max(1.8, 4.2 * sizeScale) * smoothScale * pxPerMm);
+    gaussianBlurInPlace(bBg, gw, gh, Math.max(1.8, 4.2 * sizeScale) * smoothScale * pxPerMm);
     const gABg = sobelGradients(aBg, gw, gh);
     const gBBg = sobelGradients(bBg, gw, gh);
 
@@ -377,7 +379,7 @@ export function computeColorStructure(
         const c2 = gABg.gx[i] * gABg.gx[i] + gABg.gy[i] * gABg.gy[i] + gBBg.gx[i] * gBBg.gx[i] + gBBg.gy[i] * gBBg.gy[i];
         bgEnergy[i] = Math.sqrt(l2 + chromaW * c2);
     }
-    gaussianBlurInPlace(bgEnergy, gw, gh, 8.0 * pxPerMm);
+    gaussianBlurInPlace(bgEnergy, gw, gh, Math.max(3.0, 8.0 * sizeScale) * pxPerMm);
     const p85Bg = Math.max(1e-5, approxPercentile(bgEnergy, 0.85));
 
     const jxx = new Float32Array(n);
@@ -399,7 +401,7 @@ export function computeColorStructure(
     const uxx = jxx.slice();
     const uxy = jxy.slice();
     const uyy = jyy.slice();
-    const sigUltra = 2.0 * smoothScale * pxPerMm;
+    const sigUltra = Math.max(0.85, 2.0 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(uxx, gw, gh, sigUltra);
     gaussianBlurInPlace(uxy, gw, gh, sigUltra);
     gaussianBlurInPlace(uyy, gw, gh, sigUltra);
@@ -407,7 +409,7 @@ export function computeColorStructure(
     const mxx = jxx.slice();
     const mxy = jxy.slice();
     const myy = jyy.slice();
-    const sigMed = 5.2 * smoothScale * pxPerMm;
+    const sigMed = Math.max(2.0, 5.2 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(mxx, gw, gh, sigMed);
     gaussianBlurInPlace(mxy, gw, gh, sigMed);
     gaussianBlurInPlace(myy, gw, gh, sigMed);
@@ -415,7 +417,7 @@ export function computeColorStructure(
     const bxx = jxx.slice();
     const bxy = jxy.slice();
     const byy = jyy.slice();
-    const sigBroad = 22.0 * smoothScale * pxPerMm;
+    const sigBroad = Math.max(7.5, 22.0 * sizeScale) * smoothScale * pxPerMm;
     gaussianBlurInPlace(bxx, gw, gh, sigBroad);
     gaussianBlurInPlace(bxy, gw, gh, sigBroad);
     gaussianBlurInPlace(byy, gw, gh, sigBroad);
@@ -433,7 +435,7 @@ export function computeColorStructure(
         mTraceArr[i] = mt;
         mEnergySqrt[i] = Math.sqrt(mt);
     }
-    gaussianBlurInPlace(lambda2, gw, gh, 4.0 * pxPerMm);
+    gaussianBlurInPlace(lambda2, gw, gh, Math.max(1.5, 4.0 * sizeScale) * pxPerMm);
 
     const p92Lambda2 = Math.max(1e-6, approxPercentile(lambda2, 0.92));
     const p90Energy = Math.max(1e-6, approxPercentile(mEnergySqrt, 0.90));
@@ -467,9 +469,9 @@ export function computeColorStructure(
 
     // Dark crease / structural ridge detector (DoG on luminance)
     const blurNarrow = rawLuma.slice();
-    gaussianBlurInPlace(blurNarrow, gw, gh, 0.8 * pxPerMm);
+    gaussianBlurInPlace(blurNarrow, gw, gh, Math.max(0.45, 0.8 * sizeScale) * pxPerMm);
     const blurRidge = rawLuma.slice();
-    gaussianBlurInPlace(blurRidge, gw, gh, 2.6 * pxPerMm);
+    gaussianBlurInPlace(blurRidge, gw, gh, Math.max(1.1, 2.6 * sizeScale) * pxPerMm);
     const ridge = new Float32Array(n);
     for (let i = 0; i < n; i++) {
         ridge[i] = Math.max(0, Math.min(1, (blurRidge[i] - blurNarrow[i]) * 5.0));
@@ -621,6 +623,7 @@ function buildLayerFlowVectors(
     fields: ColorAnalyzedFields,
     angleDeg: number,
     flowSmoothness: number,
+    sizeScale = 1,
 ): { tx: Float32Array; ty: Float32Array } {
     const { gw, gh, pxPerMm, uBase, vBase, priorWeight, salience } = fields;
     const n = gw * gh;
@@ -639,13 +642,13 @@ function buildLayerFlowVectors(
 
     const uSmooth = uRaw.slice();
     const vSmooth = vRaw.slice();
-    gaussianBlurInPlace(uSmooth, gw, gh, 2.5 * smoothScale * pxPerMm);
-    gaussianBlurInPlace(vSmooth, gw, gh, 2.5 * smoothScale * pxPerMm);
+    gaussianBlurInPlace(uSmooth, gw, gh, Math.max(1.0, 2.5 * sizeScale) * smoothScale * pxPerMm);
+    gaussianBlurInPlace(vSmooth, gw, gh, Math.max(1.0, 2.5 * sizeScale) * smoothScale * pxPerMm);
 
     const uDetail = uRaw.slice();
     const vDetail = vRaw.slice();
-    gaussianBlurInPlace(uDetail, gw, gh, 0.85 * pxPerMm);
-    gaussianBlurInPlace(vDetail, gw, gh, 0.85 * pxPerMm);
+    gaussianBlurInPlace(uDetail, gw, gh, Math.max(0.45, 0.85 * sizeScale) * pxPerMm);
+    gaussianBlurInPlace(vDetail, gw, gh, Math.max(0.45, 0.85 * sizeScale) * pxPerMm);
 
     const tx = new Float32Array(n);
     const ty = new Float32Array(n);
@@ -1006,6 +1009,7 @@ function selectAndPlanPens(
     fields: ColorAnalyzedFields,
     mode: 'auto' | 'all',
     maxPens: number,
+    drawDiagMm = 750,
 ): PlannedPen[] {
     const availableMetas = availableSpecs.map((s) => penColorMeta(resolvePenPhysics(s)));
     if (availableMetas.length === 0) return [];
@@ -1121,7 +1125,11 @@ function selectAndPlanPens(
         if (m.physics.effectiveWidthMm > maxWEff) maxWEff = m.physics.effectiveWidthMm;
     }
     const hasMixedTips = maxWEff >= minWEff * 1.65;
-    const angleSchedule = [0, 22, -22, 44, -44, 66, -66, 88];
+    // Scale cross-layer fallback stagger down on smaller prints (fewer pen-widths across the canvas)
+    // so dark passes follow the same contour flow as light passes instead of slashing across faces.
+    const penResolution = drawDiagMm / Math.max(0.3, minWEff);
+    const staggerScale = Math.max(0.25, Math.min(1.0, (penResolution - 250) / 650));
+    const angleSchedule = [0, 22, -22, 44, -44, 66, -66, 88].map((a) => Math.round(a * staggerScale));
     const groups = groupPensByColor(chosenMetas);
     const groupAngleByPen = new Map<number, number>();
     groups.forEach((g, gi) => {
@@ -1338,12 +1346,18 @@ export function generateMultiPenCopperplateFlow(
     } = fields;
     const n = gw * gh;
 
+    const sizeScale = drawingSizeScale(params.widthMm, params.heightMm, params.bounds);
+    const bw = params.bounds.right - params.bounds.left;
+    const bh = params.bounds.bottom - params.bounds.top;
+    const drawDiagMm = bw > 1 && bh > 1 ? Math.hypot(bw, bh) : Math.hypot(params.widthMm, params.heightMm);
+
     updateStatus(COPPERPLATE_COLOR_STEPS[1], 0);
     const plan = selectAndPlanPens(
         resolvedSpecs,
         fields,
         params.penSelectionMode ?? 'auto',
         params.maxPens ?? 4,
+        drawDiagMm,
     );
 
     const margin = params.plateBorder ? 1.4 : 0.4;
@@ -1442,8 +1456,8 @@ export function generateMultiPenCopperplateFlow(
     updateStatus(COPPERPLATE_COLOR_STEPS[1], 1);
     updateStatus(COPPERPLATE_COLOR_STEPS[2], 0);
 
-    // Pre-blur target RGB at viewing-distance scale for final-pass live OKLab residual seam filling
-    const eyeSigmaPx = 2.0 * ppm;
+    // Pre-blur target RGB at viewing-distance scale (scaled to physical drawing size)
+    const eyeSigmaPx = Math.max(0.85, Math.min(2.2, 2.0 * sizeScale)) * ppm;
     const tgtRBlur = targetR.slice();
     const tgtGBlur = targetG.slice();
     const tgtBBlur = targetB.slice();
@@ -1503,6 +1517,7 @@ export function generateMultiPenCopperplateFlow(
             fields,
             params.backgroundAngleDeg + item.angleOffsetDeg,
             params.flowSmoothness,
+            sizeScale,
         );
 
         // Live residual refinement: compares actual LiveRgbInkCanvas against this pass's cumulative goal.
@@ -1632,8 +1647,10 @@ export function generateMultiPenCopperplateFlow(
             }
         };
 
-        const minStrokePts = Math.max(5, Math.round(Math.max(4.5, wEff * 6.5) / stepMm));
-        const minSalientPts = Math.max(3, Math.round(Math.max(2.5, wEff * 3.0) / stepMm));
+        const minStrokeMm = Math.max(2.4, Math.max(4.5 * sizeScale, wEff * (sizeScale < 0.7 ? 4.5 : 6.5)));
+        const minSalientMm = Math.max(1.5, Math.max(2.5 * sizeScale, wEff * (sizeScale < 0.7 ? 2.4 : 3.0)));
+        const minStrokePts = Math.max(4, Math.round(minStrokeMm / stepMm));
+        const minSalientPts = Math.max(3, Math.round(minSalientMm / stepMm));
         let strokeId = 0;
 
         // Per-layer own pass tracker so a single layer never over-stacks on itself
@@ -1734,9 +1751,25 @@ export function generateMultiPenCopperplateFlow(
         drainQueue(minStrokePts, stopRatio, 0.88, ownMaxPasses);
 
         // PASS 2b/2c: Live RGB OKLab Residual Seam & Island Filling (against passGoal through pass k)
+        // On small drawings, keep dark-pen seam-filling gentler so high-contrast ink doesn't pack into heavy bands.
+        const darkSmallDamp = sizeScale < 0.7 && item.meta.okL < 0.35 ? 1 : 0;
         const seamRounds = [
-            { seedMm: Math.max(1.5, wEff * 2.2), sepM: 0.84, stopR: stopRatio, minL: minStrokePts, thresh: 0.025, prop: true },
-            { seedMm: Math.max(1.2, wEff * 1.6), sepM: 0.74, stopR: stopRatio * 0.86, minL: Math.max(4, minStrokePts - 2), thresh: 0.038, prop: false },
+            {
+                seedMm: Math.max(1.3, wEff * 2.2),
+                sepM: darkSmallDamp ? 0.88 : 0.84,
+                stopR: stopRatio,
+                minL: minStrokePts,
+                thresh: darkSmallDamp ? 0.036 : 0.025,
+                prop: true,
+            },
+            {
+                seedMm: Math.max(1.1, wEff * 1.6),
+                sepM: darkSmallDamp ? 0.82 : 0.74,
+                stopR: stopRatio * (darkSmallDamp ? 0.92 : 0.86),
+                minL: Math.max(4, minStrokePts - 2),
+                thresh: darkSmallDamp ? 0.055 : 0.038,
+                prop: false,
+            },
         ];
 
         for (let rIdx = 0; rIdx < seamRounds.length; rIdx++) {

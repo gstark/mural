@@ -23,6 +23,7 @@ export type InfilledPath = {
 import type { RasterFieldOpts } from './rasterField';
 import type { SpiralOptions } from './spiral';
 import type { HatchOptions } from './hatch';
+import type { OptimizeFeedback } from './printScore';
 import type { EdgeOptions } from './edges';
 import type { ContourOptions } from './contours';
 import type { PenSpec } from './penModel';
@@ -122,6 +123,7 @@ export namespace RequestTypes {
         maxBytes: number,
         viewingDistanceM?: number,
         lockedParams?: Partial<OptimizedZigZagParams>,
+        feedback?: OptimizeFeedback | null,
         imageLeft: number,
         imageTop: number,
         imageRight: number,
@@ -239,6 +241,7 @@ export namespace RequestTypes {
         viewingDistanceM?: number,
         initialParams?: Partial<OptimizedCopperplateParams>,
         lockedParams?: Partial<OptimizedCopperplateParams>,
+        feedback?: OptimizeFeedback | null,
         imageLeft: number,
         imageTop: number,
         imageRight: number,

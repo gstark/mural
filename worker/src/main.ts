@@ -144,6 +144,7 @@ function runOptimizeZigZag(request: RequestTypes.OptimizeRasterZigZagRequest) {
         maxBytes: request.maxBytes,
         viewingDistanceM: request.viewingDistanceM,
         lockedParams: request.lockedParams,
+        feedback: request.feedback,
         onProgress: (progress) => {
             self.postMessage({
                 type: 'optimizeProgress',
@@ -378,6 +379,7 @@ function runOptimizeCopperplate(request: RequestTypes.OptimizeCopperplateFlowReq
         viewingDistanceM: request.viewingDistanceM,
         initialParams: request.initialParams,
         lockedParams: request.lockedParams,
+        feedback: request.feedback,
         onProgress: (progress) => {
             self.postMessage({
                 type: 'optimizeProgress',

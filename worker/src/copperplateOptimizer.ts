@@ -21,6 +21,7 @@ import { LinearSourceField, createLinearSourceField } from './rasterField';
 import { PenSpec, resolvePenPhysics } from './penModel';
 import {
     CapturedPrintPreview,
+    OptimizeFeedback,
     PrintScoreBreakdown,
     ScoreBounds,
     evaluateMultiLayerPrintScore,
@@ -103,6 +104,8 @@ export interface OptimizeCopperplateOptions {
     initialParams?: Partial<OptimizedCopperplateParams>;
     /** Locked parameter overrides kept fixed during search. */
     lockedParams?: Partial<OptimizedCopperplateParams>;
+    /** Optional user feedback region & issue constraints for iterative refinement. */
+    feedback?: OptimizeFeedback | null;
     onProgress?: (progress: CopperplateOptimizeProgress) => void;
 }
 
@@ -280,6 +283,7 @@ export function optimizeCopperplateFlow(
         viewingDistanceM,
         initialParams = {},
         lockedParams = {},
+        feedback = null,
         onProgress,
     } = options;
 
@@ -553,6 +557,7 @@ export function optimizeCopperplateFlow(
                     viewingDistanceM,
                     maxGridPx: scoreGridPx,
                     maxPxPerMm: fullVerify ? 1.8 : 1.5,
+                    feedback,
                     ...(fullVerify
                         ? {
                               previewMaxPx: 360,
@@ -623,6 +628,7 @@ export function optimizeCopperplateFlow(
                 viewingDistanceM,
                 maxGridPx: scoreGridPx,
                 maxPxPerMm: fullVerify ? 2.0 : 1.75,
+                feedback,
                 ...(fullVerify
                     ? {
                           previewMaxPx: 360,
@@ -740,9 +746,13 @@ export function optimizeCopperplateFlow(
     // time against detail). If a tight time limit cannot be met even at 0.65,
     // test 0.60 so subsequent tone/color/flow tuning optimizes faithfully at 0.60.
     // -----------------------------------------------------------------------
+    const fbIssues = new Set(feedback?.issues ?? []);
+    const wantsLighterOrSofter = fbIssues.has('tooDark') || fbIssues.has('harshLines');
+    const wantsDarkerOrSharper = fbIssues.has('tooLight') || fbIssues.has('moreDetail');
+
     const densityGrid = isMultiPen
-        ? (hasTimeLimit ? [0.65, 0.90, 1.15, 1.40] : [0.90, 1.15, 1.40])
-        : (hasTimeLimit ? [0.65, 0.85, 1.05, 1.25, 1.45] : [0.85, 1.05, 1.20, 1.35, 1.50]);
+        ? (hasTimeLimit || wantsLighterOrSofter ? [0.65, 0.85, 1.05, 1.25, 1.40] : [0.90, 1.15, 1.40])
+        : (hasTimeLimit || wantsLighterOrSofter ? [0.65, 0.85, 1.05, 1.25, 1.45] : [0.85, 1.05, 1.20, 1.35, 1.50]);
     refineCoordinate('densityScale', densityGrid, 'Tuning line density', rankDensity);
     if (
         hasTimeLimit &&
@@ -756,11 +766,14 @@ export function optimizeCopperplateFlow(
     // -----------------------------------------------------------------------
     // Stage 1B: Tone Curve, Detail, Color Saturation (pure perceptual quality!)
     // -----------------------------------------------------------------------
-    refineCoordinate(
-        'gamma',
-        isMultiPen ? [0.80, 1.00, 1.25] : [0.7, 0.9, 1.1, 1.3, 1.6],
-        'Tuning tonal gamma',
-    );
+    const gammaGrid = isMultiPen
+        ? wantsLighterOrSofter
+            ? [0.85, 1.05, 1.25, 1.45]
+            : wantsDarkerOrSharper
+                ? [0.70, 0.85, 1.00, 1.20]
+                : [0.80, 1.00, 1.25]
+        : [0.7, 0.9, 1.1, 1.3, 1.6];
+    refineCoordinate('gamma', gammaGrid, 'Tuning tonal gamma');
     refineCoordinate(
         'detailBoost',
         isMultiPen ? [0.10, 0.28, 0.44] : [0.06, 0.24, 0.44],
@@ -773,18 +786,23 @@ export function optimizeCopperplateFlow(
             'Tuning color saturation',
         );
     }
-    refineCoordinate(
-        'contrast',
-        isMultiPen ? [-10, 0, 15] : [-15, 0, 15, 30],
-        'Tuning contrast',
-    );
+    const contrastGrid = isMultiPen
+        ? wantsLighterOrSofter
+            ? [-25, -10, 0, 15]
+            : [-10, 0, 15]
+        : wantsLighterOrSofter
+            ? [-30, -15, 0, 15]
+            : [-15, 0, 15, 30];
+    refineCoordinate('contrast', contrastGrid, 'Tuning contrast');
     refineCoordinate(
         'whitePoint',
         isMultiPen ? [90, 95, 100] : [85, 90, 95, 100],
         'Tuning highlights',
     );
-    if (!isMultiPen) {
+    if (!isMultiPen || wantsLighterOrSofter || wantsDarkerOrSharper) {
         refineCoordinate('brightness', [-10, 0, 10, 20], 'Tuning brightness');
+    }
+    if (!isMultiPen) {
         refineCoordinate('blackPoint', [0, 5, 15], 'Tuning shadow depth');
     }
     if (lockedParams.protectHighlights === undefined) {
@@ -801,7 +819,7 @@ export function optimizeCopperplateFlow(
     // -----------------------------------------------------------------------
     refineCoordinate(
         'flowSmoothness',
-        isMultiPen ? [0.7, 1.0, 1.4] : [0.7, 1.0, 1.3, 1.6],
+        isMultiPen ? (wantsLighterOrSofter ? [0.8, 1.1, 1.4, 1.7] : [0.7, 1.0, 1.4]) : [0.7, 1.0, 1.3, 1.6],
         'Tuning flow smoothness',
     );
 

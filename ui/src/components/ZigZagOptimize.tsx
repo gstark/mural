@@ -15,6 +15,7 @@ import {
   type OptimizerOptionsConfig,
   type OptimizerPreviewBuffer,
   type OptimizerResultInfo,
+  type OptimizerRunRequest,
 } from './OptimizerSummary'
 
 interface OptimizeProgressPayload {
@@ -161,8 +162,9 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
     onRunning(false)
   }
 
-  async function optimize(overrideTimeLimitMin?: number | null) {
-    const effectiveLimit = overrideTimeLimitMin === undefined ? timeLimitMin : overrideTimeLimitMin
+  async function optimize(req?: OptimizerRunRequest) {
+    const effectiveLimit = req?.overrideTimeLimitMin === undefined ? timeLimitMin : req.overrideTimeLimitMin
+    const feedback = req?.feedback ?? null
     const runId = ++runIdRef.current
     cancelRejectRef.current?.()
     cancelRejectRef.current = null
@@ -239,6 +241,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
             timeLimitSec: effectiveLimit === null ? null : effectiveLimit * 60,
             maxBytes,
             lockedParams: buildLockedZigZagParams(params, lockedIds),
+            feedback,
             imageLeft,
             imageTop,
             imageRight,
@@ -361,7 +364,7 @@ export function ZigZagOptimize({ imageState, params, penSpec, state, topDistance
         totalError: alt.score.total,
         previewUrl: alt.previewUrl,
       }))}
-      onRun={(overrideLimit) => void optimize(overrideLimit)}
+      onRun={(req) => void optimize(req)}
       onCancel={cancel}
       onSelectPreset={(i) => applyAlternative(alternatives[i])}
       onSessionStart={() => {
