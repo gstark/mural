@@ -12,8 +12,9 @@ import {
 import {
   PEN_KIT_PRESETS,
   QUICK_INK_SWATCHES,
-  matchedPenKitPreset,
+  matchedPenKitPresets,
   normalizeKitPen,
+  togglePenKitPreset,
   type KitPen,
   type PenKitConfig,
 } from '../penKit'
@@ -74,19 +75,12 @@ export function PenKitPanel({
   const [draft, setDraft] = useState<PenDraft | null>(null)
 
   const enabledCount = config.pens.filter((p) => p.enabled).length
-  const activePresetId = matchedPenKitPreset(config)?.id ?? null
+  const activePresets = matchedPenKitPresets(config)
+  const activePresetIds = new Set(activePresets.map((p) => p.id))
 
-  function applyPreset(presetId: string) {
-    const preset = PEN_KIT_PRESETS.find((p) => p.id === presetId)
-    if (!preset) return
+  function handleTogglePreset(presetId: string) {
     setDraft(null)
-    onChange({
-      ...config,
-      presetId: preset.id,
-      selectionMode: preset.selectionMode,
-      maxPens: preset.maxPens,
-      pens: preset.pens.map((p) => ({ ...p })),
-    })
+    onChange(togglePenKitPreset(config, presetId))
   }
 
   function togglePen(id: string) {
@@ -149,35 +143,51 @@ export function PenKitPanel({
 
   return (
     <div className={`space-y-3 ${disabled ? 'opacity-40 pointer-events-none' : ''}`}>
-      {/* Preset kits */}
+      {/* Preset kits (multi-select) */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between gap-2">
           <span className="text-xs font-medium text-muted">Starter pen kits</span>
           <span className="text-[11px] text-muted tabular-nums">
-            {enabledCount} of {config.pens.length} available
+            {activePresets.length > 1
+              ? `${activePresets.length} kits · ${enabledCount} of ${config.pens.length} available`
+              : `${enabledCount} of ${config.pens.length} available`}
           </span>
         </div>
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-1.5" role="group" aria-label="Starter pen kits">
           {PEN_KIT_PRESETS.map((preset) => {
-            const active = activePresetId === preset.id
+            const active = activePresetIds.has(preset.id)
+            const isOnlyActiveKit =
+              active &&
+              activePresets.length === 1 &&
+              config.pens.length === preset.pens.length
             return (
               <button
                 key={preset.id}
                 type="button"
-                title={preset.description}
+                title={
+                  isOnlyActiveKit
+                    ? `${preset.description} (select another kit before removing this one)`
+                    : active
+                      ? `Click to remove ${preset.shortLabel} pens`
+                      : `Click to add ${preset.shortLabel} pens: ${preset.description}`
+                }
                 aria-pressed={active}
-                onClick={() => applyPreset(preset.id)}
-                className={`px-2 py-1 rounded-control text-[11px] border transition-colors ${
+                onClick={() => handleTogglePreset(preset.id)}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-control text-[11px] border transition-colors ${
                   active
                     ? 'border-marker bg-marker text-marker-ink font-semibold'
                     : 'border-line bg-well text-ink font-medium hover:border-marker'
                 }`}
               >
-                {preset.label}
+                {active && <span aria-hidden="true">✓</span>}
+                <span>{preset.label}</span>
               </button>
             )
           })}
         </div>
+        <p className="text-[11px] text-muted">
+          Select one or more kits to combine their pens.
+        </p>
       </div>
 
       {/* Pen drawer list */}
@@ -193,7 +203,7 @@ export function PenKitPanel({
           </button>
         </div>
 
-        <div className="space-y-1 max-h-52 overflow-y-auto pr-0.5">
+        <div className="space-y-1 max-h-52 lg:max-h-64 overflow-y-auto pr-0.5">
           {config.pens.map((pen) => {
             const isEditing = draft?.id === pen.id
             const tipLabel =

@@ -988,9 +988,11 @@ interface PlannedPen {
 
 function orderPensForDrawing(metas: PenColorMeta[]): PenColorMeta[] {
     return [...metas].sort((a, b) => {
-        // Opaque light highlights (e.g. white paint pen) paint last over darker passes
-        const aOpaqueLight = a.physics.inkType === 'opaque' && a.okL > 0.72 ? 1 : 0;
-        const bOpaqueLight = b.physics.inkType === 'opaque' && b.okL > 0.72 ? 1 : 0;
+        // Opaque near-white highlights (e.g. white paint pen) paint last over darker passes.
+        // Colored/gray opaque markers (e.g. orange, yellow, gray acrylic) stay in lightness order
+        // so darker fine-tip detail passes land cleanly on top when combining kits.
+        const aOpaqueLight = a.physics.inkType === 'opaque' && a.okL > 0.88 && a.chroma < 0.06 ? 1 : 0;
+        const bOpaqueLight = b.physics.inkType === 'opaque' && b.okL > 0.88 && b.chroma < 0.06 ? 1 : 0;
         if (aOpaqueLight !== bOpaqueLight) return aOpaqueLight - bOpaqueLight;
 
         // Otherwise lightest -> darkest so light tips never pick up dark ink from paper

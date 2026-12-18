@@ -317,4 +317,26 @@ describe('RGB PenPhysics & Multi-Pen Copperplate Flow', () => {
     expect(out.scoreBreakdown?.colorError).toBeDefined()
     expect(out.scoreBreakdown!.colorError!).toBeLessThan(0.35)
   })
+
+  it('orders colored opaque acrylic markers before fine dark detail pens when combining kits', () => {
+    const crossKit: PenSpec[] = [
+      { id: 'sc-orange', name: 'Sharpie Orange', color: '#ff9252', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', surface: 'paper' },
+      { id: 's322-black', name: 'Black #9', color: '#181818', style: 'fine', tipWidthMm: 0.5, inkType: 'translucent', surface: 'paper' },
+    ]
+    const img = makeColorImage(120, 120, (x, y) => {
+      if (x >= 16 && x < 64 && y >= 16 && y < 104) return [245, 145, 85, 255]
+      if (x >= 68 && x < 104 && y >= 16 && y < 104) return [25, 25, 25, 255]
+      return [255, 255, 255, 255]
+    })
+    const source = createLinearSourceField(img, 100, 100)
+    const res = generateMultiPenCopperplateFlow(
+      source,
+      crossKit,
+      baseParams(100, 100, { penSelectionMode: 'all' }),
+    )
+    expect(res.layers).toHaveLength(2)
+    // Broad opaque orange wash should paint first, fine black detail second
+    expect(res.layers[0].pen.id).toBe('sc-orange')
+    expect(res.layers[1].pen.id).toBe('s322-black')
+  })
 })

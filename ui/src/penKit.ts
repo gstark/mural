@@ -30,8 +30,10 @@ export interface PenKitConfig {
   maxPens: number
   /** Color saturation multiplier in OKLab (0.5..1.6). */
   colorSaturation: number
-  /** Optional starter preset ID when the kit matches one of PEN_KIT_PRESETS. */
+  /** Optional starter preset ID when the kit matches a single entry in PEN_KIT_PRESETS. */
   presetId?: string
+  /** Optional active starter preset IDs when one or more kits from PEN_KIT_PRESETS are combined. */
+  presetIds?: string[]
   /** User's available pen drawer. */
   pens: KitPen[]
 }
@@ -39,6 +41,7 @@ export interface PenKitConfig {
 export interface PenKitPreset {
   id: string
   label: string
+  shortLabel: string
   description: string
   maxPens: number
   selectionMode: 'auto' | 'all'
@@ -68,7 +71,8 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'staedtler-322-10',
     label: 'Staedtler 322 (10-Color 0.5mm)',
-    description: 'Staedtler 322-TB10A6 twin-tip 0.5 mm dye pens — auto-picks the best 4 for each image',
+    shortLabel: 'Staedtler 322',
+    description: 'Staedtler 322-TB10A6 twin-tip 0.5 mm dye pens; auto-picks the best 4 for each image',
     maxPens: 4,
     selectionMode: 'auto',
     pens: [
@@ -87,27 +91,29 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'sharpie-creative-2212829',
     label: 'Sharpie Creative (12-Color 1.0mm)',
+    shortLabel: 'Sharpie Creative',
     description: 'Sharpie 2212829 water-based acrylic fine-tip 1.0 mm opaque markers; auto-picks the best 4 for each image',
     maxPens: 4,
     selectionMode: 'auto',
     pens: [
-      { id: 'sc2212829-red', name: 'Red', color: '#d23b41', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-orange', name: 'Orange', color: '#ff9252', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-yellow', name: 'Yellow', color: '#eecb00', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-green', name: 'Green', color: '#42df77', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-light-teal', name: 'Light Teal', color: '#5ed9d4', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-dark-teal', name: 'Dark Teal', color: '#00a4ae', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-blue', name: 'Blue', color: '#1c7eea', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-purple', name: 'Purple', color: '#7d5cbf', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-pink', name: 'Pink', color: '#ef91e0', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-white', name: 'White', color: '#f5f5f5', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-gray', name: 'Gray', color: '#a8bcc7', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
-      { id: 'sc2212829-black', name: 'Black', color: '#191919', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-red', name: 'Sharpie Red', color: '#d23b41', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-orange', name: 'Sharpie Orange', color: '#ff9252', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-yellow', name: 'Sharpie Yellow', color: '#eecb00', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-green', name: 'Sharpie Green', color: '#42df77', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-light-teal', name: 'Sharpie Light Teal', color: '#5ed9d4', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-dark-teal', name: 'Sharpie Dark Teal', color: '#00a4ae', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-blue', name: 'Sharpie Blue', color: '#1c7eea', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-purple', name: 'Sharpie Purple', color: '#7d5cbf', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-pink', name: 'Sharpie Pink', color: '#ef91e0', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-white', name: 'Sharpie White', color: '#f5f5f5', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-gray', name: 'Sharpie Gray', color: '#a8bcc7', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
+      { id: 'sc2212829-black', name: 'Sharpie Black', color: '#191919', style: 'marker', tipWidthMm: 1.0, inkType: 'opaque', enabled: true },
     ],
   },
   {
     id: 'fine-cmyk',
     label: 'Fine CMYK + Black',
+    shortLabel: 'Fine CMYK',
     description: '4× 0.4 mm translucent fineliners for full-color photographic engraving',
     maxPens: 4,
     selectionMode: 'all',
@@ -121,7 +127,8 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'fine-8color',
     label: 'Fine 8-Color Pack',
-    description: 'Assorted 0.4 mm fineliners — auto-picks the best 4 for each image',
+    shortLabel: 'Fine 8-Color',
+    description: 'Assorted 0.4 mm fineliners; auto-picks the best 4 for each image',
     maxPens: 4,
     selectionMode: 'auto',
     pens: [
@@ -138,6 +145,7 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'fine-duotone',
     label: 'Sepia + Black Fine',
+    shortLabel: 'Sepia + Black',
     description: 'Classic two-plate copperplate etching (0.5 mm sepia + 0.3 mm black)',
     maxPens: 2,
     selectionMode: 'all',
@@ -149,6 +157,7 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'mixed-color-fine',
     label: 'Mixed Marker + Fine',
+    shortLabel: 'Mixed Marker + Fine',
     description: 'Broad 1.5 mm color washes paired with a 0.3 mm black detail fineliner',
     maxPens: 4,
     selectionMode: 'all',
@@ -162,6 +171,7 @@ export const PEN_KIT_PRESETS: ReadonlyArray<PenKitPreset> = [
   {
     id: 'mixed-mono-tips',
     label: 'Mixed Black Tips',
+    shortLabel: 'Mixed Black Tips',
     description: '1.5 mm black marker for broad shadows + 0.3 mm fineliner for crisp detail',
     maxPens: 2,
     selectionMode: 'all',
@@ -180,6 +190,7 @@ export function defaultPenKitConfig(): PenKitConfig {
     maxPens: preset.maxPens,
     colorSaturation: 1.05,
     presetId: preset.id,
+    presetIds: [preset.id],
     pens: preset.pens.map((p) => ({ ...p })),
   }
 }
@@ -222,15 +233,22 @@ export function normalizePenKitConfig(input?: Partial<PenKitConfig> | null): Pen
   const colorSaturation = Number.isFinite(rawSat)
     ? Math.round(Math.max(0.5, Math.min(1.6, rawSat)) * 20) / 20
     : fallback.colorSaturation
-  const matched = matchPresetByPens(pens, typeof input.presetId === 'string' ? input.presetId : undefined)
+  const matchedAll = matchPresetsInPens(pens)
+  const exactSingle = matchPresetByPens(pens, typeof input.presetId === 'string' ? input.presetId : undefined)
   return {
     multiPenEnabled: Boolean(input.multiPenEnabled),
     selectionMode: input.selectionMode === 'all' ? 'all' : 'auto',
     maxPens,
     colorSaturation,
-    ...(matched ? { presetId: matched.id } : {}),
+    ...(exactSingle ? { presetId: exactSingle.id } : {}),
+    ...(matchedAll.length > 0 ? { presetIds: matchedAll.map((p) => p.id) } : {}),
     pens,
   }
+}
+
+function pensContainPreset(pens: KitPen[], preset: PenKitPreset): boolean {
+  const ids = new Set(pens.map((p) => p.id))
+  return preset.pens.every((p) => ids.has(p.id))
 }
 
 function pensMatchPreset(pens: KitPen[], preset: PenKitPreset): boolean {
@@ -238,6 +256,10 @@ function pensMatchPreset(pens: KitPen[], preset: PenKitPreset): boolean {
   const ids = new Set(pens.map((p) => p.id))
   if (ids.size !== preset.pens.length) return false
   return preset.pens.every((p) => ids.has(p.id))
+}
+
+function matchPresetsInPens(pens: KitPen[]): PenKitPreset[] {
+  return PEN_KIT_PRESETS.filter((p) => pensContainPreset(pens, p))
 }
 
 function matchPresetByPens(pens: KitPen[], preferredId?: string): PenKitPreset | null {
@@ -248,17 +270,86 @@ function matchPresetByPens(pens: KitPen[], preferredId?: string): PenKitPreset |
   return PEN_KIT_PRESETS.find((p) => pensMatchPreset(pens, p)) ?? null
 }
 
-/** Returns the starter kit preset matching this config's pen drawer, or null if customized. */
+/** Returns all starter kit presets currently included in this config's pen drawer. */
+export function matchedPenKitPresets(config: Pick<PenKitConfig, 'pens'>): PenKitPreset[] {
+  return matchPresetsInPens(config.pens)
+}
+
+/** Returns the single starter kit preset matching this config's pen drawer exactly, or null. */
 export function matchedPenKitPreset(config: PenKitConfig): PenKitPreset | null {
   return matchPresetByPens(config.pens, config.presetId)
 }
 
-/** Human-readable name for the active pen kit (preset name if matched, otherwise pen count). */
+/**
+ * Adds or removes a starter pen kit from `config.pens`, allowing multiple kits to be combined.
+ * Keeps at least one pen in the drawer when toggling off the last active kit.
+ */
+export function togglePenKitPreset(config: PenKitConfig, presetId: string): PenKitConfig {
+  const preset = PEN_KIT_PRESETS.find((p) => p.id === presetId)
+  if (!preset) return config
+
+  const isIncluded = pensContainPreset(config.pens, preset)
+  if (isIncluded) {
+    const presetPenIds = new Set(preset.pens.map((p) => p.id))
+    const remaining = config.pens.filter((p) => !presetPenIds.has(p.id))
+    if (remaining.length === 0) return config
+    const nextPens = remaining.some((p) => p.enabled)
+      ? remaining
+      : remaining.map((p, idx) => (idx === 0 ? { ...p, enabled: true } : p))
+    return normalizePenKitConfig({
+      ...config,
+      presetId: undefined,
+      presetIds: undefined,
+      pens: nextPens,
+    })
+  }
+
+  const existingIds = new Set(config.pens.map((p) => p.id))
+  const added = preset.pens.filter((p) => !existingIds.has(p.id)).map((p) => ({ ...p }))
+  const nextPens = [...config.pens, ...added]
+  const enabledCount = nextPens.filter((p) => p.enabled).length
+  const shouldAutoPick =
+    config.selectionMode === 'auto' ||
+    (enabledCount > 4 && (preset.selectionMode === 'auto' || enabledCount > 8))
+  const nextMaxPens = shouldAutoPick
+    ? Math.min(8, Math.max(config.maxPens, preset.maxPens))
+    : config.maxPens
+
+  return normalizePenKitConfig({
+    ...config,
+    presetId: undefined,
+    presetIds: undefined,
+    selectionMode: shouldAutoPick ? 'auto' : config.selectionMode,
+    maxPens: nextMaxPens,
+    pens: nextPens,
+  })
+}
+
+/** Human-readable name for the active pen kit(s), or custom pen count if no full preset matches. */
 export function penKitLabel(config: PenKitConfig): string {
-  const preset = matchedPenKitPreset(config)
-  if (preset) return preset.label
-  const count = config.pens.filter((p) => p.enabled).length
-  return `Custom ${count}-pen kit`
+  const exact = matchedPenKitPreset(config)
+  if (exact) return exact.label
+
+  const matched = matchedPenKitPresets(config)
+  const enabledCount = config.pens.filter((p) => p.enabled).length
+  if (matched.length === 0) {
+    return `Custom ${enabledCount}-pen kit`
+  }
+
+  const matchedPenIds = new Set(matched.flatMap((preset) => preset.pens.map((p) => p.id)))
+  const extraCount = config.pens.filter((p) => !matchedPenIds.has(p.id)).length
+
+  if (extraCount === 0) {
+    if (matched.length === 2) {
+      return `${matched[0].shortLabel} + ${matched[1].shortLabel}`
+    }
+    return `${matched.length} pen kits (${enabledCount} pens)`
+  }
+
+  if (matched.length === 1) {
+    return `${matched[0].shortLabel} + ${extraCount} custom`
+  }
+  return `${matched.length} kits + ${extraCount} custom`
 }
 
 export function loadSavedPenKit(): PenKitConfig {
@@ -307,6 +398,7 @@ export function enabledKitPenSpecs(config: PenKitConfig, surface: SurfaceAbsorbe
 export function clonePenKitConfig(config: PenKitConfig): PenKitConfig {
   return {
     ...config,
+    ...(config.presetIds ? { presetIds: [...config.presetIds] } : {}),
     pens: config.pens.map((p) => ({ ...p })),
   }
 }

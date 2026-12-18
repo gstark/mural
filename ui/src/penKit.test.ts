@@ -5,10 +5,12 @@ import {
   enabledKitPenSpecs,
   kitPenToPenSpec,
   matchedPenKitPreset,
+  matchedPenKitPresets,
   normalizeKitPen,
   normalizePenKitConfig,
   penKitLabel,
   previewPenKit,
+  togglePenKitPreset,
 } from './penKit'
 
 describe('previewPenKit', () => {
@@ -97,5 +99,75 @@ describe('penKit', () => {
     const custom = { ...def, pens: def.pens.slice(0, 3) }
     expect(matchedPenKitPreset(custom)).toBeNull()
     expect(penKitLabel(custom)).toBe('Custom 3-pen kit')
+  })
+
+  it('toggles multiple starter kits on and off to combine pens across kits', () => {
+    const start = defaultPenKitConfig()
+    expect(matchedPenKitPresets(start).map((p) => p.id)).toEqual(['staedtler-322-10'])
+
+    // Toggling off the only active kit is a no-op so the drawer never empties
+    expect(togglePenKitPreset(start, 'staedtler-322-10').pens).toHaveLength(10)
+
+    // Add Sharpie Creative alongside Staedtler 322
+    const combined = togglePenKitPreset(start, 'sharpie-creative-2212829')
+    expect(combined.pens).toHaveLength(22)
+    expect(matchedPenKitPreset(combined)).toBeNull()
+    expect(matchedPenKitPresets(combined).map((p) => p.id)).toEqual([
+      'staedtler-322-10',
+      'sharpie-creative-2212829',
+    ])
+    expect(combined.presetIds).toEqual(['staedtler-322-10', 'sharpie-creative-2212829'])
+    expect(penKitLabel(combined)).toBe('Staedtler 322 + Sharpie Creative')
+
+    // Adding a third kit switches label to kit count summary
+    const threeKits = togglePenKitPreset(combined, 'fine-duotone')
+    expect(threeKits.pens).toHaveLength(24)
+    expect(penKitLabel(threeKits)).toBe('3 pen kits (24 pens)')
+
+    // Removing Staedtler leaves Sharpie Creative + Sepia & Black
+    const withoutStaedtler = togglePenKitPreset(threeKits, 'staedtler-322-10')
+    expect(withoutStaedtler.pens).toHaveLength(14)
+    expect(matchedPenKitPresets(withoutStaedtler).map((p) => p.id)).toEqual([
+      'sharpie-creative-2212829',
+      'fine-duotone',
+    ])
+
+    // Removing Sepia & Black returns to an exact single preset match
+    const onlySharpie = togglePenKitPreset(withoutStaedtler, 'fine-duotone')
+    expect(onlySharpie.pens).toHaveLength(12)
+    expect(matchedPenKitPreset(onlySharpie)?.id).toBe('sharpie-creative-2212829')
+    expect(penKitLabel(onlySharpie)).toBe('Sharpie Creative (12-Color 1.0mm)')
+  })
+
+  it('handles partial kit restoration, custom pens, and auto-selection when combining kits', () => {
+    const duotonePreset = PEN_KIT_PRESETS.find((p) => p.id === 'fine-duotone')!
+    const duotone = normalizePenKitConfig({
+      multiPenEnabled: true,
+      selectionMode: 'all',
+      maxPens: 2,
+      pens: duotonePreset.pens.map((p) => ({ ...p })),
+    })
+
+    // Adding a large auto-pick kit switches mode from 'all' to 'auto' and raises maxPens
+    const expanded = togglePenKitPreset(duotone, 'sharpie-creative-2212829')
+    expect(expanded.selectionMode).toBe('auto')
+    expect(expanded.maxPens).toBe(4)
+    expect(expanded.pens).toHaveLength(14)
+
+    // Deleting one Sharpie pen marks Sharpie incomplete; re-toggling restores only the missing pen
+    const missingOne = normalizePenKitConfig({
+      ...expanded,
+      pens: expanded.pens.filter((p) => p.id !== 'sc2212829-white'),
+    })
+    expect(matchedPenKitPresets(missingOne).map((p) => p.id)).toEqual(['fine-duotone'])
+    expect(penKitLabel(missingOne)).toBe('Sepia + Black + 11 custom')
+
+    const restored = togglePenKitPreset(missingOne, 'sharpie-creative-2212829')
+    expect(restored.pens).toHaveLength(14)
+    expect(new Set(restored.pens.map((p) => p.id)).size).toBe(14)
+    expect(matchedPenKitPresets(restored).map((p) => p.id)).toEqual([
+      'sharpie-creative-2212829',
+      'fine-duotone',
+    ])
   })
 })
