@@ -21,6 +21,7 @@
 #include "phases/pencalibrationphase.h"
 #include "phases/commandhandlingphase.h"
 #include "debuglog.h"
+#include "httpcache.h"
 #include "library.h"
 #include "places.h"
 #include "crashinfo.h"
@@ -161,7 +162,6 @@ void handleDebug(AsyncWebServerRequest *request) {
     static DebugLog::Entry entries[DebugLog::CAPACITY];   // static: too large for the async task stack
     const int n = DebugLog::copySince(since, entries, DebugLog::CAPACITY);
 
-    AsyncResponseStream *response = request->beginResponseStream("application/json");
     DynamicJsonBuffer jsonBuffer;
     JsonObject &root = jsonBuffer.createObject();
     root["uptimeMs"] = millis();
@@ -188,7 +188,18 @@ void handleDebug(AsyncWebServerRequest *request) {
         line["ms"] = entries[i].ms;
         line["msg"] = entries[i].msg;
     }
-    root.printTo(*response);
+    String body;
+    if (!body.reserve(root.measureLength() + 1)) {
+        request->send(503, "text/plain", "Out of memory");
+        return;
+    }
+    root.printTo(body);
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/json", body);
+    if (!response) {
+        request->send(503, "text/plain", "Out of memory");
+        return;
+    }
+    response->addHeader("Cache-Control", HttpCache::NO_STORE);
     request->send(response);
 }
 
@@ -449,8 +460,15 @@ void setup()
 
     // The web UI asks this every few seconds to see if the board is reachable. The answer is the
     // uptime in ms: a lower value than before tells the UI that the board restarted.
-    server.on("/ping", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->send(200, "text/plain", String(millis())); });
+    server.on("/ping", HTTP_GET, [](AsyncWebServerRequest *request) {
+        AsyncWebServerResponse *response = request->beginResponse(200, "text/plain", String(millis()));
+        if (!response) {
+            request->send(503, "text/plain", "Out of memory");
+            return;
+        }
+        response->addHeader("Cache-Control", HttpCache::NO_STORE);
+        request->send(response);
+    });
 
     server.on(
         "/uploadCommands", HTTP_POST,
@@ -476,7 +494,10 @@ void setup()
 
     // Last: handlers match in the order they are added. Registered first, the static handler
     // tried 4 LittleFS paths for every API call and logged a "does not exist" error for each.
-    server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl("no-cache");
+    // Hashed build bundles under /assets/ never change at the same URL, so browsers can cache them
+    // immutably without revalidating; index.html and /worker/ revalidate via ETag/If-None-Match.
+    server.serveStatic("/assets/", LittleFS, "/www/assets/").setCacheControl(HttpCache::IMMUTABLE);
+    server.serveStatic("/", LittleFS, "/www/").setDefaultFile("index.html").setCacheControl(HttpCache::REVALIDATE);
 
     server.onNotFound(notFound);
 

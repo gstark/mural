@@ -10,6 +10,7 @@
 #include "ArduinoJson.h"
 #include <stdexcept>
 #include "debuglog.h"
+#include "httpcache.h"
 #include "sdcard.h"
 #include "commandstore.h"
 
@@ -162,7 +163,6 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     auto topDistance = movement->getTopDistance();
     auto safeWidth = topDistance != -1 ? movement->getWidth() : -1;
 
-    AsyncResponseStream *response = request->beginResponseStream("application/json");
     DynamicJsonBuffer jsonBuffer;
     JsonObject &root = jsonBuffer.createObject();
 
@@ -202,7 +202,18 @@ void PhaseManager::respondWithState(AsyncWebServerRequest *request) {
     root["savedPenDistance"] = pen->getSavedPenDistance();
     root["pusherPen"] = bool(MURAL_PEN_PUSHER);
 
-    root.printTo(*response);
+    String body;
+    if (!body.reserve(root.measureLength() + 1)) {
+        request->send(503, "text/plain", "Out of memory");
+        return;
+    }
+    root.printTo(body);
+    AsyncWebServerResponse *response = request->beginResponse(200, "application/json", body);
+    if (!response) {
+        request->send(503, "text/plain", "Out of memory");
+        return;
+    }
+    response->addHeader("Cache-Control", HttpCache::NO_STORE);
     request->send(response);
 }
 

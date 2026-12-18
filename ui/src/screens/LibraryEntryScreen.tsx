@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
+import { LibraryThumbnail } from '../components/LibraryThumbnail'
 import { showErrorAlert } from '../components/AlertModal'
 import { deleteLibraryEntry, libraryFileUrl, renameLibraryEntry, type LibraryMeta } from '../library'
 import { formatPenSpec } from '../penWidth'
@@ -58,7 +59,12 @@ export function LibraryEntryScreen({ meta, canSkipRender, onDraw, onEdit, onChan
   return (
     <Card title={meta.name}>
       <div className="bg-white rounded-control border border-line overflow-hidden">
-        <img src={libraryFileUrl(meta, 'thumb.png')} alt={`Preview of ${meta.name}`} className="w-full max-h-56 object-contain" />
+        <LibraryThumbnail
+          src={libraryFileUrl(meta, 'thumb.png')}
+          alt={`Preview of ${meta.name}`}
+          className="w-full max-h-56 object-contain"
+          eager
+        />
       </div>
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
         <dt className="text-muted">Saved</dt>

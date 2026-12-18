@@ -14,6 +14,8 @@ export interface LibraryMeta {
   name: string
   /** ISO date from the browser: the ESP32 has no clock */
   created: string
+  /** Revision token bumped when thumb.png or source is replaced, enabling immutable HTTP caching */
+  thumbVersion?: string
   type: 'svg' | 'raster'
   /** File name of the original inside the entry, e.g. source.svg */
   source: string
@@ -94,6 +96,10 @@ export function libraryFileUrl(meta: LibraryMeta, file: string): string {
     if (file === meta.source) return entry.sourceUrl
     return ''
   }
+  const version = meta.thumbVersion ?? meta.created
+  if (version && (file === 'thumb.png' || file === meta.source)) {
+    return `/lib/${meta.id}/${file}?v=${encodeURIComponent(version)}`
+  }
   return `/lib/${meta.id}/${file}`
 }
 
@@ -158,10 +164,12 @@ export async function saveToLibrary(
     throw new Error('Library save requires a source file')
   }
   const sourceName = skipSource ? existing.source : sourceFileName(file!, type)
+  const thumbVersion = skipSource ? existing.thumbVersion : newLibraryId()
   const meta: LibraryMeta = {
     id: existing?.id ?? newLibraryId(),
     name: existing?.name ?? nameFromFile(file!),
     created: existing?.created ?? new Date().toISOString(),
+    ...(thumbVersion !== undefined ? { thumbVersion } : {}),
     type,
     source: sourceName,
     rendererId: request.rendererId,

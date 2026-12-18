@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
+import { LibraryThumbnail } from '../components/LibraryThumbnail'
 import { showErrorAlert } from '../components/AlertModal'
 import { libraryFileUrl, listLibrary, type LibraryMeta } from '../library'
 import { formatPaperSummary, type PaperConfig } from '../paper'
@@ -164,11 +165,10 @@ export function DrawingSelectScreen({
                 className="w-full text-left rounded-control border border-line bg-wall hover:border-nail overflow-hidden"
               >
                 <span className="block bg-white aspect-square">
-                  <img
+                  <LibraryThumbnail
                     src={libraryFileUrl(meta, 'thumb.png')}
                     alt=""
                     className="w-full h-full object-contain"
-                    loading="lazy"
                   />
                 </span>
                 <span className="block px-3 py-2 text-sm font-medium text-ink truncate">{meta.name}</span>

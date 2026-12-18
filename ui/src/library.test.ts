@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { enableMockMode } from './api'
+import { disableMockMode, enableMockMode } from './api'
 import {
   deleteLibraryEntry,
   fetchLibrarySource,
@@ -108,5 +108,32 @@ describe('library in mock/demo mode', () => {
 
     await deleteLibraryEntry(updated)
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('appends a stable version query parameter to /lib/ URLs for immutable HTTP caching', () => {
+    disableMockMode()
+    const baseMeta = {
+      id: 'a1b2c3d4',
+      name: 'Cat',
+      created: '2026-12-18T00:00:00.000Z',
+      type: 'svg' as const,
+      source: 'source.svg',
+      rendererId: 'pathTracing',
+      params: {},
+      transform: [1, 0, 0, 1, 0, 0] as [number, number, number, number, number, number],
+    }
+
+    // Legacy entries without thumbVersion fall back to created timestamp.
+    expect(libraryFileUrl(baseMeta, 'thumb.png')).toBe(
+      '/lib/a1b2c3d4/thumb.png?v=2026-12-18T00%3A00%3A00.000Z',
+    )
+    expect(libraryFileUrl(baseMeta, 'source.svg')).toBe(
+      '/lib/a1b2c3d4/source.svg?v=2026-12-18T00%3A00%3A00.000Z',
+    )
+
+    // Entries with thumbVersion use the version token so edits bust immutable caches.
+    const withVersion = { ...baseMeta, thumbVersion: '9f8e7d6c' }
+    expect(libraryFileUrl(withVersion, 'thumb.png')).toBe('/lib/a1b2c3d4/thumb.png?v=9f8e7d6c')
+    expect(libraryFileUrl(withVersion, 'meta.json')).toBe('/lib/a1b2c3d4/meta.json')
   })
 })

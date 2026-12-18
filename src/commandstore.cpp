@@ -1,4 +1,5 @@
 #include "commandstore.h"
+#include "httpcache.h"
 #include "sdcard.h"
 #include <SD.h>
 #include <esp_heap_caps.h>
@@ -153,7 +154,13 @@ namespace CommandStore {
 
     void send(AsyncWebServerRequest *request) {
         if (!inRam()) {
-            request->send(SD, activePath, "text/plain");
+            AsyncWebServerResponse *response = request->beginResponse(SD, activePath, "text/plain");
+            if (!response) {
+                request->send(503, "text/plain", "Out of memory");
+                return;
+            }
+            response->addHeader("Cache-Control", HttpCache::NO_STORE);
+            request->send(response);
             return;
         }
         std::shared_ptr<const Buffer> data = ramFile;
@@ -161,12 +168,18 @@ namespace CommandStore {
             request->send(404, "text/plain", "No drawing");
             return;
         }
-        request->send(request->beginResponse("text/plain", data->size(),
+        AsyncWebServerResponse *response = request->beginResponse("text/plain", data->size(),
             [data](uint8_t *out, size_t maxLen, size_t index) -> size_t {
                 const size_t n = std::min(maxLen, data->size() - index);
                 std::copy(data->begin() + index, data->begin() + index + n, out);
                 return n;
-            }));
+            });
+        if (!response) {
+            request->send(503, "text/plain", "Out of memory");
+            return;
+        }
+        response->addHeader("Cache-Control", HttpCache::NO_STORE);
+        request->send(response);
     }
 
     bool moveCurrentTo(const String &destPath) {

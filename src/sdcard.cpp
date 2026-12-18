@@ -6,6 +6,7 @@
 
 namespace {
     constexpr uint32_t SD_FREQUENCY = 20000000;
+    constexpr uint8_t SD_MAX_OPEN_FILES = 12;
     constexpr int FORMAT_COUNTDOWN_SECONDS = 10;
 
     constexpr int NO_CARD_NOTICE_MS = 2000;
@@ -21,7 +22,7 @@ namespace {
 bool initSdCard(Display *display) {
     SPI.begin(SD_SCK_PIN, SD_MISO_PIN, SD_MOSI_PIN, SD_CS_PIN);
 
-    if (SD.begin(SD_CS_PIN, SPI, SD_FREQUENCY, "/sd", 5, false)) {
+    if (SD.begin(SD_CS_PIN, SPI, SD_FREQUENCY, "/sd", SD_MAX_OPEN_FILES, false)) {
         return true;
     }
 
@@ -41,7 +42,7 @@ bool initSdCard(Display *display) {
 
     display->showFormatting();
 
-    if (!SD.begin(SD_CS_PIN, SPI, SD_FREQUENCY, "/sd", 5, true)) {
+    if (!SD.begin(SD_CS_PIN, SPI, SD_FREQUENCY, "/sd", SD_MAX_OPEN_FILES, true)) {
         return continueWithNoCard(display);
     }
     return true;
