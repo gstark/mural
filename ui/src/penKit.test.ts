@@ -35,6 +35,10 @@ describe('penKit', () => {
     expect(staedtler?.pens).toHaveLength(10)
     expect(staedtler?.pens.every((p) => p.style === 'fine' && p.tipWidthMm === 0.5 && p.inkType === 'translucent')).toBe(true)
 
+    const sharpieCreative = PEN_KIT_PRESETS.find((p) => p.id === 'sharpie-creative-2212829')
+    expect(sharpieCreative?.pens).toHaveLength(12)
+    expect(sharpieCreative?.pens.every((p) => p.style === 'marker' && p.tipWidthMm === 1.0 && p.inkType === 'opaque')).toBe(true)
+
     const mixed = PEN_KIT_PRESETS.find((p) => p.id === 'mixed-color-fine')
     expect(mixed?.pens.some((p) => p.style === 'marker')).toBe(true)
     expect(mixed?.pens.some((p) => p.style === 'fine')).toBe(true)
