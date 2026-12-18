@@ -676,12 +676,19 @@ export function DrawingSurfaceScreen({
   if (phase === 'paper') {
     const selectedPreset = findPresetForPaper(paperPresets, draftPaper)
     const applicableAreas = drawAreaPresetsForPaper(drawAreaPresets, draftPaper)
+    const entirePaper: PaperConfig = {
+      ...draftPaper,
+      marginMm: 0,
+      drawArea: null,
+    }
+    const entireOrientation: PaperOrientation =
+      entirePaper.widthMm >= entirePaper.heightMm ? 'landscape' : 'portrait'
 
     return (
       <>
         <Card
           title="Drawing area"
-          subtitle="Pick a configured drawing area and orientation for this sheet, or create a new one."
+          subtitle="Draw across the entire sheet, pick a configured drawing area, or create a new one."
         >
           {/* Static display of the selected paper */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-well/50 px-3.5 py-2.5">
@@ -705,9 +712,28 @@ export function DrawingSurfaceScreen({
             />
           </div>
 
-          {/* Configured drawing areas */}
+          {/* Drawing area options */}
           <div className="space-y-2.5">
             <p className="text-sm font-medium text-ink">Drawing areas</p>
+
+            {/* Always-present Entire paper option */}
+            <button
+              type="button"
+              onClick={() => {
+                setDraftPaper(entirePaper)
+                onChoosePaper(entirePaper)
+              }}
+              className="w-full flex items-center gap-3 rounded-control border border-line bg-well px-3.5 py-3 text-left hover:border-marker hover:bg-line/50 transition-colors"
+            >
+              <OrientationIcon orientation={entireOrientation} paper={entirePaper} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-ink">Entire paper</span>
+                <span className="block text-xs text-muted tabular-nums truncate">
+                  Draw {formatDimensions(entirePaper.widthMm, entirePaper.heightMm, unit)} · Full sheet, no margin
+                </span>
+              </span>
+            </button>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
               {applicableAreas.map((areaPreset) => {
                 const configured = applyDrawAreaPreset(draftPaper, areaPreset)
