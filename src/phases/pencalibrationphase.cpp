@@ -10,6 +10,10 @@ PenCalibrationPhase::PenCalibrationPhase(PhaseManager* manager, Pen* pen, Moveme
     this->display = display;
 }
 
+void PenCalibrationPhase::handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
+    manager->handleCommandUpload(request, filename, index, data, len, final);
+}
+
 constexpr double PEN_CAL_STEP_MM = 100.0;
 
 void handlePenMove(AsyncWebServerRequest *request, PhaseManager *manager, Pen *pen, Movement *movement,

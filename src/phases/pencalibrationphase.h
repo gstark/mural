@@ -14,6 +14,7 @@ class PenCalibrationPhase : public NotSupportedPhase {
     Display* display;
     public:
     PenCalibrationPhase(PhaseManager* manager, Pen* pen, Movement* movement, Display* display);
+    void handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final);
 #if MURAL_PEN_PUSHER
     void enterPhase();
     void doneWithPhase(AsyncWebServerRequest *request);

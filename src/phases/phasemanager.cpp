@@ -287,12 +287,27 @@ void PhaseManager::stopTrace(AsyncWebServerRequest *request) {
 void PhaseManager::handleCommandUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
     (void)filename;
     if (!index) {
+        if (activeUploadRequest != nullptr && activeUploadRequest != request) {
+            dlog("Upload rejected: another chunk upload is already in progress");
+            request->send(409, "text/plain", "Another upload is already in progress");
+            return;
+        }
         if (movement->isMoving() || isTracing()) {
             uploadIsLastChunk = false;
             uploadChunkOpen = false;
             failUpload(409, "Wait until the motors stop");
             return;
         }
+        activeUploadRequest = request;
+        request->onDisconnect([this, request]() {
+            if (activeUploadRequest == request) {
+                CommandStore::closeChunk();
+                uploadChunkOpen = false;
+                uploadIsLastChunk = false;
+                activeUploadRequest = nullptr;
+            }
+        });
+
         size_t offset = request->hasParam("offset")
             ? strtoul(request->getParam("offset")->value().c_str(), nullptr, 10)
             : 0;
@@ -305,10 +320,12 @@ void PhaseManager::handleCommandUpload(AsyncWebServerRequest *request, String fi
             size_t totalBytes = request->hasParam("totalBytes")
                 ? strtoul(request->getParam("totalBytes")->value().c_str(), nullptr, 10)
                 : request->contentLength();
+            uploadExpectedTotalBytes = totalBytes;
             int code = 0;
             String message;
             if (!CommandStore::startUpload(totalBytes, code, message)) {
                 uploadIsLastChunk = false;
+                uploadExpectedTotalBytes = 0;
                 dlog("Upload rejected: %s", message.c_str());
                 failUpload(code, message);
                 return;
@@ -325,6 +342,9 @@ void PhaseManager::handleCommandUpload(AsyncWebServerRequest *request, String fi
         }
     }
 
+    // Ignore trailing callbacks from a request rejected above.
+    if (request != activeUploadRequest) return;
+
     // A chunk that failed above writes nothing in its later callbacks.
     if (len && uploadChunkOpen && !CommandStore::write(data, len)) {
         dlog("Upload failed: write");
@@ -339,8 +359,15 @@ void PhaseManager::handleCommandUpload(AsyncWebServerRequest *request, String fi
     if (final && uploadChunkOpen) {
         CommandStore::closeChunk();
         uploadChunkOpen = false;
+        activeUploadRequest = nullptr;
         if (uploadIsLastChunk) {
-            dlog("Upload finished");
+            const size_t actualBytes = CommandStore::currentSize();
+            if (uploadExpectedTotalBytes > 0 && actualBytes != uploadExpectedTotalBytes) {
+                dlog("Upload incomplete: got %u of %u bytes", (unsigned)actualBytes, (unsigned)uploadExpectedTotalBytes);
+                failUpload(409, "Incomplete upload on Mural, restart upload");
+                return;
+            }
+            dlog("Upload finished (%u bytes)", (unsigned)actualBytes);
             updateFreeKb();
             setCommandsReady(true);
             // Already homed: go straight to the pen. Otherwise stay on Belts so homing finishes next.

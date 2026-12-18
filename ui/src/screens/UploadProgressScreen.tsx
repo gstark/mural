@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { uploadCommands, downloadCommands } from '../api'
+import { ApiError, downloadCommands, goBack, uploadCommands } from '../api'
 import type { BackendState } from '../types'
 import { Button } from '../components/Button'
 import { Card } from '../components/Card'
@@ -19,25 +19,48 @@ export function UploadProgressScreen({ commands, passLabel = null, onDone, onBac
   const [phase, setPhase] = useState<'uploading' | 'verifying' | 'done' | 'error'>('uploading')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const runIdRef = useRef(0)
+  const abortRef = useRef<AbortController | null>(null)
+  const onDoneRef = useRef(onDone)
+  onDoneRef.current = onDone
 
   const run = useCallback(async () => {
+    abortRef.current?.abort()
+    const controller = new AbortController()
+    abortRef.current = controller
     const id = ++runIdRef.current
     setUploadPct(0)
     setVerifyPct(0)
     setErrorMessage(null)
     setPhase('uploading')
 
+    const isStale = () => id !== runIdRef.current || controller.signal.aborted
+
     // Upload
     let state: BackendState
     try {
       const blob = new Blob([commands], { type: 'text/plain' })
-      state = await uploadCommands(blob, (pct) => {
-        if (id === runIdRef.current) setUploadPct(pct)
-      })
-      if (id !== runIdRef.current) return
+      const onProgress = (pct: number) => {
+        if (!isStale()) setUploadPct(pct)
+      }
+      try {
+        state = await uploadCommands(blob, onProgress, controller.signal)
+      } catch (err) {
+        if (isStale()) return
+        // If Mural already advanced past SvgSelect (e.g. retrying after a failed verification),
+        // return it to SvgSelect and upload once more cleanly.
+        if (err instanceof ApiError && err.status === 400 && /phase/i.test(err.message)) {
+          await goBack('drawing')
+          if (isStale()) return
+          setUploadPct(0)
+          state = await uploadCommands(blob, onProgress, controller.signal)
+        } else {
+          throw err
+        }
+      }
+      if (isStale()) return
       setUploadPct(100)
     } catch (err) {
-      if (id !== runIdRef.current) return
+      if (isStale()) return
       setPhase('error')
       setErrorMessage(
         `Could not send the drawing to Mural (${err instanceof Error ? err.message : String(err)}). Check WiFi and try again.`,
@@ -49,9 +72,9 @@ export function UploadProgressScreen({ commands, passLabel = null, onDone, onBac
     setPhase('verifying')
     try {
       const received = await downloadCommands((pct) => {
-        if (id === runIdRef.current) setVerifyPct(pct)
-      })
-      if (id !== runIdRef.current) return
+        if (!isStale()) setVerifyPct(pct)
+      }, controller.signal)
+      if (isStale()) return
       setVerifyPct(100)
 
       const receivedLines = received.split('\n')
@@ -59,18 +82,22 @@ export function UploadProgressScreen({ commands, passLabel = null, onDone, onBac
 
       if (receivedLines.length !== sentLines.length) {
         setPhase('error')
-        setErrorMessage('The file on Mural did not match what was sent (line count mismatch). Try sending it again.')
+        setErrorMessage(
+          `The file on Mural did not match what was sent (line count mismatch: sent ${sentLines.length}, got ${receivedLines.length}). Try sending it again.`,
+        )
         return
       }
       for (let i = 0; i < receivedLines.length; i++) {
         if (receivedLines[i] !== sentLines[i]) {
           setPhase('error')
-          setErrorMessage('The file on Mural did not match what was sent (content mismatch). Try sending it again.')
+          setErrorMessage(
+            `The file on Mural did not match what was sent (content mismatch at line ${i + 1}). Try sending it again.`,
+          )
           return
         }
       }
     } catch (err) {
-      if (id !== runIdRef.current) return
+      if (isStale()) return
       setPhase('error')
       setErrorMessage(
         `Could not verify the uploaded drawing (${err instanceof Error ? err.message : String(err)}). Try again.`,
@@ -80,14 +107,15 @@ export function UploadProgressScreen({ commands, passLabel = null, onDone, onBac
 
     setPhase('done')
     setTimeout(() => {
-      if (id === runIdRef.current) onDone(state)
+      if (!isStale()) onDoneRef.current(state)
     }, 600)
-  }, [commands, onDone])
+  }, [commands])
 
   useEffect(() => {
     void run()
     return () => {
       runIdRef.current++
+      abortRef.current?.abort()
     }
   }, [run])
 

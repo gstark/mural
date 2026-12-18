@@ -503,20 +503,53 @@ const UPLOAD_CHUNK_SIZE = 32 * 1024
 const UPLOAD_MAX_RETRIES = 3
 const UPLOAD_RETRY_DELAY_MS = 500
 
-function delay(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function makeAbortError(): Error {
+  const err = new Error('Upload aborted')
+  err.name = 'AbortError'
+  return err
+}
+
+function delay(ms: number, signal?: AbortSignal): Promise<void> {
+  if (signal?.aborted) return Promise.reject(makeAbortError())
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(makeAbortError())
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+  })
 }
 
 // Uploads one chunk as its own request, identified by its byte offset in
 // the overall file so the server can apply a retry idempotently (see
 // SvgSelectPhase::handleUpload).
-function sendChunk(chunk: Blob, offset: number, totalBytes: number, final: boolean): Promise<BackendState> {
+function sendChunk(
+  chunk: Blob,
+  offset: number,
+  totalBytes: number,
+  final: boolean,
+  signal?: AbortSignal,
+): Promise<BackendState> {
+  if (signal?.aborted) return Promise.reject(makeAbortError())
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const formData = new FormData()
     formData.append('commands', chunk)
 
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = () => {
+      xhr.abort()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
+
     xhr.onload = () => {
+      cleanup()
       noteAlive()
       if (xhr.status >= 200 && xhr.status < 300) {
         try {
@@ -525,14 +558,21 @@ function sendChunk(chunk: Blob, offset: number, totalBytes: number, final: boole
           reject(new Error('Invalid upload response'))
         }
       } else {
-        reject(new Error(xhr.responseText || `Upload failed: ${xhr.status}`))
+        reject(new ApiError(xhr.status, xhr.responseText || `Upload failed: ${xhr.status}`))
       }
     }
 
     xhr.onerror = () => {
+      cleanup()
       reportTrouble()
       reject(new Error('Upload network error'))
     }
+
+    xhr.onabort = () => {
+      cleanup()
+      reject(makeAbortError())
+    }
+
     const params = new URLSearchParams({
       offset: String(offset),
       totalBytes: String(totalBytes),
@@ -548,13 +588,18 @@ async function sendChunkWithRetry(
   offset: number,
   totalBytes: number,
   final: boolean,
+  signal?: AbortSignal,
 ): Promise<BackendState> {
   for (let attempt = 0; ; attempt++) {
+    if (signal?.aborted) throw makeAbortError()
     try {
-      return await sendChunk(chunk, offset, totalBytes, final)
+      return await sendChunk(chunk, offset, totalBytes, final, signal)
     } catch (err) {
+      if (signal?.aborted) throw makeAbortError()
+      // Don't blindly retry non-transient client/phase errors
+      if (err instanceof ApiError && (err.status === 400 || err.status === 409)) throw err
       if (attempt >= UPLOAD_MAX_RETRIES) throw err
-      await delay(UPLOAD_RETRY_DELAY_MS * (attempt + 1))
+      await delay(UPLOAD_RETRY_DELAY_MS * (attempt + 1), signal)
     }
   }
 }
@@ -562,18 +607,26 @@ async function sendChunkWithRetry(
 export async function uploadCommands(
   blob: Blob,
   onUploadProgress: (pct: number) => void,
+  signal?: AbortSignal,
 ): Promise<BackendState> {
+  if (signal?.aborted) throw makeAbortError()
   if (_mockMode) {
     _mockUploadedBlob = blob
     const text = await blob.text()
     virtualBot.loadCommands(text)
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       let pct = 0
+      const onAbort = () => {
+        clearInterval(iv)
+        reject(makeAbortError())
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
       const iv = setInterval(() => {
         pct = Math.min(100, pct + 25)
         onUploadProgress(pct)
         if (pct === 100) {
           clearInterval(iv)
+          signal?.removeEventListener('abort', onAbort)
           _mockState = {
             ..._mockState,
             commandsReady: true,
@@ -591,10 +644,11 @@ export async function uploadCommands(
   let state: BackendState
 
   do {
+    if (signal?.aborted) throw makeAbortError()
     const end = Math.min(offset + UPLOAD_CHUNK_SIZE, totalBytes)
     const chunk = blob.slice(offset, end)
     const final = end === totalBytes
-    state = await sendChunkWithRetry(chunk, offset, totalBytes, final)
+    state = await sendChunkWithRetry(chunk, offset, totalBytes, final, signal)
     offset = end
     onUploadProgress(totalBytes === 0 ? 100 : Math.round((offset / totalBytes) * 100))
   } while (offset < totalBytes)
@@ -604,15 +658,23 @@ export async function uploadCommands(
 
 export function downloadCommands(
   onProgress: (pct: number) => void,
+  signal?: AbortSignal,
 ): Promise<string> {
+  if (signal?.aborted) return Promise.reject(makeAbortError())
   if (_mockMode) {
-    return new Promise((resolve) => {
+    return new Promise((resolve, reject) => {
       let pct = 0
+      const onAbort = () => {
+        clearInterval(iv)
+        reject(makeAbortError())
+      }
+      signal?.addEventListener('abort', onAbort, { once: true })
       const iv = setInterval(async () => {
         pct = Math.min(100, pct + 20)
         onProgress(pct)
         if (pct === 100) {
           clearInterval(iv)
+          signal?.removeEventListener('abort', onAbort)
           resolve(_mockUploadedBlob ? await _mockUploadedBlob.text() : '')
         }
       }, 80)
@@ -620,6 +682,13 @@ export function downloadCommands(
   }
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
+    const cleanup = () => {
+      signal?.removeEventListener('abort', onAbort)
+    }
+    const onAbort = () => {
+      xhr.abort()
+    }
+    signal?.addEventListener('abort', onAbort, { once: true })
 
     xhr.addEventListener('progress', (evt) => {
       if (evt.lengthComputable) {
@@ -628,18 +697,26 @@ export function downloadCommands(
     })
 
     xhr.onload = () => {
+      cleanup()
       noteAlive()
       if (xhr.status >= 200 && xhr.status < 300) {
         resolve(xhr.responseText)
       } else {
-        reject(new Error(`Download failed: ${xhr.status}`))
+        reject(new ApiError(xhr.status, `Download failed: ${xhr.status}`))
       }
     }
 
     xhr.onerror = () => {
+      cleanup()
       reportTrouble()
       reject(new Error('Download network error'))
     }
+
+    xhr.onabort = () => {
+      cleanup()
+      reject(makeAbortError())
+    }
+
     xhr.open('GET', '/downloadCommands')
     xhr.send()
   })

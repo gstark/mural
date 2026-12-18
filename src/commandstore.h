@@ -21,6 +21,8 @@ namespace CommandStore {
     bool openChunk(size_t offset);
     bool write(const uint8_t *data, size_t len);
     void closeChunk();
+    // Byte size of the uploaded /commands file (0 when absent).
+    size_t currentSize();
 
     // The file, from its first byte. nullptr when there is no file or it is empty.
     std::unique_ptr<Stream> open();

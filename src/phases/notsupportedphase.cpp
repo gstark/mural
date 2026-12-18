@@ -5,7 +5,13 @@ void NotSupportedPhase::handleCommand(AsyncWebServerRequest *request) {
 }
 
 void NotSupportedPhase::handleUpload(AsyncWebServerRequest *request, String filename, size_t index, uint8_t *data, size_t len, bool final) {
-    handleNotSupported(request);
+    (void)filename;
+    (void)data;
+    (void)len;
+    (void)final;
+    if (index == 0) {
+        handleNotSupported(request);
+    }
 }
 
 void NotSupportedPhase::setTopDistance(AsyncWebServerRequest *request) {

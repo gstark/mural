@@ -125,6 +125,17 @@ namespace CommandStore {
         if (sdChunk) sdChunk.close();
     }
 
+    size_t currentSize() {
+        if (inRam()) {
+            return ramFile ? ramFile->size() : 0;
+        }
+        File f = SD.open(PATH);
+        if (!f) return 0;
+        const size_t sz = f.size();
+        f.close();
+        return sz;
+    }
+
     std::unique_ptr<Stream> open() {
         if (inRam()) {
             if (!ramFile || ramFile->empty()) return nullptr;

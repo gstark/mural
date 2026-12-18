@@ -62,6 +62,9 @@ class PhaseManager {
     void failUpload(int code, const String &message) { uploadErrorCode = code; uploadErrorMessage = message; }
     // Answers with the recorded failure and clears it. False when the chunk did not fail.
     bool answerFailedUpload(AsyncWebServerRequest *request) {
+        if (activeUploadRequest == request) {
+            activeUploadRequest = nullptr;
+        }
         if (uploadErrorCode == 0) return false;
         request->send(uploadErrorCode, "text/plain", uploadErrorMessage);
         uploadErrorCode = 0;
@@ -74,5 +77,7 @@ class PhaseManager {
     String uploadErrorMessage;
     bool uploadIsLastChunk = false;
     bool uploadChunkOpen = false;
+    AsyncWebServerRequest *activeUploadRequest = nullptr;
+    size_t uploadExpectedTotalBytes = 0;
 };
 #endif
