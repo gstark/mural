@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { setTopDistance } from '../api'
 import type { BackendState } from '../types'
-import { showAlert, showConfirm, showPrompt } from '../components/AlertModal'
+import { showAlert, showConfirm } from '../components/AlertModal'
 import { Card } from '../components/Card'
 import { Button } from '../components/Button'
-import { ChoiceOption } from '../components/ChoiceOption'
+import { Disclosure } from '../components/Disclosure'
+import { Sheet } from '../components/Sheet'
 import { ToolsModal } from '../components/ToolsModal'
 import { PaperPlacementInstructions } from '../components/PaperSetupPanel'
 import { addDebugEntry } from '../debugLog'
@@ -36,12 +37,13 @@ interface Props {
   onDone: (state: BackendState, place: Place) => void
 }
 
-const NEW = 'new'
-
-type PaperDistanceMode = 'optimal' | 'custom'
+const OPTIMAL_KEY = '__optimal__'
+const CUSTOM_KEY = '__custom__'
 
 function parseDistance(text: string): number | null {
-  const mm = Number(text)
+  const trimmed = text.trim()
+  if (!trimmed) return null
+  const mm = Number(trimmed)
   return Number.isInteger(mm) && mm > 0 && mm <= 20000 ? mm : null
 }
 
@@ -79,16 +81,6 @@ export function SetTopDistanceScreen({
   onBack,
   onDone,
 }: Props) {
-  const [places, setPlaces] = useState<Place[] | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
-  const [selected, setSelected] = useState<string>(NEW)
-  const [paperDistanceMode, setPaperDistanceMode] = useState<PaperDistanceMode>('optimal')
-  const [newName, setNewName] = useState('')
-  const [newDistance, setNewDistance] = useState('')
-  const [newColor, setNewColor] = useState(DEFAULT_WALL_COLOR)
-  const [busy, setBusy] = useState(false)
-  const [toolsOpen, setToolsOpen] = useState(false)
-
   const unit = useMemo(loadSavedPaperUnit, [])
   const activePaper = surfaceMode === 'paper' ? (paper ?? DEFAULT_PAPER) : null
   const optimalDistance = useMemo(
@@ -96,201 +88,423 @@ export function SetTopDistanceScreen({
     [activePaper, safeXFraction, safeYFraction],
   )
 
+  const [places, setPlaces] = useState<Place[] | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [previewKey, setPreviewKey] = useState<string>(() => (optimalDistance !== null ? OPTIMAL_KEY : CUSTOM_KEY))
+
+  // Custom distance inputs
+  const [customName, setCustomName] = useState('')
+  const [customDistance, setCustomDistance] = useState('')
+  const [customColor, setCustomColor] = useState(DEFAULT_WALL_COLOR)
+  const [customError, setCustomError] = useState<string | null>(null)
+
+  // Edit saved definition modal state
+  const [editingPlace, setEditingPlace] = useState<Place | null>(null)
+  const [editName, setEditName] = useState('')
+  const [editDistance, setEditDistance] = useState('')
+  const [editColor, setEditColor] = useState(DEFAULT_WALL_COLOR)
+  const [editError, setEditError] = useState<string | null>(null)
+
+  const [busyKey, setBusyKey] = useState<string | null>(null)
+  const [toolsOpen, setToolsOpen] = useState(false)
+
   useEffect(() => {
     loadPlaces()
       .then((list) => {
         setPlaces(list)
-        if (list.length > 0) setSelected(list[0].id)
-        else if (savedTopDistance && savedTopDistance > 0) setNewDistance(String(savedTopDistance))
+        if (optimalDistance === null) {
+          if (list.length > 0) setPreviewKey(list[0].id)
+          else setPreviewKey(CUSTOM_KEY)
+        }
+        if (list.length === 0 && savedTopDistance && savedTopDistance > 0) {
+          setCustomDistance(String(savedTopDistance))
+        }
       })
       .catch((e) => {
         setPlaces([])
         setLoadError(e instanceof Error ? e.message : String(e))
       })
-  }, [savedTopDistance])
+  }, [savedTopDistance, optimalDistance])
 
   const list = places ?? []
-  const place = list.find((p) => p.id === selected) ?? null
+  const busy = busyKey !== null
+  const parsedCustomDistance = parseDistance(customDistance)
 
-  const distance = useMemo(() => {
-    if (surfaceMode === 'paper' && paperDistanceMode === 'optimal') {
-      return optimalDistance
+  const previewTarget = useMemo(() => {
+    if (previewKey === OPTIMAL_KEY && optimalDistance !== null) {
+      return { label: 'Optimal', distance: optimalDistance }
     }
-    return selected === NEW ? parseDistance(newDistance) : (place?.distance ?? null)
-  }, [surfaceMode, paperDistanceMode, optimalDistance, selected, newDistance, place])
+    if (previewKey === CUSTOM_KEY) {
+      return { label: customName.trim() || 'Custom', distance: parsedCustomDistance }
+    }
+    const matched = list.find((p) => p.id === previewKey)
+    if (matched) return { label: matched.name, distance: matched.distance }
+    if (optimalDistance !== null) return { label: 'Optimal', distance: optimalDistance }
+    if (list.length > 0) return { label: list[0].name, distance: list[0].distance }
+    return { label: 'Custom', distance: parsedCustomDistance }
+  }, [previewKey, optimalDistance, customName, parsedCustomDistance, list])
 
-  // Auto-compute optimal drop for the chosen paper at the active pin distance.
-  const resolvedPaper = useMemo<PaperConfig | null>(() => {
+  function resolvedPaperFor(mm: number): PaperConfig | null {
     if (!activePaper) return null
-    if (distance === null) return activePaper
     return {
       ...activePaper,
-      topOffsetMm: optimalTopOffsetMm(activePaper, distance, safeXFraction, safeYFraction),
+      topOffsetMm: optimalTopOffsetMm(activePaper, mm, safeXFraction, safeYFraction),
     }
-  }, [activePaper, distance, safeXFraction, safeYFraction])
+  }
 
   const previewInfo = useMemo(() => {
-    if (!resolvedPaper || distance === null) return null
-    const safeWidth = distance * (1 - 2 * safeXFraction)
-    return {
-      layout: computePaperLayout(resolvedPaper, distance, safeWidth, safeXFraction, safeYFraction),
-      kinematics: evaluatePaperKinematics(resolvedPaper, distance, safeXFraction, safeYFraction),
+    if (!activePaper || previewTarget.distance === null) return null
+    const resolved: PaperConfig = {
+      ...activePaper,
+      topOffsetMm: optimalTopOffsetMm(activePaper, previewTarget.distance, safeXFraction, safeYFraction),
     }
-  }, [resolvedPaper, distance, safeXFraction, safeYFraction])
+    const safeWidth = previewTarget.distance * (1 - 2 * safeXFraction)
+    return {
+      layout: computePaperLayout(resolved, previewTarget.distance, safeWidth, safeXFraction, safeYFraction),
+      kinematics: evaluatePaperKinematics(resolved, previewTarget.distance, safeXFraction, safeYFraction),
+    }
+  }, [activePaper, previewTarget.distance, safeXFraction, safeYFraction])
 
-  // The wall diagram follows the active distance.
   useEffect(() => {
-    onDistanceChange?.(distance)
-  }, [distance, onDistanceChange])
+    onDistanceChange?.(previewTarget.distance)
+  }, [previewTarget.distance, onDistanceChange])
 
   async function store(next: Place[]) {
     setPlaces(next)
     try {
       await savePlaces(next)
     } catch (e) {
-      // The list is a convenience: a failed save must not stop the setup.
       addDebugEntry('ui', `Saving walls failed: ${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
-  async function handleUse() {
-    if (distance === null) return
-    setBusy(true)
-    let chosen: Place
-
-    if (surfaceMode === 'paper' && paperDistanceMode === 'optimal' && resolvedPaper) {
-      const existing = list.find((p) => p.distance === distance && samePaper(p.paper, resolvedPaper))
-      if (existing) {
-        const updated = markUsed(list, existing.id)
-        chosen = updated.find((p) => p.id === existing.id) ?? existing
-        await store(updated)
-      } else {
-        const fallbackName = `${formatPaperSize(resolvedPaper, unit)} ${
-          resolvedPaper.widthMm >= resolvedPaper.heightMm ? 'landscape' : 'portrait'
-        }`
-        chosen = newPlace(fallbackName, distance, DEFAULT_WALL_COLOR, resolvedPaper)
-        await store([chosen, ...list])
-      }
-    } else if (selected === NEW) {
-      const fallbackName = resolvedPaper
-        ? `${formatPaperSize(resolvedPaper, unit)} ${resolvedPaper.widthMm >= resolvedPaper.heightMm ? 'landscape' : 'portrait'}`
-        : `Wall ${list.length + 1}`
-      chosen = newPlace(newName.trim() || fallbackName, distance, newColor, resolvedPaper)
-      await store([chosen, ...list])
-    } else {
-      const updated = markUsed(list, selected, resolvedPaper)
-      chosen = updated.find((p) => p.id === selected)!
-      await store(updated)
+  function defaultWallName(): string {
+    if (activePaper) {
+      return `${formatPaperSize(activePaper, unit)} ${
+        activePaper.widthMm >= activePaper.heightMm ? 'landscape' : 'portrait'
+      }`
     }
+    return `Wall ${list.length + 1}`
+  }
 
+  async function applyDistance(key: string, mm: number, chosen: Place) {
+    setBusyKey(key)
     try {
-      onDone(await setTopDistance(distance), chosen)
+      onDone(await setTopDistance(mm), chosen)
     } catch (err) {
-      setBusy(false)
+      setBusyKey(null)
       await showAlert(`Could not set the distance: ${err instanceof Error ? err.message : String(err)}`)
     }
   }
 
-  async function handleRename(p: Place) {
-    const raw = await showPrompt('Name of this wall', p.name, { confirmLabel: 'Rename' })
-    const name = raw?.trim()
-    if (!name || name === p.name) return
-    await store(list.map((q) => (q.id === p.id ? { ...q, name } : q)))
+  async function handleUseSaved(place: Place) {
+    const resolved = resolvedPaperFor(place.distance)
+    const updated = markUsed(list, place.id, resolved)
+    const chosen = updated.find((q) => q.id === place.id) ?? {
+      ...place,
+      ...(resolved ? { paper: resolved } : {}),
+    }
+    await store(updated)
+    await applyDistance(place.id, place.distance, chosen)
   }
 
-  // The picker sends a change for each step of a drag: the list is saved once, when it closes.
-  function handleColorChange(p: Place, wallColor: string) {
-    setPlaces(list.map((q) => (q.id === p.id ? { ...q, wallColor } : q)))
+  async function handleUseOptimal() {
+    if (optimalDistance === null || !activePaper) return
+    const resolved = resolvedPaperFor(optimalDistance)!
+    const existing = list.find((p) => p.distance === optimalDistance && samePaper(p.paper, resolved))
+    let chosen: Place
+    if (existing) {
+      const updated = markUsed(list, existing.id, resolved)
+      chosen = updated.find((q) => q.id === existing.id) ?? existing
+      await store(updated)
+    } else {
+      chosen = newPlace(defaultWallName(), optimalDistance, DEFAULT_WALL_COLOR, resolved)
+    }
+    await applyDistance(OPTIMAL_KEY, optimalDistance, chosen)
   }
 
-  async function handleDelete(p: Place) {
-    if (!(await showConfirm(`Delete "${p.name}" from the saved walls?`, { confirmLabel: 'Delete', danger: true }))) return
-    const next = list.filter((q) => q.id !== p.id)
-    setSelected(next[0]?.id ?? NEW)
+  async function handleSaveCustom() {
+    if (parsedCustomDistance === null) {
+      setCustomError('Enter a whole number distance between 1 and 20,000 mm.')
+      return
+    }
+    setCustomError(null)
+    const resolved = resolvedPaperFor(parsedCustomDistance)
+    const created = newPlace(customName.trim() || defaultWallName(), parsedCustomDistance, customColor, resolved)
+    await store([created, ...list])
+    setCustomName('')
+    setCustomDistance('')
+    setCustomColor(DEFAULT_WALL_COLOR)
+    setPreviewKey(created.id)
+  }
+
+  async function handleUseCustom() {
+    if (parsedCustomDistance === null) {
+      setCustomError('Enter a whole number distance between 1 and 20,000 mm.')
+      return
+    }
+    setCustomError(null)
+    const resolved = resolvedPaperFor(parsedCustomDistance)
+    const chosen = newPlace(customName.trim() || defaultWallName(), parsedCustomDistance, customColor, resolved)
+    await applyDistance(CUSTOM_KEY, parsedCustomDistance, chosen)
+  }
+
+  function openEditModal(place: Place) {
+    setEditingPlace(place)
+    setEditName(place.name)
+    setEditDistance(String(place.distance))
+    setEditColor(place.wallColor ?? DEFAULT_WALL_COLOR)
+    setEditError(null)
+  }
+
+  async function handleSaveEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!editingPlace) return
+    const trimmedName = editName.trim()
+    if (!trimmedName) {
+      setEditError('Enter a name for this configuration.')
+      return
+    }
+    const mm = parseDistance(editDistance)
+    if (mm === null) {
+      setEditError('Enter a whole number distance between 1 and 20,000 mm.')
+      return
+    }
+    const next = list.map((q) => {
+      if (q.id !== editingPlace.id) return q
+      const nextPaper =
+        q.paper && q.distance !== mm
+          ? { ...q.paper, topOffsetMm: optimalTopOffsetMm(q.paper, mm, safeXFraction, safeYFraction) }
+          : q.paper
+      return {
+        ...q,
+        name: trimmedName,
+        distance: mm,
+        wallColor: editColor,
+        ...(nextPaper !== undefined ? { paper: nextPaper } : {}),
+      }
+    })
+    setEditingPlace(null)
     await store(next)
   }
 
-  // -------------------------------------------------------------------------
-  // Paper mode: default to computed optimal nail distance with a one-tap escape to custom/saved walls
-  // -------------------------------------------------------------------------
-  if (surfaceMode === 'paper' && activePaper && optimalDistance !== null && paperDistanceMode === 'optimal') {
-    const sheetLabel = formatPaperSize(activePaper, unit)
-
-    return (
-      <>
-        <Card
-          title={`Recommended nail distance: ${optimalDistance} mm`}
-          subtitle={`Place the nails ${formatDual(optimalDistance, unit)} apart for the best belt angles, then hang your ${sheetLabel} sheet using the measurements below.`}
-        >
-          {previewInfo && (
-            <PaperPlacementInstructions
-              layout={previewInfo.layout}
-              unit={unit}
-              kinematics={previewInfo.kinematics}
-            />
-          )}
-
-          <Button onClick={handleUse} disabled={busy}>
-            {busy ? 'Setting…' : `Use ${optimalDistance} mm`}
-          </Button>
-          <Button variant="secondary" onClick={() => setPaperDistanceMode('custom')} disabled={busy}>
-            Use existing nails or custom distance
-          </Button>
-          <Button variant="quiet" onClick={onBack} disabled={busy}>
-            Back to paper size
-          </Button>
-        </Card>
-      </>
-    )
+  async function handleDelete(place: Place) {
+    if (!(await showConfirm(`Delete "${place.name}" from saved configurations?`, { confirmLabel: 'Delete', danger: true }))) {
+      return
+    }
+    const next = list.filter((q) => q.id !== place.id)
+    if (previewKey === place.id) {
+      setPreviewKey(optimalDistance !== null ? OPTIMAL_KEY : next[0]?.id ?? CUSTOM_KEY)
+    }
+    await store(next)
   }
 
-  // -------------------------------------------------------------------------
-  // Wall mode OR Paper mode Phase 2b (Specify own pin distance)
-  // -------------------------------------------------------------------------
-  const isPaperCustom = surfaceMode === 'paper' && activePaper !== null
-  const useLabel =
-    selected === NEW
-      ? distance === null
-        ? 'Enter a distance'
-        : `Save and use ${distance} mm`
-      : `Use ${place?.name ?? 'this wall'}`
-
-  const namePlaceholder = isPaperCustom
-    ? `${formatPaperSize(activePaper, unit)} ${activePaper.widthMm >= activePaper.heightMm ? 'landscape' : 'portrait'}`
-    : `Wall ${list.length + 1}`
+  const sheetLabel = activePaper ? formatPaperSize(activePaper, unit) : null
+  const customPlaceholder = defaultWallName()
 
   return (
     <>
       <Card
-        title={isPaperCustom ? 'Specify pin distance' : 'Where is Mural hanging?'}
+        title="Specify pin distance"
         subtitle={
-          isPaperCustom
-            ? `Pick a saved wall or enter your nail spacing in millimeters. Mural optimizes the paper drop automatically for ${formatPaperSize(activePaper, unit)}.`
-            : 'Pick a saved wall, or enter the distance between the two nails in millimeters.'
+          sheetLabel
+            ? `Choose a saved configuration, use the optimal spacing for ${sheetLabel}, or enter a custom distance.`
+            : 'Choose a saved configuration or enter a custom distance between the two nails.'
         }
       >
         {places === null ? (
-          <p className="text-muted">Loading saved walls…</p>
+          <p className="text-sm text-muted">Loading saved configurations…</p>
         ) : (
-          <div role="radiogroup" aria-label="Walls" className="space-y-2">
-            {list.map((p) => (
-              <ChoiceOption key={p.id} checked={selected === p.id} onSelect={() => setSelected(p.id)}>
-                <span className="min-w-0">
-                  <span className="block font-semibold text-ink truncate">{p.name}</span>
-                  {!isPaperCustom && p.paper && (
-                    <span className="block text-xs text-muted truncate">
-                      Last used with {formatPaperSize(p.paper)} paper
+          <div className="space-y-2.5">
+            {/* Saved user configurations */}
+            {list.map((p) => {
+              const isSelected = previewKey === p.id
+              const isBusy = busyKey === p.id
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => setPreviewKey(p.id)}
+                  className={`flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-control border px-3.5 py-3 transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'border-marker bg-marker/5'
+                      : 'border-line bg-well/40 hover:bg-well/70'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      aria-hidden="true"
+                      className="w-3.5 h-3.5 rounded-full border border-line shrink-0"
+                      style={{ backgroundColor: p.wallColor ?? DEFAULT_WALL_COLOR }}
+                    />
+                    <div className="min-w-0">
+                      <div className="font-semibold text-ink truncate">{p.name}</div>
+                      <div className="text-xs text-muted tabular-nums truncate">
+                        {formatDual(p.distance, unit)}
+                        {!activePaper && p.paper ? ` · Paper ${formatPaperSize(p.paper, unit)}` : ''}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div
+                    className="flex items-center gap-1.5 shrink-0"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(p)}
+                      disabled={busy}
+                      aria-label={`Edit ${p.name}`}
+                      className="min-h-9 rounded-control border border-line bg-plaster px-2.5 py-1.5 text-xs font-medium text-ink hover:border-marker transition-colors disabled:opacity-40"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleDelete(p)}
+                      disabled={busy}
+                      aria-label={`Delete ${p.name}`}
+                      className="min-h-9 rounded-control border border-line bg-plaster px-2.5 py-1.5 text-xs font-medium text-caution hover:border-caution transition-colors disabled:opacity-40"
+                    >
+                      Delete
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void handleUseSaved(p)}
+                      disabled={busy}
+                      aria-label={`Use ${p.name}`}
+                      className="min-h-9 rounded-control bg-marker px-3.5 py-1.5 text-xs font-semibold text-marker-ink hover:bg-marker-strong transition-colors disabled:opacity-40"
+                    >
+                      {isBusy ? 'Setting…' : 'Use'}
+                    </button>
+                  </div>
+                </div>
+              )
+            })}
+
+            {/* Optimal configuration (paper mode) */}
+            {optimalDistance !== null && sheetLabel && (
+              <div
+                onClick={() => setPreviewKey(OPTIMAL_KEY)}
+                className={`flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between rounded-control border px-3.5 py-3 transition-colors cursor-pointer ${
+                  previewKey === OPTIMAL_KEY
+                    ? 'border-marker bg-marker/5'
+                    : 'border-line bg-well/40 hover:bg-well/70'
+                }`}
+              >
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-ink">Optimal</span>
+                    <span className="rounded bg-marker/15 px-1.5 py-0.5 text-[11px] font-medium text-marker">
+                      Recommended
                     </span>
-                  )}
-                </span>
-                <span className="text-muted tabular-nums whitespace-nowrap">{p.distance} mm</span>
-              </ChoiceOption>
-            ))}
-            <ChoiceOption checked={selected === NEW} onSelect={() => setSelected(NEW)}>
-              <span className="font-semibold text-ink">
-                {isPaperCustom ? 'Custom distance' : 'New wall'}
-              </span>
-            </ChoiceOption>
+                  </div>
+                  <div className="text-xs text-muted tabular-nums truncate">
+                    {formatDual(optimalDistance, unit)} · Best belt angles for {sheetLabel}
+                  </div>
+                </div>
+
+                <div
+                  className="flex items-center gap-1.5 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleUseOptimal()}
+                    disabled={busy}
+                    aria-label={`Use optimal distance ${optimalDistance} mm`}
+                    className="min-h-9 rounded-control bg-marker px-3.5 py-1.5 text-xs font-semibold text-marker-ink hover:bg-marker-strong transition-colors disabled:opacity-40"
+                  >
+                    {busyKey === OPTIMAL_KEY ? 'Setting…' : 'Use'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {/* Custom configuration */}
+            <div
+              onClick={() => setPreviewKey(CUSTOM_KEY)}
+              className={`rounded-control border px-3.5 py-3 space-y-3 transition-colors ${
+                previewKey === CUSTOM_KEY
+                  ? 'border-marker bg-marker/5'
+                  : 'border-line bg-well/40 hover:bg-well/70'
+              }`}
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-semibold text-ink">Custom</div>
+                  <div className="text-xs text-muted">Enter nail spacing in millimeters</div>
+                </div>
+                <div
+                  className="flex items-center gap-1.5 shrink-0"
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <button
+                    type="button"
+                    onClick={() => void handleSaveCustom()}
+                    disabled={busy || parsedCustomDistance === null}
+                    className="min-h-9 rounded-control border border-line bg-plaster px-3 py-1.5 text-xs font-medium text-ink hover:border-marker transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    Save
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void handleUseCustom()}
+                    disabled={busy || parsedCustomDistance === null}
+                    className="min-h-9 rounded-control bg-marker px-3.5 py-1.5 text-xs font-semibold text-marker-ink hover:bg-marker-strong transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+                  >
+                    {busyKey === CUSTOM_KEY ? 'Setting…' : 'Use'}
+                  </button>
+                </div>
+              </div>
+
+              <div
+                className="grid grid-cols-[minmax(0,1fr)_3.75rem] gap-2.5 sm:grid-cols-[9rem_minmax(0,1fr)_3.75rem]"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  setPreviewKey(CUSTOM_KEY)
+                }}
+              >
+                <label className="space-y-1">
+                  <span className="text-xs text-muted">Distance (mm)</span>
+                  <input
+                    type="number"
+                    inputMode="numeric"
+                    value={customDistance}
+                    onFocus={() => setPreviewKey(CUSTOM_KEY)}
+                    onChange={(e) => {
+                      setCustomDistance(e.target.value)
+                      setCustomError(null)
+                      setPreviewKey(CUSTOM_KEY)
+                    }}
+                    placeholder={optimalDistance ? String(optimalDistance) : '1500'}
+                    className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums placeholder:text-muted"
+                  />
+                </label>
+
+                <label className="col-span-2 sm:col-span-1 sm:order-none order-last min-w-0 space-y-1">
+                  <span className="text-xs text-muted">Name (for Save)</span>
+                  <input
+                    type="text"
+                    value={customName}
+                    onFocus={() => setPreviewKey(CUSTOM_KEY)}
+                    onChange={(e) => {
+                      setCustomName(e.target.value)
+                      setPreviewKey(CUSTOM_KEY)
+                    }}
+                    placeholder={customPlaceholder}
+                    className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm placeholder:text-muted"
+                  />
+                </label>
+
+                <WallColorInput value={customColor} onChange={setCustomColor} compact />
+              </div>
+
+              {customError && (
+                <p className="text-xs text-caution" role="alert">
+                  {customError}
+                </p>
+              )}
+            </div>
           </div>
         )}
 
@@ -298,93 +512,89 @@ export function SetTopDistanceScreen({
           <p className="text-sm text-caution">Saved walls are not available: {loadError}</p>
         )}
 
-        {selected === NEW && places !== null && (
-          <div className="grid grid-cols-[minmax(0,1fr)_4rem] gap-3 sm:grid-cols-[1fr_8rem_4rem]">
-            <label className="col-span-2 min-w-0 space-y-1.5 sm:col-span-1">
-              <span className="text-sm text-muted">Name</span>
-              <input
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={namePlaceholder}
-                className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 placeholder:text-muted"
-              />
-            </label>
-            <label className="space-y-1.5">
-              <span className="text-sm text-muted">Distance (mm)</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                value={newDistance}
-                onChange={(e) => setNewDistance(e.target.value)}
-                placeholder={optimalDistance ? String(optimalDistance) : '1500'}
-                className="w-full bg-well border border-line text-ink rounded-control px-4 py-3 tabular-nums placeholder:text-muted"
-              />
-            </label>
-            <WallColorInput value={newColor} onChange={setNewColor} />
-          </div>
-        )}
-
-        {isPaperCustom && previewInfo && (
-          <div className="space-y-2">
+        {activePaper && previewInfo && previewTarget.distance !== null && (
+          <Disclosure
+            title="Paper placement guide"
+            summary={
+              <span className="inline-flex items-center gap-1.5 tabular-nums">
+                <span>
+                  {previewTarget.label} · {previewTarget.distance} mm
+                </span>
+                {!previewInfo.kinematics.isOptimalZone && (
+                  <span className="text-caution font-medium">· Check fit</span>
+                )}
+              </span>
+            }
+          >
             <PaperPlacementInstructions
               layout={previewInfo.layout}
               unit={unit}
               kinematics={previewInfo.kinematics}
             />
-            {optimalDistance !== null && distance !== optimalDistance && (
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
-                <span>
-                  Optimal pin distance for this sheet:{' '}
-                  <strong className="text-ink tabular-nums">{formatDual(optimalDistance, 'mm')}</strong>
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setPaperDistanceMode('optimal')}
-                  className="font-medium text-marker hover:underline"
-                >
-                  Switch to {optimalDistance} mm
-                </button>
-              </div>
-            )}
-          </div>
+          </Disclosure>
         )}
 
-        {place && (
-          <div className="flex items-end gap-2">
-            <WallColorInput
-              value={place.wallColor ?? DEFAULT_WALL_COLOR}
-              onChange={(color) => handleColorChange(place, color)}
-              onBlur={() => store(list)}
-            />
-            <Button variant="quiet" fullWidth={false} onClick={() => handleRename(place)} disabled={busy}>
-              Rename
-            </Button>
-            <Button
-              variant="quiet"
-              fullWidth={false}
-              onClick={() => handleDelete(place)}
-              disabled={busy}
-              className="!text-caution"
-            >
-              Delete
-            </Button>
-          </div>
-        )}
-
-        <Button onClick={handleUse} disabled={busy || distance === null}>
-          {busy ? 'Setting…' : useLabel}
-        </Button>
-        <Button
-          variant="secondary"
-          onClick={() => (isPaperCustom && optimalDistance !== null ? setPaperDistanceMode('optimal') : onBack())}
-          disabled={busy}
-        >
-          {isPaperCustom && optimalDistance !== null ? `Back to ${optimalDistance} mm recommendation` : 'Back'}
-        </Button>
-        <Button variant="quiet" onClick={() => setToolsOpen(true)}>
-          Motor tools
-        </Button>
+        <div className="grid grid-cols-2 gap-2.5 pt-1">
+          <Button variant="secondary" onClick={onBack} disabled={busy}>
+            {activePaper ? 'Back to drawing area' : 'Back'}
+          </Button>
+          <Button variant="quiet" onClick={() => setToolsOpen(true)} disabled={busy}>
+            Motor tools
+          </Button>
+        </div>
       </Card>
+
+      {editingPlace && (
+        <Sheet title="Edit pin distance" onClose={() => setEditingPlace(null)}>
+          <form
+            onSubmit={(e) => void handleSaveEdit(e)}
+            className="bg-plaster border border-line rounded-panel p-4 sm:p-5 space-y-4"
+          >
+            <label className="block space-y-1">
+              <span className="text-sm text-muted">Name</span>
+              <input
+                type="text"
+                value={editName}
+                onChange={(e) => {
+                  setEditName(e.target.value)
+                  setEditError(null)
+                }}
+                className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm placeholder:text-muted"
+              />
+            </label>
+
+            <div className="grid grid-cols-[minmax(0,1fr)_4.5rem] gap-3">
+              <label className="block space-y-1">
+                <span className="text-sm text-muted">Distance (mm)</span>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={editDistance}
+                  onChange={(e) => {
+                    setEditDistance(e.target.value)
+                    setEditError(null)
+                  }}
+                  className="w-full bg-well border border-line text-ink rounded-control px-3 py-2 text-sm tabular-nums"
+                />
+              </label>
+              <WallColorInput value={editColor} onChange={setEditColor} />
+            </div>
+
+            {editError && (
+              <p className="text-xs text-caution" role="alert">
+                {editError}
+              </p>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <Button type="button" variant="secondary" onClick={() => setEditingPlace(null)}>
+                Cancel
+              </Button>
+              <Button type="submit">Save changes</Button>
+            </div>
+          </form>
+        </Sheet>
+      )}
 
       <ToolsModal isOpen={toolsOpen} onClose={() => setToolsOpen(false)} />
     </>
@@ -394,22 +604,23 @@ export function SetTopDistanceScreen({
 function WallColorInput({
   value,
   onChange,
-  onBlur,
+  compact = false,
 }: {
   value: string
   onChange: (color: string) => void
-  onBlur?: () => void
+  compact?: boolean
 }) {
   return (
-    <label className="space-y-1.5">
-      <span className="text-sm text-muted">Color</span>
+    <label className="block space-y-1">
+      <span className={compact ? 'text-xs text-muted' : 'text-sm text-muted'}>Color</span>
       <input
         type="color"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        onBlur={onBlur}
         aria-label="Wall color"
-        className="block h-[3.125rem] w-16 cursor-pointer bg-well border border-line rounded-control p-1"
+        className={`block w-full cursor-pointer bg-well border border-line rounded-control p-1 ${
+          compact ? 'h-[2.375rem]' : 'h-[2.5rem]'
+        }`}
       />
     </label>
   )
